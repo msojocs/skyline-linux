@@ -19,6 +19,11 @@
   绘制成两行）；`@font-face` 加载后原地重新布局整页。`SKYLINE_TEXT_METRICS=glyph`
   保留字形宽度表，layout golden 用它。L5 基线中只有 Linux 专属的
   `inline-bold-price` 帧变化。
+- 按以上修复重新发布 `build-deps`，并在干净 worktree 中按 CI 的方式校验。
+- 真实 DevTools 复测：list-builder / grid-builder 首屏按需请求并 mount，滚动后请求
+  视口外的 item；navigateTo / navigateBack 各约 400 ms 转场，Hero 沿路径飞行；
+  目标页 28px 的 “Hero” 单行绘制；navigateBack 揭开的页面只重建一次，旧页的拆除
+  批次不触发重建。复测中发现的两个问题记入 [roadmap.md](roadmap.md)。
 
 ## 2026-11-30
 
