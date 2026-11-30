@@ -30,6 +30,7 @@
   手势返回、Hero、swiper、sticky、A-Z 与 Network 面板正常；`sdk-compat` 能从
   render frame 读到 `__libVersionInfo__`，基础库 3.16.2 / 3.17.6 / 3.18.1 的钩子
   齐全，加入已验证列表。
+- 重构方案改为剩余任务清单；CI 的 actions 固定到 commit。
 
 ## 2026-11-28
 

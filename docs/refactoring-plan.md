@@ -36,8 +36,9 @@ P0–P6 已于 2026-11-27 至 2026-11-30 在分支 `refactor/stabilize` 上完�
 
 ## CI
 
-- [ ] **Actions 固定到 commit**：`.github/workflows/release.yml` 中的 actions 只按
-      主版本 tag 固定（`actions/checkout@v4` 等）。
+- [x] **Actions 固定到 commit**：`.github/workflows/release.yml` 中的 actions 固定到
+      完整 commit，注释写明对应的版本 tag；`test/workflows.test.js` 拒绝未固定的
+      `uses:`。
 
 ## 交付
 
