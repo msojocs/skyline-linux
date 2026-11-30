@@ -13,8 +13,9 @@
 # the real `package:skyline` widget constructors (NewYGNode/NewDecoratedBox/
 # CreatePageRoute).  The runtime sources are copied from `native/runtime`
 # (ordered by `sources.txt`): the [common] translation units build the
-# standalone DL-only library, the [embedded] ones are added to the engine's
-# embedder target with SKYLINE_EMBEDDED=1, and the [shared] files (relative to
+# standalone DL-only library, the [core] and [embedded] ones are added to the
+# engine's embedder target with SKYLINE_EMBEDDED=1, and the [shared] files
+# (relative to
 # `native/`, e.g. the public `include/skyline/runtime_api.h`) are copied along.
 # The Skyline exports are the 73 package:skyline FFI lookups plus every
 # SKYLINE_API declaration in `native/include/skyline/runtime_api.h`.
@@ -39,7 +40,8 @@ build_file="$embedder_dir/BUILD.gn"
 export_file="$embedder_dir/embedder_exports.lst"
 link_path="$ENGINE_STAGE/libskyline.so"
 
-# Prints the files of one manifest section (`common`, `embedded` or `shared`).
+# Prints the files of one manifest section (`common`, `core`, `embedded`,
+# `shared` or `demo`).
 list_runtime_sources() {
   awk -v want="$1" '
     /^\[/ { section = $0; gsub(/[\[\]]/, "", section); next }
@@ -97,8 +99,8 @@ if [ "$check_only" -eq 1 ]; then
     [ -f "$runtime_dest/$rel" ] || die "missing copied runtime file: $rel"
     cmp -s "$runtime_root/$rel" "$runtime_dest/$rel" ||
       die "stale copied runtime file: $rel (run without --check)"
-  done < <(list_runtime_sources common; list_runtime_sources embedded
-           list_runtime_sources demo)
+  done < <(list_runtime_sources common; list_runtime_sources core
+           list_runtime_sources embedded; list_runtime_sources demo)
   while IFS= read -r rel; do
     [ -n "$rel" ] || continue
     [ -f "$runtime_dest/$rel" ] || die "missing copied shared file: $rel"
@@ -133,7 +135,7 @@ embedder_dir = Path(sys.argv[3])
 native_root = runtime_root.parent
 manifest = runtime_root / "sources.txt"
 
-sections = {"common": [], "embedded": [], "shared": [], "demo": []}
+sections = {"common": [], "core": [], "embedded": [], "shared": [], "demo": []}
 section = None
 for raw in manifest.read_text(encoding="utf-8").splitlines():
     line = raw.strip()
@@ -149,8 +151,8 @@ for raw in manifest.read_text(encoding="utf-8").splitlines():
         raise SystemExit(f"runtime source outside a section: {line}")
     sections[section].append(line)
 
-all_files = (sections["common"] + sections["embedded"] + sections["shared"] +
-             sections["demo"])
+all_files = (sections["common"] + sections["core"] + sections["embedded"] +
+             sections["shared"] + sections["demo"])
 cc_files = [name for name in all_files
             if name.endswith(".cc") and name not in sections["demo"]]
 demo_cc_files = [name for name in sections["demo"] if name.endswith(".cc")]

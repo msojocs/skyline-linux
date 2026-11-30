@@ -6,6 +6,8 @@
 // native/engine/patch-skyline-runtime.sh parse the same format.
 //
 //   [common]    native/runtime/<path>, both runtime builds
+//   [core]      native/runtime/<path>, engine build and the standalone
+//               skyline_core library (no Dart/Flutter dependencies)
 //   [embedded]  native/runtime/<path>, engine build only
 //   [demo]      native/runtime/<path>, debug engines only (SKYLINE_RUNTIME_DEMO)
 //   [shared]    native/<path>, files the runtime shares with skyline.node and
@@ -22,7 +24,7 @@ const nativeDir = path.join(repoRoot, 'native');
 const runtimeDir = path.join(nativeDir, 'runtime');
 const manifestPath = path.join(runtimeDir, 'sources.txt');
 
-const SECTIONS = ['common', 'embedded', 'shared', 'demo'];
+const SECTIONS = ['common', 'core', 'embedded', 'shared', 'demo'];
 
 // [{ section, path }] in manifest order.
 function readManifest(file = manifestPath) {

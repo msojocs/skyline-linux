@@ -4,19 +4,6 @@
 
 namespace appservice {
 
-
-
-// CSS percentages resolve against a definite containing size.  The generated
-// appservice page relies on WXSS for most of its layout; when that stylesheet
-// is unavailable (compiled stylesheets are not replayed yet), a `height: 100%`
-// inside an auto-sized ancestor used to multiply the kInf sentinel and make the
-// whole subtree measure as infinite, so nothing was painted.  Treat a
-// percentage against an unbounded extent as `auto` instead.
-float ResolvePercentExtent(float available, float percent) {
-  if (percent < 0.0f || available <= 0.0f || available >= kInf) return -1.0f;
-  return available * percent;
-}
-
 FontState& Fonts() {
   static auto* fonts = new FontState();  // never destroyed
   return *fonts;
@@ -125,41 +112,6 @@ void EmitJsonEvent(const std::string& json) {
   if (sink != nullptr) sink(json.c_str());
 }
 
-std::string JsonEscapeString(const std::string& value) {
-  std::string out;
-  out.reserve(value.size() + 8);
-  for (char c : value) {
-    switch (c) {
-      case '"':
-        out += "\\\"";
-        break;
-      case '\\':
-        out += "\\\\";
-        break;
-      case '\n':
-        out += "\\n";
-        break;
-      case '\r':
-        out += "\\r";
-        break;
-      case '\t':
-        out += "\\t";
-        break;
-      default:
-        if (static_cast<unsigned char>(c) < 0x20) {
-          char buffer[8];
-          std::snprintf(buffer, sizeof(buffer), "\\u%04x",
-                        static_cast<unsigned>(c));
-          out += buffer;
-        } else {
-          out.push_back(c);
-        }
-        break;
-    }
-  }
-  return out;
-}
-
 // Scroll views translate their content at paint time; the C++ layout keeps
 // content coordinates.  Selector queries and the mirror hit test need viewport
 // coordinates, so subtract every scrolling ancestor's persisted offset (kept
@@ -197,78 +149,8 @@ void ScrollAncestorOffset(const DomNode* node, float* dx, float* dy) {
 
 namespace {
 
-// Compact, stable number formatting for layout snapshots ("12.5", "3").
-std::string SnapshotNumber(double value) {
-  if (!std::isfinite(value)) return "null";
-  char buffer[32];
-  std::snprintf(buffer, sizeof(buffer), "%.2f", value);
-  std::string text(buffer);
-  while (text.back() == '0') text.pop_back();
-  if (text.back() == '.') text.pop_back();
-  if (text == "-0") text = "0";
-  return text;
-}
-
-std::string SnapshotColor(uint32_t argb) {
-  char buffer[16];
-  std::snprintf(buffer, sizeof(buffer), "\"#%08x\"", argb);
-  return buffer;
-}
-
-// One node of a layout snapshot: identity, laid-out border box (content
-// coordinates, before transforms and scrolling), a summary of the resolved
-// style (defaults omitted) and the widgets BuildWidget materialized for it.
-void AppendSnapshotNode(std::string& out, const DomNode* node) {
-  const AppStyle& s = node->style;
-  out += "{\"id\":" + std::to_string(node->id);
-  out += ",\"parent\":" + std::to_string(node->parent ? node->parent->id : 0);
-  out += ",\"tag\":\"" + JsonEscapeString(node->tag) + "\"";
-  if (!node->name.empty()) out += ",\"name\":\"" + JsonEscapeString(node->name) + "\"";
-  if (!node->classes.empty()) {
-    std::string classes;
-    for (const std::string& name : node->classes) {
-      if (!classes.empty()) classes += ' ';
-      classes += name;
-    }
-    out += ",\"class\":\"" + JsonEscapeString(classes) + "\"";
-  }
-  if (!node->text.empty()) out += ",\"text\":\"" + JsonEscapeString(node->text) + "\"";
-  out += ",\"rect\":[" + SnapshotNumber(node->abs_x) + "," + SnapshotNumber(node->abs_y) +
-         "," + SnapshotNumber(node->measured_w) + "," + SnapshotNumber(node->measured_h) + "]";
-
-  std::string style;
-  auto add = [&style](const char* key, const std::string& value) {
-    if (!style.empty()) style += ',';
-    style += '"';
-    style += key;
-    style += "\":";
-    style += value;
-  };
-  const char* display = s.display_none ? "none"
-                        : s.inline_block ? "inline-block"
-                        : s.inline_level ? "inline"
-                        : s.flex_container ? (s.row ? "flex-row" : "flex-column")
-                        : nullptr;
-  if (display != nullptr) add("display", std::string("\"") + display + "\"");
-  if (s.position != CssPosition::kStatic) {
-    add("position", std::to_string(static_cast<int>(s.position)));
-  }
-  if (s.z_index != 0) add("z", std::to_string(s.z_index));
-  if (s.has_background) add("background", SnapshotColor(s.background));
-  if (s.color != 0xFF000000u) add("color", SnapshotColor(s.color));
-  if (s.font_size != 16.0) add("fontSize", SnapshotNumber(s.font_size));
-  if (s.font_weight != 3) add("fontWeight", std::to_string(s.font_weight));
-  if (s.opacity != 1.0) add("opacity", SnapshotNumber(s.opacity));
-  if (s.border_width > 0.0f) {
-    add("border", "[" + SnapshotNumber(s.border_width) + "," + SnapshotColor(s.border_color) + "]");
-  }
-  if (s.radius > 0.0f) add("radius", SnapshotNumber(s.radius));
-  if (s.clip) add("clip", "true");
-  if (s.has_transform) add("transform", "true");
-  if (s.has_shadow) add("shadow", "true");
-  if (s.has_gradient) add("gradient", std::to_string(s.gradient_kind));
-  if (!style.empty()) out += ",\"style\":{" + style + "}";
-
+// The widgets BuildWidget materialized for `node`, as snapshot list items.
+std::string SnapshotWidgets(const DomNode* node) {
   std::string widgets;
   auto widget = [&widgets](bool present, const char* name) {
     if (!present) return;
@@ -294,8 +176,7 @@ void AppendSnapshotNode(std::string& out, const DomNode* node) {
   widget(builder != nullptr && builder->builder_p != nullptr, "builder");
   widget(handles.semantics_p != nullptr, "semantics");
   widget(handles.hero_p != nullptr, "hero");
-  if (!widgets.empty()) out += ",\"widgets\":[" + widgets + "]";
-  out += '}';
+  return widgets;
 }
 
 }  // namespace
@@ -307,17 +188,7 @@ void AppendSnapshotNode(std::string& out, const DomNode* node) {
 void DumpLayoutSnapshot() {
   const std::string& path = config::String(config::kLayoutDump);
   if (path.empty() || g_page == nullptr) return;
-  std::vector<const DomNode*> nodes;
-  for (const auto& entry : g_page->nodes) {
-    if (entry.second != nullptr && !entry.second->released) nodes.push_back(entry.second);
-  }
-  std::sort(nodes.begin(), nodes.end(),
-            [](const DomNode* a, const DomNode* b) { return a->id < b->id; });
-  std::string body;
-  for (const DomNode* node : nodes) {
-    if (!body.empty()) body += ',';
-    AppendSnapshotNode(body, node);
-  }
+  const std::string body = LayoutSnapshot(*g_page, SnapshotWidgets);
   static std::string last;
   if (body == last) return;
   last = body;
@@ -373,59 +244,6 @@ void PublishNodeRects() {
     }
   }
   DumpLayoutSnapshot();
-}
-
-// -- text helpers ------------------------------------------------------------
-
-std::string TrimAscii(const std::string& value) {
-  size_t begin = 0;
-  size_t end = value.size();
-  while (begin < end && std::isspace(static_cast<unsigned char>(value[begin]))) begin++;
-  while (end > begin && std::isspace(static_cast<unsigned char>(value[end - 1]))) end--;
-  return value.substr(begin, end - begin);
-}
-
-std::string LowerAscii(const std::string& value) {
-  std::string out = value;
-  for (char& c : out) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
-  return out;
-}
-
-bool EndsWith(const std::string& value, const std::string& suffix) {
-  return value.size() >= suffix.size() &&
-         value.compare(value.size() - suffix.size(), suffix.size(), suffix) == 0;
-}
-
-bool StartsWith(const std::string& value, const std::string& prefix) {
-  return value.size() >= prefix.size() &&
-         value.compare(0, prefix.size(), prefix) == 0;
-}
-
-std::vector<std::string> SplitWhitespace(const std::string& value) {
-  std::vector<std::string> out;
-  size_t i = 0;
-  while (i < value.size()) {
-    while (i < value.size() && std::isspace(static_cast<unsigned char>(value[i]))) i++;
-    const size_t begin = i;
-    while (i < value.size() && !std::isspace(static_cast<unsigned char>(value[i]))) i++;
-    if (i > begin) out.push_back(value.substr(begin, i - begin));
-  }
-  return out;
-}
-
-std::vector<std::string> SplitChar(const std::string& value, char separator) {
-  std::vector<std::string> out;
-  std::string current;
-  for (char c : value) {
-    if (c == separator) {
-      out.push_back(TrimAscii(current));
-      current.clear();
-    } else {
-      current.push_back(c);
-    }
-  }
-  out.push_back(TrimAscii(current));
-  return out;
 }
 
 }  // namespace appservice

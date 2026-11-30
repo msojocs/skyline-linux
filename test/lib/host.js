@@ -27,6 +27,9 @@ const paths = {
   },
   // Standalone libskyline.so (Dart API DL only), built by CMake.
   stubRuntime: path.join(repoRoot, 'native', 'build', 'libskyline.so'),
+  // runtime/core without the engine (native/CMakeLists.txt).
+  coreTests: path.join(repoRoot, 'native', 'build', 'skyline_core_tests'),
+  layoutCli: path.join(repoRoot, 'native', 'build', 'skyline_layout_cli'),
   addon: mode => path.join(repoRoot, 'native', mode === 'release' ? 'build-release' : 'build', 'skyline.node'),
   skylineAssets: path.join(skylineBuild, 'flutter_assets'),
   skylineKernel: path.join(skylineBuild, 'flutter_assets', 'kernel_blob.bin'),
@@ -49,6 +52,8 @@ const PREREQUISITES = {
   'skyline-kernel': () => [paths.skylineKernel, 'npm run kernel:skyline'],
   'skyline-aot': () => [paths.skylineAot, 'npm run devtools:aot'],
   'stub-runtime': () => [paths.stubRuntime, 'npm run native:build'],
+  'core-tests': () => [paths.coreTests, 'npm run native:build'],
+  'layout-cli': () => [paths.layoutCli, 'npm run native:build'],
   'addon-debug': () => [paths.addon('debug'), 'npm run native:build'],
   'empty-page-kernel': () => [paths.appKernel('empty-page'), 'npm run app:build'],
   'empty-page-aot': () => [paths.appAot('empty-page'), 'npm run app:aot'],

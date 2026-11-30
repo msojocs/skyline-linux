@@ -95,6 +95,7 @@ void OpsSession::ResetPage() {
   g_page = new PageState();
   ClearTransitions();
   g_page->holder = holder_;
+  SetImageSizeProvider(ImageSize);
   RememberUiRunner();
 }
 

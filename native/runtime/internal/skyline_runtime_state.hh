@@ -46,10 +46,6 @@ struct RuntimeState {
   std::atomic<SkylineHttpRequestSink> http_request_sink{nullptr};
   std::atomic<SkylineHasHttpRequestCallbackFn> http_available{nullptr};
 
-  // Safe-area insets in logical px (top, right, bottom, left), pushed by
-  // SkylineShell.setSafeAreaEdgeInsets and read by CSS env().
-  std::atomic<float> safe_area[4] = {};
-
   // Node geometry for SkylineGetNodeRect, published by the UI thread
   // (PublishNodeRects), guarded by `rect_mutex`.
   std::mutex rect_mutex;

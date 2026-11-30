@@ -64,6 +64,11 @@ jobs:
           npm run native:build
           npm run native:build:release
 
+      - name: Core unit tests
+        # runtime/core without the engine: doctest unit tests and the layout
+        # CLI against the goldens.
+        run: npm run test:core
+
       - name: Run tests
         run: |
           set -o pipefail

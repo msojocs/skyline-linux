@@ -853,6 +853,17 @@ bool LoadImageForNode(DomNode* node) {
   return LoadImageSource(node, source, false, holder);
 }
 
+// The core layout's image size provider: starts loading every image node it
+// measures and reports the decoded bitmap size once it is available.
+bool ImageSize(DomNode* node, int* width, int* height) {
+  LoadImageForNode(node);
+  const NodeImage& state = ImageOf(node);
+  if (state.image == nullptr) return false;
+  *width = state.image->width();
+  *height = state.image->height();
+  return true;
+}
+
 bool LoadBackgroundImageForNode(DomNode* node) {
   if (node == nullptr || node->style.background_image.empty()) return false;
   NodeImage& state = ImageOf(node);

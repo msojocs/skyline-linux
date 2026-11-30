@@ -57,10 +57,8 @@ bool MaterializeAttachedPage(RuntimeHolder* holder, const RuntimeCallbacks& cb,
   ResolveStyles(layout_root, nullptr);
   ComputeInlineWhitespace(layout_root);
   ClearSliverLayoutMarks();
-  const float viewport_w =
-      g_viewport_width > 0.0 ? static_cast<float>(g_viewport_width) : 320.0f;
-  const float viewport_h =
-      g_viewport_height > 0.0 ? static_cast<float>(g_viewport_height) : 240.0f;
+  const float viewport_w = LayoutViewportWidth();
+  const float viewport_h = LayoutViewportHeight();
   PrepareLayoutBuffers(layout_root);
   MeasureNode(layout_root, viewport_w, true, viewport_h, true);
   layout_root->measured_w = viewport_w;
@@ -214,10 +212,8 @@ bool MaterializeAppBar(RuntimeHolder* holder, const RuntimeCallbacks& cb) {
     std::unordered_set<DomNode*> empty;
     ResetNodeHandlesSkipping(root, true, empty);
   }
-  const float viewport_w =
-      g_viewport_width > 0.0 ? static_cast<float>(g_viewport_width) : 320.0f;
-  const float viewport_h =
-      g_viewport_height > 0.0 ? static_cast<float>(g_viewport_height) : 240.0f;
+  const float viewport_w = LayoutViewportWidth();
+  const float viewport_h = LayoutViewportHeight();
   PrepareLayoutBuffers(root);
   MeasureNode(root, viewport_w, true, viewport_h, true);
   root->measured_w = viewport_w;

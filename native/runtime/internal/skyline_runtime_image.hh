@@ -6,6 +6,7 @@
 namespace appservice {
 bool LoadBackgroundImageForNode(DomNode* node);
 bool LoadImageForNode(DomNode* node);
+bool ImageSize(DomNode* node, int* width, int* height);
 void CancelPendingImage(DomNode* node);
 void DeliverImagePayload(uint32_t request_id, std::vector<uint8_t> bytes);
 }  // namespace appservice

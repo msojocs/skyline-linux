@@ -1,8 +1,9 @@
 'use strict';
 
-// The embedded runtime is split into `appservice_*` translation units listed in
-// `native/runtime/sources.txt`.  CMake, the engine patch script and the
-// conformance scanner all consume that manifest, so keep it exhaustive.
+// The embedded runtime is split into `appservice_*` translation units and the
+// engine-independent `core/` library, all listed in `native/runtime/sources.txt`.
+// CMake, the engine patch script and the conformance scanner all consume that
+// manifest, so keep it exhaustive.
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -45,8 +46,7 @@ test('runtime manifest: every listed file exists and is listed once', () => {
 
 test('runtime manifest: every runtime source is listed', () => {
   const sections = manifest();
-  const listed = new Set([...(sections.get('common') ?? []), ...(sections.get('embedded') ?? []),
-    ...(sections.get('demo') ?? [])]);
+  const listed = new Set(['common', 'core', 'embedded', 'demo'].flatMap(name => sections.get(name) ?? []));
   for (const file of runtimeFiles()) {
     assert.ok(listed.has(file), `${file} is not listed in sources.txt`);
   }
@@ -87,5 +87,26 @@ test('runtime manifest: every embedded module uses the shared declaration header
     const source = fs.readFileSync(path.join(runtimeDir, file), 'utf8');
     assert.ok(source.includes('#include "internal/skyline_runtime_module.hh"'),
       `${file} does not include internal/skyline_runtime_module.hh`);
+  }
+});
+
+// runtime/core also builds without the engine (skyline_core), so it may include
+// only itself, the [shared] skyline/ headers, rapidjson and the standard
+// library: not the embedded runtime (internal/, ffi/, session/), Dart or
+// Flutter.
+test('runtime manifest: core depends on neither the embedded runtime nor the engine', () => {
+  const core = manifest().get('core') ?? [];
+  assert.ok(core.length > 0, 'sources.txt has no [core] files');
+  for (const file of core) {
+    assert.match(file, /^core\//, `[core] file outside core/: ${file}`);
+    const source = fs.readFileSync(path.join(runtimeDir, file), 'utf8');
+    for (const match of source.matchAll(/^\s*#\s*include\s*([<"])([^>"]+)[>"]/gm)) {
+      const [, delimiter, included] = match;
+      if (delimiter === '"') {
+        assert.match(included, /^(core|skyline|rapidjson)\//, `${file} includes "${included}"`);
+      } else {
+        assert.doesNotMatch(included, /[/.]/, `${file} includes <${included}>`);
+      }
+    }
   }
 });

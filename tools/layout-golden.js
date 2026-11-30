@@ -6,7 +6,7 @@
 //   node tools/layout-golden.js [--only ...]        # compare, print diffs
 //
 // The runtime appends one snapshot per distinct layout state to
-// SKYLINE_LAYOUT_DUMP (native/runtime/appservice_model.cc): every node's id,
+// SKYLINE_LAYOUT_DUMP (native/runtime/core/snapshot.cc): every node's id,
 // parent, tag/name/classes/text, laid-out rect, a summary of the resolved style
 // and the widgets BuildWidget materialized.  test/golden/layout/<fixture>.json
 // keeps the whole sequence for every fixture in test/fixtures, so runtime

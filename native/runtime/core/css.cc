@@ -1,7 +1,9 @@
 // CSS value parsing and declaration application.
 
-#include "internal/skyline_runtime_module.hh"
-#include "internal/skyline_runtime_css.hh"
+#include "core/css.hh"
+
+#include "core/environment.hh"
+#include "core/strings.hh"
 
 namespace appservice {
 
@@ -20,10 +22,14 @@ namespace {
 bool ParseEnvValue(const std::string& name, float* out) {
   const std::string key = LowerAscii(TrimAscii(name));
   int side = -1;
-  if (key == "safe-area-inset-top") side = 0;
-  else if (key == "safe-area-inset-right") side = 1;
-  else if (key == "safe-area-inset-bottom") side = 2;
-  else if (key == "safe-area-inset-left") side = 3;
+  if (key == "safe-area-inset-top")
+    side = 0;
+  else if (key == "safe-area-inset-right")
+    side = 1;
+  else if (key == "safe-area-inset-bottom")
+    side = 2;
+  else if (key == "safe-area-inset-left")
+    side = 3;
   // Unknown env() names resolve to 0 instead of invalidating the declaration.
   *out = side >= 0 ? SafeAreaInset(side) : 0.0f;
   return true;
@@ -56,7 +62,7 @@ bool ParseSimpleLength(const std::string& raw, float* px, float* percent) {
     const bool width_unit = value.back() == 'w';
     double number = 0.0;
     if (!ParseNumber(value.substr(0, value.size() - 2), &number)) return false;
-    const double base = width_unit ? g_viewport_width : g_viewport_height;
+    const double base = width_unit ? ViewportWidth() : ViewportHeight();
     if (base > 0.0) {
       *px = static_cast<float>(number * base / 100.0);
       *percent = -1.0f;
@@ -71,7 +77,7 @@ bool ParseSimpleLength(const std::string& raw, float* px, float* percent) {
     if (!ParseNumber(value.substr(0, value.size() - 3), &number)) return false;
     // Skyline's design width is 750; the DevTools window is already logical px.
     *px = static_cast<float>(
-        number * (g_viewport_width > 0.0 ? g_viewport_width : 375.0) / 750.0);
+        number * (ViewportWidth() > 0.0 ? ViewportWidth() : 375.0) / 750.0);
     *percent = -1.0f;
     return true;
   }
@@ -90,7 +96,10 @@ namespace {
 // `calc(84px + env(safe-area-inset-bottom))` used by the app-bar page's
 // `.scroll-area` bottom margin.  A term may also be a plain CSS length.
 bool ParseCalc(const std::string& expr, float* px, float* percent) {
-  struct Term { int sign; std::string text; };
+  struct Term {
+    int sign;
+    std::string text;
+  };
   std::vector<Term> terms;
   int depth = 0;
   int sign = 1;
@@ -296,8 +305,7 @@ bool ParsePxToken(const std::string& raw, double* out) {
 
 // `translate`/`translateX`/`translateY` accept percentages, which resolve
 // against the element's own border box once it has been measured.
-bool ParseTranslateToken(const std::string& raw, double* out,
-                         double* percent) {
+bool ParseTranslateToken(const std::string& raw, double* out, double* percent) {
   std::string value = TrimAscii(raw);
   if (EndsWith(value, "%")) {
     value.resize(value.size() - 1);
@@ -371,12 +379,11 @@ void ParseTransform(const std::string& raw, AppStyle* style) {
     const size_t name_start = index;
     while (index < raw.size() && raw[index] != '(') index++;
     if (index >= raw.size()) break;
-    std::string name = LowerAscii(TrimAscii(raw.substr(name_start,
-                                                       index - name_start)));
+    std::string name =
+        LowerAscii(TrimAscii(raw.substr(name_start, index - name_start)));
     const size_t close = raw.find(')', index + 1);
     if (close == std::string::npos) break;
-    const std::string args =
-        raw.substr(index + 1, close - index - 1);
+    const std::string args = raw.substr(index + 1, close - index - 1);
     index = close + 1;
     const std::vector<std::string> values = TransformArguments(args);
     float local[16];
@@ -386,8 +393,7 @@ void ParseTransform(const std::string& raw, AppStyle* style) {
       double ty = 0.0;
       double pct_x = std::nan("");
       double pct_y = std::nan("");
-      if (values.empty() ||
-          !ParseTranslateToken(values[0], &tx, &pct_x)) {
+      if (values.empty() || !ParseTranslateToken(values[0], &tx, &pct_x)) {
         continue;
       }
       if (values.size() > 1) ParseTranslateToken(values[1], &ty, &pct_y);
@@ -599,7 +605,7 @@ int TransitionEasing(const std::string& raw) {
   if (value == "ease-out") return 3;
   if (value == "ease-in-out") return 4;
   if (StartsWith(value, "cubic-bezier")) return 1;  // approximate with ease
-  return 0;                                          // linear
+  return 0;                                         // linear
 }
 
 bool IsTransitionTimingKeyword(const std::string& raw) {
@@ -836,14 +842,12 @@ void ParseTransformOrigin(AppStyle* style, const std::string& raw) {
 }
 
 // Defined after the gradient parser but used to resolve `at <position>`.
-bool ParsePositionPair(const std::string& raw,
-                       CssPositionAxis* x,
+bool ParsePositionPair(const std::string& raw, CssPositionAxis* x,
                        CssPositionAxis* y);
 
 // Locates the first gradient function (`linear`/`radial`/`conic`) in a CSS
 // background value and returns its comma-separated argument text.
-bool FindCssGradient(const std::string& raw,
-                     CssGradientKind* kind,
+bool FindCssGradient(const std::string& raw, CssGradientKind* kind,
                      std::string* args) {
   struct GradientFunction {
     const char* name;
@@ -892,8 +896,7 @@ bool LooksLikeGradientColor(const std::string& raw) {
   return ParseCssColor(value, &color);
 }
 
-void ParseGradientPosition(const std::vector<std::string>& tokens,
-                           size_t at,
+void ParseGradientPosition(const std::vector<std::string>& tokens, size_t at,
                            AppStyle* style) {
   std::string position;
   for (size_t i = at + 1; i < tokens.size(); i++) {
@@ -910,9 +913,7 @@ void ParseGradientPosition(const std::vector<std::string>& tokens,
 }
 
 // Parses one color-stop position (percentage, px, or conic angle).
-bool ParseGradientStopToken(const std::string& raw,
-                            bool conic,
-                            double* value,
+bool ParseGradientStopToken(const std::string& raw, bool conic, double* value,
                             uint8_t* is_percent) {
   const std::string token = TrimAscii(raw);
   if (conic) {
@@ -952,8 +953,7 @@ bool ParseGradientStopToken(const std::string& raw,
 // which are normalized to 0..1 turns.  A colour may carry two positions
 // (`red 0deg 90deg`), producing two hard-stop entries.
 void ParseGradientColorStops(const std::vector<std::string>& layers,
-                             size_t first,
-                             bool conic,
+                             size_t first, bool conic,
                              std::vector<uint32_t>* colors,
                              std::vector<double>* stops,
                              std::vector<uint8_t>* stop_percent) {
@@ -1006,8 +1006,8 @@ void ParseGradientColorStops(const std::vector<std::string>& layers,
   double previous = 0.0;
   for (size_t i = 0; i < stops->size(); i++) {
     if ((*stops)[i] < 0.0) {
-      (*stops)[i] = static_cast<double>(i) /
-                    static_cast<double>(stops->size() - 1);
+      (*stops)[i] =
+          static_cast<double>(i) / static_cast<double>(stops->size() - 1);
       if ((*stops)[i] < previous) (*stops)[i] = previous;
       (*stop_percent)[i] = 1;
     }
@@ -1034,10 +1034,14 @@ void ParseCssGradient(AppStyle* style, const std::string& raw) {
     const std::string head = LowerAscii(TrimAscii(layers[0]));
     if (StartsWith(head, "to ")) {
       const std::string direction = TrimAscii(head.substr(3));
-      if (direction == "right") angle = kPi / 2.0;
-      else if (direction == "bottom") angle = kPi;
-      else if (direction == "left") angle = -kPi / 2.0;
-      else angle = 0.0;  // to top
+      if (direction == "right")
+        angle = kPi / 2.0;
+      else if (direction == "bottom")
+        angle = kPi;
+      else if (direction == "left")
+        angle = -kPi / 2.0;
+      else
+        angle = 0.0;  // to top
       first_color = 1;
     } else {
       double parsed = 0.0;
@@ -1157,10 +1161,11 @@ void ParseBorderRadius(AppStyle* style, const std::string& raw) {
     tr = bl = br = tl;
   }
   const float values[4] = {tl, tr, br, bl};
-  const bool flags[4] = {
-      percent[0], parts.size() > 1 ? percent[1] : percent[0],
-      parts.size() > 2 ? percent[2] : percent[0],
-      parts.size() > 3 ? percent[3] : (parts.size() > 1 ? percent[1] : percent[0])};
+  const bool flags[4] = {percent[0], parts.size() > 1 ? percent[1] : percent[0],
+                         parts.size() > 2 ? percent[2] : percent[0],
+                         parts.size() > 3
+                             ? percent[3]
+                             : (parts.size() > 1 ? percent[1] : percent[0])};
   for (int i = 0; i < 4; i++) {
     style->corner_radius[i] = values[i];
     style->corner_radius_percent[i] = flags[i];
@@ -1382,8 +1387,8 @@ void ApplyFlexShorthand(AppStyle* style, const std::string& raw) {
   const std::vector<std::string> parts = SplitWhitespace(raw);
   if (parts.empty()) return;
   const std::string first = LowerAscii(parts[0]);
-  if (parts.size() == 1 && (first == "none" || first == "auto" ||
-                            first == "initial")) {
+  if (parts.size() == 1 &&
+      (first == "none" || first == "auto" || first == "initial")) {
     if (first == "none") {
       style->flex = 0.0f;
       style->flex_shrink = 0.0f;
@@ -1491,8 +1496,7 @@ bool ParsePositionAxis(const std::string& raw, bool horizontal,
 
 // Parses the 1/2/4-value CSS <position> syntax.  Supports keyword, percentage
 // and px forms plus the `right 10px` / `bottom 20%` edge offsets.
-bool ParsePositionPair(const std::string& raw,
-                       CssPositionAxis* x,
+bool ParsePositionPair(const std::string& raw, CssPositionAxis* x,
                        CssPositionAxis* y) {
   const std::vector<std::string> parts = SplitWhitespace(raw);
   if (parts.empty()) return false;
@@ -1526,7 +1530,8 @@ bool ParsePositionPair(const std::string& raw,
     bool have_y = false;
     const std::string first = LowerAscii(parts[0]);
     const std::string third = LowerAscii(parts[2]);
-    if (IsHorizontalPositionKeyword(first) && ParsePositionOffset(parts[1], &xa)) {
+    if (IsHorizontalPositionKeyword(first) &&
+        ParsePositionOffset(parts[1], &xa)) {
       xa.from_end = first == "right";
       have_x = true;
       if (IsVerticalPositionKeyword(third) &&
@@ -1581,8 +1586,8 @@ void ParseBackgroundShorthandPosition(AppStyle* style, const std::string& raw) {
         token == "no-repeat" || token == "space" || token == "round" ||
         token == "cover" || token == "contain" || token == "auto" ||
         token == "none" || token == "scroll" || token == "fixed" ||
-        token == "local" || token == "border-box" ||
-        token == "padding-box" || token == "content-box") {
+        token == "local" || token == "border-box" || token == "padding-box" ||
+        token == "content-box") {
       continue;
     }
     uint32_t color = 0u;
@@ -1651,8 +1656,7 @@ std::vector<std::string> ParseFontFamilies(const std::string& raw) {
   return out;
 }
 
-void ApplyDeclaration(AppStyle* style,
-                      const std::string& raw_key,
+void ApplyDeclaration(AppStyle* style, const std::string& raw_key,
                       const std::string& raw_value) {
   const std::string key = LowerAscii(TrimAscii(raw_key));
   const std::string value = TrimAscii(raw_value);
@@ -1664,13 +1668,11 @@ void ApplyDeclaration(AppStyle* style,
     style->inline_block = display == "inline-block" ||
                           display == "inline-flex" || display == "inline-grid";
     style->inline_level = display == "inline";
-    style->flex_container =
-        display == "flex" || display == "inline-flex";
+    style->flex_container = display == "flex" || display == "inline-flex";
     style->has_display = true;
   } else if (key == "pointer-events") {
     style->pointer_events_none = LowerAscii(value) == "none";
-  } else if (key == "overflow" || key == "overflow-x" ||
-             key == "overflow-y") {
+  } else if (key == "overflow" || key == "overflow-x" || key == "overflow-y") {
     style->clip = value == "hidden" || value == "clip" || value == "scroll" ||
                   value == "auto";
   } else if (key == "position") {
@@ -1745,8 +1747,10 @@ void ApplyDeclaration(AppStyle* style,
     } else if (value.find("repeat") != std::string::npos) {
       style->background_repeat = 1;
     }
-    if (value.find("cover") != std::string::npos) style->background_fit = 2;
-    else if (value.find("contain") != std::string::npos) style->background_fit = 1;
+    if (value.find("cover") != std::string::npos)
+      style->background_fit = 2;
+    else if (value.find("contain") != std::string::npos)
+      style->background_fit = 1;
     if (key == "background") {
       // The shorthand may also carry a colour token.
       for (const std::string& token : TokenizeCssValue(value)) {
@@ -1806,11 +1810,11 @@ void ApplyDeclaration(AppStyle* style,
                                                      : WhiteSpace::kNormal;
   } else if (key == "text-overflow") {
     const std::string text_overflow = LowerAscii(value);
-    style->text_overflow = text_overflow == "ellipsis"   ? 2
-                            : text_overflow == "fade"    ? 1
-                            : text_overflow == "clip"    ? 0
-                            : text_overflow == "visible" ? 3
-                                                         : 3;
+    style->text_overflow = text_overflow == "ellipsis"  ? 2
+                           : text_overflow == "fade"    ? 1
+                           : text_overflow == "clip"    ? 0
+                           : text_overflow == "visible" ? 3
+                                                        : 3;
   } else if (key == "aspect-ratio") {
     // CSS syntax: `auto`, `<ratio>`, or `auto <ratio>`, where a ratio is
     // `number` or `number / number`.
@@ -1893,7 +1897,7 @@ void ApplyDeclaration(AppStyle* style,
     const int side = EndsWith(key, "-top")      ? 0
                      : EndsWith(key, "-right")  ? 1
                      : EndsWith(key, "-bottom") ? 2
-                                                 : 3;
+                                                : 3;
     float px = 0.0f;
     float percent = -1.0f;
     if (!ParseLength(value, &px, &percent)) return;
@@ -2004,24 +2008,31 @@ void ApplyDeclaration(AppStyle* style,
     float percent = -1.0f;
     if (ParseLength(value, &px, &percent)) style->letter_spacing = px;
   } else if (key == "text-align") {
-    if (value == "center") style->text_align = 2;
-    else if (value == "right" || value == "end") style->text_align = 1;
-    else if (value == "justify") style->text_align = 3;
-    else style->text_align = 0;
-  } else if (key == "border" || key == "border-top" ||
-             key == "border-right" || key == "border-bottom" ||
-             key == "border-left" || key == "border-top-width" ||
-             key == "border-right-width" || key == "border-bottom-width" ||
-             key == "border-left-width" || key == "border-top-color" ||
-             key == "border-right-color" || key == "border-bottom-color" ||
-             key == "border-left-color") {
+    if (value == "center")
+      style->text_align = 2;
+    else if (value == "right" || value == "end")
+      style->text_align = 1;
+    else if (value == "justify")
+      style->text_align = 3;
+    else
+      style->text_align = 0;
+  } else if (key == "border" || key == "border-top" || key == "border-right" ||
+             key == "border-bottom" || key == "border-left" ||
+             key == "border-top-width" || key == "border-right-width" ||
+             key == "border-bottom-width" || key == "border-left-width" ||
+             key == "border-top-color" || key == "border-right-color" ||
+             key == "border-bottom-color" || key == "border-left-color") {
     const bool uniform = key == "border";
     int side = -1;
     if (!uniform) {
-      if (key.find("top") != std::string::npos) side = 0;
-      else if (key.find("right") != std::string::npos) side = 1;
-      else if (key.find("bottom") != std::string::npos) side = 2;
-      else side = 3;
+      if (key.find("top") != std::string::npos)
+        side = 0;
+      else if (key.find("right") != std::string::npos)
+        side = 1;
+      else if (key.find("bottom") != std::string::npos)
+        side = 2;
+      else
+        side = 3;
     }
     const bool width_only = EndsWith(key, "-width");
     const bool color_only = EndsWith(key, "-color");
@@ -2106,7 +2117,10 @@ void ApplyDeclaration(AppStyle* style,
       uint32_t left = n > 3 ? values[3] : right;
       style->border_color = top;
       for (int i = 0; i < 4; i++) {
-        style->side_border_color[i] = i == 0 ? top : i == 1 ? right : i == 2 ? bottom : left;
+        style->side_border_color[i] = i == 0   ? top
+                                      : i == 1 ? right
+                                      : i == 2 ? bottom
+                                               : left;
         style->side_border_color_set[i] = true;
       }
     }
@@ -2124,11 +2138,16 @@ void ApplyDeclaration(AppStyle* style,
     double number = 1.0;
     if (ParseNumber(value, &number)) style->opacity = number;
   } else if (key == "object-fit") {
-    if (value == "contain") style->object_fit = 1;
-    else if (value == "cover") style->object_fit = 2;
-    else if (value == "none") style->object_fit = 3;
-    else if (value == "scale-down") style->object_fit = 4;
-    else style->object_fit = 0;
+    if (value == "contain")
+      style->object_fit = 1;
+    else if (value == "cover")
+      style->object_fit = 2;
+    else if (value == "none")
+      style->object_fit = 3;
+    else if (value == "scale-down")
+      style->object_fit = 4;
+    else
+      style->object_fit = 0;
   } else if (key == "object-position") {
     if (ParsePositionPair(value, &style->object_position_x,
                           &style->object_position_y)) {
@@ -2150,9 +2169,11 @@ void ApplyDeclaration(AppStyle* style,
   }
 }
 
-void ApplyDeclarations(AppStyle* style,
-                       const std::vector<std::pair<std::string, std::string>>& decls) {
-  for (const auto& decl : decls) ApplyDeclaration(style, decl.first, decl.second);
+void ApplyDeclarations(
+    AppStyle* style,
+    const std::vector<std::pair<std::string, std::string>>& decls) {
+  for (const auto& decl : decls)
+    ApplyDeclaration(style, decl.first, decl.second);
 }
 
 std::vector<std::pair<std::string, std::string>> ParseDeclarations(
@@ -2198,4 +2219,3 @@ std::vector<std::pair<std::string, std::string>> ParseDeclarations(
 // A single compound selector (`.anchor-item.selected`) without combinators.
 
 }  // namespace appservice
-

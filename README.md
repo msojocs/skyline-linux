@@ -203,6 +203,7 @@ native/build/sharedMemory.node
 npm test             # L1–L4、契约、bootstrap 单测与引擎/运行时测试（缺少引擎或 kernel 的用例会 skip）
 npm run test:ops     # appservice 操作流回放（native/test/ops/，按领域拆分、并行执行）
 npm run test:golden  # 60 个夹具的结构化布局快照（test/golden/layout）逐节点比较
+npm run test:core    # runtime/core 的 C++ 单测（doctest）与 skyline_layout_cli 对 golden 的校验，无需引擎
 npm run test:l5      # L5：夹具/基线集合校验 + Linux 确定性基线 + Windows 逐像素容差比较
 ```
 

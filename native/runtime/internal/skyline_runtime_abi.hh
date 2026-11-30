@@ -71,13 +71,9 @@
 // The host/addon-facing exports and their sink types.  Including the public
 // declarations here makes the compiler check every definition against them.
 #include "skyline/runtime_api.h"
-// Environment variables, read once (tools/env-vars.json).
-#include "skyline/config.h"
-namespace config = skyline::config;
-// SKY_LOG; the categories keep the prefixes of the runtime's earlier output.
-#include "skyline/log.h"
-inline constexpr char kLogRuntime[] = "skyline-runtime";
-inline constexpr char kLogOps[] = "ops-debug";
+// Configuration, logging and the standard library headers the runtime core
+// uses.
+#include "core/base.hh"
 
 // Global-scope ABI value types returned/consumed by the exported C API.
 struct SkylineLayoutSize {
@@ -149,9 +145,6 @@ struct Window {
 extern std::vector<RuntimeHolder*> g_known_holders;
 extern RuntimeHolder g_fallback_holder;
 extern bool g_dart_api_initialized;
-// Viewport size reported by CreateWindow; the replay lays out the root page.
-extern double g_viewport_width;
-extern double g_viewport_height;
 #ifdef SKYLINE_EMBEDDED
 extern Dart_Isolate g_isolate;
 #endif

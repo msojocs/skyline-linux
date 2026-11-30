@@ -172,11 +172,13 @@ endif()
 # Runtime sources: the manifest is shared with the engine patch script and the
 # conformance scanner.  Only [common] and [shared] translation units are
 # compiled into the standalone libskyline.so; the engine embedder adds the
-# [embedded] modules.  [shared] paths are relative to native/.
+# [core] and [embedded] modules, and [core] also builds skyline_core below.
+# [shared] paths are relative to native/.
 set(SKYLINE_RUNTIME_DIR "${CMAKE_CURRENT_SOURCE_DIR}/runtime")
 file(STRINGS "${SKYLINE_RUNTIME_DIR}/sources.txt" SKYLINE_RUNTIME_MANIFEST)
 set(_skyline_runtime_section "")
 set(SKYLINE_RUNTIME_SOURCES "")
+set(SKYLINE_CORE_SOURCES "")
 foreach(_line IN LISTS SKYLINE_RUNTIME_MANIFEST)
   string(STRIP "${_line}" _line)
   if(_line STREQUAL "" OR _line MATCHES "^#")
@@ -191,12 +193,17 @@ foreach(_line IN LISTS SKYLINE_RUNTIME_MANIFEST)
   endif()
   if(_skyline_runtime_section STREQUAL "common")
     list(APPEND SKYLINE_RUNTIME_SOURCES "${SKYLINE_RUNTIME_DIR}/${_line}")
+  elseif(_skyline_runtime_section STREQUAL "core")
+    list(APPEND SKYLINE_CORE_SOURCES "${SKYLINE_RUNTIME_DIR}/${_line}")
   elseif(_skyline_runtime_section STREQUAL "shared")
     list(APPEND SKYLINE_RUNTIME_SOURCES "${CMAKE_CURRENT_SOURCE_DIR}/${_line}")
   endif()
 endforeach()
 if(NOT SKYLINE_RUNTIME_SOURCES)
   message(FATAL_ERROR "runtime/sources.txt has no [common] sources")
+endif()
+if(NOT SKYLINE_CORE_SOURCES)
+  message(FATAL_ERROR "runtime/sources.txt has no [core] sources")
 endif()
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
   "${SKYLINE_RUNTIME_DIR}/sources.txt")
@@ -230,6 +237,46 @@ if(SKYLINE_DART_DL_INCLUDE)
 else()
   message(STATUS "skyline_runtime: dart_api_dl.h not found; log messages will be opaque")
 endif()
+
+# ---------------------------------------------------------------------------
+# runtime/core without the engine: the DOM, CSS, style resolution and layout
+# depend on neither Dart nor Flutter, so the same [core] files the engine
+# embeds build here as skyline_core.  It backs the doctest unit tests
+# (native/test/core) and skyline_layout_cli, which replays op fixtures into
+# layout snapshots (native/test/layout-cli.test.js).  rapidjson and doctest are
+# vendored under native/third_party.
+# ---------------------------------------------------------------------------
+add_library(skyline_core STATIC
+  ${SKYLINE_CORE_SOURCES}
+  common/config.cc
+  common/log.cc
+)
+target_include_directories(skyline_core PUBLIC
+  "${SKYLINE_RUNTIME_DIR}"
+  "${CMAKE_CURRENT_SOURCE_DIR}/include"
+  "${CMAKE_CURRENT_SOURCE_DIR}/third_party/rapidjson/include"
+)
+# The engine build defines it as well (flutter/third_party/rapidjson).
+target_compile_definitions(skyline_core PUBLIC RAPIDJSON_HAS_STDSTRING=1)
+if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
+  # The engine compiles core with -Wall -Wextra -Werror as well.
+  set(SKYLINE_CORE_WARNINGS -Wall -Wextra -Werror -Wno-unused-parameter)
+  target_compile_options(skyline_core PRIVATE ${SKYLINE_CORE_WARNINGS})
+endif()
+
+add_executable(skyline_layout_cli cli/layout_cli.cc)
+target_link_libraries(skyline_layout_cli PRIVATE skyline_core)
+target_compile_options(skyline_layout_cli PRIVATE ${SKYLINE_CORE_WARNINGS})
+
+file(GLOB SKYLINE_CORE_TEST_SOURCES CONFIGURE_DEPENDS
+  "${CMAKE_CURRENT_SOURCE_DIR}/test/core/*.cc")
+add_executable(skyline_core_tests ${SKYLINE_CORE_TEST_SOURCES})
+target_include_directories(skyline_core_tests PRIVATE
+  "${CMAKE_CURRENT_SOURCE_DIR}/third_party/doctest")
+target_link_libraries(skyline_core_tests PRIVATE skyline_core)
+target_compile_options(skyline_core_tests PRIVATE ${SKYLINE_CORE_WARNINGS})
+set_target_properties(skyline_layout_cli skyline_core_tests PROPERTIES
+  RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}")
 
 # ---------------------------------------------------------------------------
 # Headless Flutter engine host (phase 2).

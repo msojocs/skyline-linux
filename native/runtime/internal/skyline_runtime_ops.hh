@@ -1,16 +1,13 @@
 // Appservice operation stream replay and DevTools automation.
 
 #pragma once
+#include "core/dom_ops.hh"
 #include "skyline_runtime_appservice.hh"
 
 namespace appservice {
 bool IsAutomationOpKind(const char* kind);
 bool QueryAccessibilityBoldText();
-const char* MemberText(const rapidjson::Value& object, const char* key, const char* fallback = "");
-float MemberNumber(const rapidjson::Value& object, const char* key,
-                   float fallback);
 int Utf8CodepointCount(const std::string& text);
-uint32_t MemberUint(const rapidjson::Value& object, const char* key, uint32_t fallback);
 void ApplyOperation(const rapidjson::Value& op);
 void ClampInputState(DomNode* node);
 void CollapseInputSelection(DomNode* node);

@@ -1,6 +1,6 @@
 // Live DevTools bridge exports.
 
-#include "internal/skyline_runtime_css.hh"
+#include "core/css.hh"
 #include "internal/skyline_runtime_module.hh"
 
 // SkylineGlobal.PageContext on the UI task runner.  `ApplyOpsPage` consumes the

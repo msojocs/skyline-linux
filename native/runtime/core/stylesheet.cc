@@ -1,8 +1,10 @@
 // CSS selectors, stylesheet parsing and style resolution.
 
-#include "internal/skyline_runtime_module.hh"
-#include "internal/skyline_runtime_node.hh"
-#include "internal/skyline_runtime_selector.hh"
+#include "core/stylesheet.hh"
+
+#include "core/css.hh"
+#include "core/environment.hh"
+#include "core/strings.hh"
 
 namespace appservice {
 
@@ -217,7 +219,8 @@ std::string NormalizeElementName(const std::string& name) {
   out.reserve(name.size());
   for (char c : name) {
     if (c == '-' || c == '_') continue;
-    out.push_back(static_cast<char>(std::tolower(static_cast<unsigned char>(c))));
+    out.push_back(
+        static_cast<char>(std::tolower(static_cast<unsigned char>(c))));
   }
   return out;
 }
@@ -263,14 +266,13 @@ bool SelectorMatches(const Selector& selector, const DomNode* node,
   size_t index = selector.compounds.size() - 1;
   const DomNode* current = node;
   if (!CompoundSelectorMatches(selector.compounds[index], current, style_scope,
-                                 context_id)) {
+                               context_id)) {
     return false;
   }
   while (index > 0) {
-    const char combinator =
-        index - 1 < selector.combinators.size()
-            ? selector.combinators[index - 1]
-            : ' ';
+    const char combinator = index - 1 < selector.combinators.size()
+                                ? selector.combinators[index - 1]
+                                : ' ';
     const CompoundSelector& wanted = selector.compounds[index - 1];
     if (combinator == '>') {
       current = current->parent;
@@ -288,13 +290,13 @@ bool SelectorMatches(const Selector& selector, const DomNode* node,
       if (combinator == '+') {
         if (position > 0) {
           current = parent->children[position - 1];
-          matched = CompoundSelectorMatches(wanted, current, style_scope,
-                                           context_id);
+          matched =
+              CompoundSelectorMatches(wanted, current, style_scope, context_id);
         }
       } else {
         for (size_t i = position; i-- > 0;) {
           if (CompoundSelectorMatches(wanted, parent->children[i], style_scope,
-                                       context_id)) {
+                                      context_id)) {
             current = parent->children[i];
             matched = true;
             break;
@@ -304,8 +306,9 @@ bool SelectorMatches(const Selector& selector, const DomNode* node,
       if (!matched) return false;
     } else {
       const DomNode* ancestor = current->parent;
-      while (ancestor != nullptr &&
-             !CompoundSelectorMatches(wanted, ancestor, style_scope, context_id)) {
+      while (
+          ancestor != nullptr &&
+          !CompoundSelectorMatches(wanted, ancestor, style_scope, context_id)) {
         ancestor = ancestor->parent;
       }
       if (ancestor == nullptr) return false;
@@ -333,21 +336,19 @@ size_t FindMatchingBrace(const std::string& css, size_t open) {
   return std::string::npos;
 }
 
-// Platform colour scheme used to evaluate `prefers-color-scheme` media
-// queries.  The simulator defaults to light; `UpdatePlatformBrightness`
-// (Brightness enum: 1 light, 2 dark) can switch it before the next replay.
-bool g_media_dark = false;
-
+// `prefers-color-scheme` follows the media environment (light unless the
+// host set dark).
 bool MediaQueryMatches(const std::string& condition) {
+  const bool dark = PrefersDark();
   if (condition.find("prefers-color-scheme") != std::string::npos) {
-    if (condition.find("dark") != std::string::npos) return g_media_dark;
-    if (condition.find("light") != std::string::npos) return !g_media_dark;
+    if (condition.find("dark") != std::string::npos) return dark;
+    if (condition.find("light") != std::string::npos) return !dark;
   }
   // Unsupported features are treated as matching (best effort).
   return true;
 }
 
-void ParseStyleSheet(const std::string& css, int style_scope,
+void ParseStyleSheet(DomDocument& doc, const std::string& css, int style_scope,
                      uint64_t context_id) {
   std::string cleaned;
   cleaned.reserve(css.size());
@@ -366,14 +367,15 @@ void ParseStyleSheet(const std::string& css, int style_scope,
     if (open == std::string::npos) break;
     const size_t close = FindMatchingBrace(cleaned, open);
     if (close == std::string::npos) break;
-    const std::string selectors = TrimAscii(cleaned.substr(cursor, open - cursor));
+    const std::string selectors =
+        TrimAscii(cleaned.substr(cursor, open - cursor));
     const std::string body = cleaned.substr(open + 1, close - open - 1);
     if (!selectors.empty() && selectors.front() == '@') {
       const std::string at_rule = LowerAscii(selectors);
       if (at_rule.rfind("@media", 0) == 0) {
-        if (MediaQueryMatches(at_rule)) ParseStyleSheet(body);
+        if (MediaQueryMatches(at_rule)) ParseStyleSheet(doc, body);
       } else if (at_rule.rfind("@supports", 0) == 0) {
-        ParseStyleSheet(body);
+        ParseStyleSheet(doc, body);
       } else if (at_rule.rfind("@font-face", 0) == 0) {
         const auto declarations = ParseDeclarations(body);
         FontFaceRequest font;
@@ -405,8 +407,8 @@ void ParseStyleSheet(const std::string& css, int style_scope,
             }
           }
         }
-        if (!font.family.empty() && !font.url.empty() && g_page != nullptr) {
-          g_page->fonts.push_back(font);
+        if (!font.family.empty() && !font.url.empty()) {
+          doc.fonts.push_back(font);
         }
       }
       // @keyframes/@-webkit-keyframes are not replayed; skipping them keeps
@@ -423,18 +425,18 @@ void ParseStyleSheet(const std::string& css, int style_scope,
           std::make_shared<Selector>(ParseSelector(selector_text));
       rule.specificity = SelectorSpecificity(*rule.parsed_selector);
       rule.declarations = declarations;
-      rule.order = g_page->next_rule_order++;
+      rule.order = doc.next_rule_order++;
       rule.style_scope = style_scope;
       rule.context_id = context_id;
-      if (g_page != nullptr) g_page->rules.push_back(rule);
+      doc.rules.push_back(rule);
     }
     cursor = close + 1;
   }
 }
 
-bool IsSwiperNode(const DomNode* node);
-
-void ResolveStyles(DomNode* node, const AppStyle* parent) {
+void ResolveStyles(const DomDocument& doc, DomNode* node,
+                   const AppStyle* parent,
+                   const std::unordered_map<uint32_t, AppStyle>* overrides) {
   AppStyle style;
   if (parent != nullptr) {
     // CSS inheritance for text properties.
@@ -455,20 +457,18 @@ void ResolveStyles(DomNode* node, const AppStyle* parent) {
     style.text_overflow = parent->text_overflow;
   }
 
-  if (g_page != nullptr) {
+  {
     struct Match {
       int specificity;
       int order;
       const CssRule* rule;
     };
     std::vector<Match> matches;
-    for (const CssRule& rule : g_page->rules) {
+    for (const CssRule& rule : doc.rules) {
       const Selector* selector = rule.parsed_selector.get();
       if (selector == nullptr) continue;
-      if (SelectorMatches(*selector, node, rule.style_scope,
-                          rule.context_id)) {
-        matches.push_back(
-            Match{rule.specificity, rule.order, &rule});
+      if (SelectorMatches(*selector, node, rule.style_scope, rule.context_id)) {
+        matches.push_back(Match{rule.specificity, rule.order, &rule});
       }
     }
     std::sort(matches.begin(), matches.end(),
@@ -489,8 +489,7 @@ void ResolveStyles(DomNode* node, const AppStyle* parent) {
   // createContext feature flags) makes every box content-box unless the
   // stylesheet declares `box-sizing` itself.  app-bar's navigation bar stacks
   // `height:navBarHeight` on top of `padding-top:statusBarHeight` and needs it.
-  if (!style.box_sizing_declared && g_page != nullptr &&
-      g_page->default_content_box) {
+  if (!style.box_sizing_declared && doc.default_content_box) {
     style.box_sizing = 1;
   }
   // Skyline's text containers are inline-level by default: `span` is the
@@ -502,8 +501,7 @@ void ResolveStyles(DomNode* node, const AppStyle* parent) {
   if (!style.has_display) {
     const bool is_text_container =
         node->name == "text" || (node->tag == "text" && !node->name.empty());
-    const bool is_span_container =
-        node->name == "span" || node->tag == "span";
+    const bool is_span_container = node->name == "span" || node->tag == "span";
     if (is_text_container || is_span_container) {
       style.inline_level = true;
     }
@@ -562,16 +560,13 @@ void ResolveStyles(DomNode* node, const AppStyle* parent) {
   // A running CSS transition writes an interpolated style over the cascade
   // result.  Children inherit from the animated style so text colour/opacity
   // transitions stay in sync with their container.
-  if (g_page != nullptr) {
-    const auto& overrides = g_page->animation.overrides;
-    const auto found = overrides.find(node->id);
-    if (found != overrides.end()) node->style = found->second;
+  if (overrides != nullptr) {
+    const auto found = overrides->find(node->id);
+    if (found != overrides->end()) node->style = found->second;
   }
-  for (DomNode* child : node->children) ResolveStyles(child, &node->style);
+  for (DomNode* child : node->children) {
+    ResolveStyles(doc, child, &node->style, overrides);
+  }
 }
 
-// -- node table / operations -------------------------------------------------
-
-
 }  // namespace appservice
-

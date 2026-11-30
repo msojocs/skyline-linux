@@ -27,6 +27,7 @@
     "test:ops": "node tools/run-tests.js native/test/ops/*.test.js",
     "test:l5": "node --test native/test/l5-pixel-compare.test.js",
     "test:golden": "node --test native/test/layout-golden.test.js",
+    "test:core": "cmake -S native -B native/build -DCMAKE_BUILD_TYPE=Release && cmake --build native/build --target skyline_core_tests skyline_layout_cli && node --test native/test/core-unit.test.js native/test/layout-cli.test.js",
     "golden:update": "node tools/layout-golden.js --write",
     "l5:baseline": "node tools/l5-baseline.js --write",
     "l5:windows": "node tools/l5-windows.js --write",

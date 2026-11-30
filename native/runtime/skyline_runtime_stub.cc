@@ -47,8 +47,6 @@ RuntimeHolder* HolderOrFallback(void* pointer) {
 }
 
 bool g_dart_api_initialized = false;
-double g_viewport_width = 0.0;
-double g_viewport_height = 0.0;
 
 #ifdef SKYLINE_EMBEDDED
 Dart_Isolate g_isolate = nullptr;
@@ -161,8 +159,13 @@ SKYLINE_EXPORT extern "C" intptr_t CreateWindow(
     double /*padding_right*/, double /*padding_bottom*/,
     double /*padding_left*/, double /*device_pixel_ratio*/,
     void* /*window_holder*/) {
-  g_viewport_width = window_width;
-  g_viewport_height = window_height;
+#ifdef SKYLINE_EMBEDDED
+  // The replay lays out the root page in this viewport.
+  appservice::SetViewportSize(window_width, window_height);
+#else
+  static_cast<void>(window_width);
+  static_cast<void>(window_height);
+#endif
   auto* window = new Window();
   window->id = id;
   return AsHandle(window);

@@ -12,7 +12,7 @@ namespace appservice {
 
 // `scrollTop` -> `scroll-top`.
 std::string CamelToKebab(const std::string& key);
-// CamelToKebab plus the aliases in appservice_node.cc (`imageUrl` -> `src`).
+// CamelToKebab plus the aliases in core/attrs.cc (`imageUrl` -> `src`).
 std::string CanonicalAttrName(const std::string& name);
 
 // String attributes keyed by canonical name.

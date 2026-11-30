@@ -585,10 +585,8 @@ bool ApplyTargetedUpdates(RuntimeHolder* holder) {
     return true;
   }
 
-  const float viewport_w =
-      g_viewport_width > 0.0 ? static_cast<float>(g_viewport_width) : 320.0f;
-  const float viewport_h =
-      g_viewport_height > 0.0 ? static_cast<float>(g_viewport_height) : 240.0f;
+  const float viewport_w = LayoutViewportWidth();
+  const float viewport_h = LayoutViewportHeight();
   MeasureNode(root, viewport_w, true, viewport_h, true);
   root->measured_w = viewport_w;
   root->measured_h = viewport_h;
@@ -662,10 +660,8 @@ void RebuildAppServicePage(RuntimeHolder* holder) {
   ResolveStyles(root, nullptr);
   ComputeInlineWhitespace(root);
   ClearSliverLayoutMarks();
-  const float viewport_w =
-      g_viewport_width > 0.0 ? static_cast<float>(g_viewport_width) : 320.0f;
-  const float viewport_h =
-      g_viewport_height > 0.0 ? static_cast<float>(g_viewport_height) : 240.0f;
+  const float viewport_w = LayoutViewportWidth();
+  const float viewport_h = LayoutViewportHeight();
   // Only the page being rebuilt loses its materialized handles.  The node
   // table is shared with the routes kept alive under this one; resetting them
   // would drop the covered page's image registrations and its retained image

@@ -65,22 +65,3 @@ bool ReadResourceBytes(const std::string& path, std::vector<uint8_t>* out) {
               std::istreambuf_iterator<char>());
   return true;
 }
-
-namespace appservice {
-
-// Safe-area insets pushed by `SkylineShell.setSafeAreaEdgeInsets` (any
-// thread); CSS env() reads them during layout.
-void SetSafeAreaInsets(double top, double right, double bottom, double left) {
-  std::atomic<float>* insets = SharedState().safe_area;
-  insets[0].store(static_cast<float>(top));
-  insets[1].store(static_cast<float>(right));
-  insets[2].store(static_cast<float>(bottom));
-  insets[3].store(static_cast<float>(left));
-}
-
-float SafeAreaInset(int side) {
-  if (side < 0 || side > 3) return 0.0f;
-  return SharedState().safe_area[side].load();
-}
-
-}  // namespace appservice

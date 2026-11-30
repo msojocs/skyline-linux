@@ -95,7 +95,7 @@ void MaterializeBuilderItem(RuntimeHolder* holder, intptr_t address,
 
   float width = builder->measured_w > 0.0f
                     ? builder->measured_w
-                    : static_cast<float>(g_viewport_width);
+                    : static_cast<float>(ViewportWidth());
   if (width <= 0.0f) width = 320.0f;
   if (state.kind == 1) {
     const int columns = std::max(1, state.cross_axis_count);
@@ -226,7 +226,7 @@ Dart_Handle RebuildBuilderItemContent(RuntimeHolder* holder, DomNode* builder,
   PrepareLayoutBuffers(item);
   float width = builder->measured_w > 0.0f
                     ? builder->measured_w
-                    : static_cast<float>(g_viewport_width);
+                    : static_cast<float>(ViewportWidth());
   if (width <= 0.0f) width = 320.0f;
   if (state.kind == 1) {
     const int columns = std::max(1, state.cross_axis_count);

@@ -1,12 +1,15 @@
 # Runtime translation units and internal headers.
 #
 # [common] is compiled into the standalone libskyline.so (Dart API DL only) and
-# the engine's embedded runtime.  [embedded] is compiled only into the engine
-# embedder target, which defines SKYLINE_EMBEDDED=1.  [demo] (the synthetic
-# SKYLINE_STUB_PAGE pages) is added to debug engines only, together with
-# SKYLINE_RUNTIME_DEMO=1.  The embedded replay is
-# split into `appservice_*` modules; `skyline_runtime_stub.cc` keeps the
-# bootstrap/ABI surface and the exported no-op stubs shared by both builds.
+# the engine's embedded runtime.  [core] (the DOM, CSS, style resolution,
+# layout and snapshots) depends on neither Dart nor Flutter: the engine
+# compiles it into the embedded runtime, and native/CMakeLists.txt builds it
+# as the skyline_core library behind the unit tests and skyline_layout_cli.
+# [embedded] is compiled only into the engine embedder target, which defines
+# SKYLINE_EMBEDDED=1.  [demo] (the synthetic SKYLINE_STUB_PAGE pages) is added
+# to debug engines only, together with SKYLINE_RUNTIME_DEMO=1.  The embedded
+# replay is split into `appservice_*` modules; `skyline_runtime_stub.cc` keeps
+# the bootstrap/ABI surface and the exported no-op stubs shared by both builds.
 #
 # [shared] lists the files the runtime shares with skyline.node and the hosts.
 # Its paths are relative to native/ (not native/runtime); the engine copy keeps
@@ -25,6 +28,34 @@ internal/skyline_runtime_abi.hh
 internal/skyline_runtime_module.hh
 ffi/skyline_ffi_exports.hh
 
+[core]
+core/base.hh
+core/strings.hh
+core/environment.hh
+core/attrs.hh
+core/id_ranges.hh
+core/style.hh
+core/dom.hh
+core/css.hh
+core/stylesheet.hh
+core/text.hh
+core/box.hh
+core/layout.hh
+core/snapshot.hh
+core/dom_ops.hh
+
+core/strings.cc
+core/environment.cc
+core/attrs.cc
+core/dom.cc
+core/css.cc
+core/stylesheet.cc
+core/text.cc
+core/box.cc
+core/layout.cc
+core/snapshot.cc
+core/dom_ops.cc
+
 [shared]
 include/skyline/runtime_api.h
 include/skyline/config.h
@@ -36,15 +67,11 @@ common/log.cc
 [embedded]
 ffi/skyline_ffi_callbacks.hh
 internal/skyline_runtime_state.hh
-internal/skyline_runtime_attrs.hh
 internal/skyline_runtime_dart_enums.hh
-internal/skyline_runtime_id_ranges.hh
 internal/skyline_runtime_ffi.hh
 internal/skyline_runtime_appservice.hh
 internal/skyline_runtime_embedded.hh
 internal/skyline_runtime_support.hh
-internal/skyline_runtime_css.hh
-internal/skyline_runtime_selector.hh
 internal/skyline_runtime_node.hh
 internal/skyline_runtime_layout.hh
 internal/skyline_runtime_gesture.hh
@@ -58,8 +85,6 @@ session/ops_session.hh
 
 appservice_support.cc
 appservice_model.cc
-appservice_css.cc
-appservice_selector.cc
 appservice_node.cc
 appservice_layout.cc
 appservice_gesture.cc
