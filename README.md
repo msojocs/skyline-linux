@@ -353,6 +353,8 @@ SKYLINE_LINUX_SKYLINE_ADDON=native/build/skyline.node npm run test:contract
 
 仓库内的参考实现是可执行的接口规范：它精确复刻官方模块的全局对象、方法顺序、
 属性描述符、参数校验与错误消息，但不包含渲染引擎（`createWindow` 会明确报错）。
+方法表、参数校验、错误消息与描述符来自 `native/src/bootstrap/shell-definitions.js`，
+与原生 addon 内嵌的 bootstrap 共用（`test/shell-definitions.test.js` 检查两者一致）。
 它用于：
 
 1. 让差分测试在没有 Linux 引擎时也能验证 L1/L2；

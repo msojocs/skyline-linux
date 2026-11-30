@@ -815,6 +815,61 @@ runtime 中没有超过 1000 行的手写文件；core 单测在 CI 中运行。
 验收：每个分片都能通过 `node --check`；`test/bootstrap-scroll.test.js` 全部通过；
 空 `catch` 数量为 0；空闲页面上没有常驻定时器（用测试断言活动定时器数量）。
 
+**状态（2026-11-30）：已完成，个别条目有调整。**
+
+- 安装函数：`entry.js` 是模板，CMake 与 `test/lib/bootstrap-source.js` 把
+  `parts.txt` 中的 21 个分片替换进标记处。`bootstrap.js` 创建
+  `ctx = { native, log, scheduler, events, sdk, state, shell, api, provide }`；
+  原来的顶层 `let` 与集合收进 `state.js` 的 `createBootstrapState()`；分片只声明
+  顶层函数，跨分片调用经 `api.x()` 延迟绑定，导出用 `ctx.provide`。
+  `__skylineDebug`（`debug.js`）是 `ctx.state` 的只读视图，另有 `swallowed`、
+  `scheduler`、`sdk` 三个诊断视图。`test/source-manifest.test.js` 静态检查：每个
+  分片单独通过 `node --check` 与严格模式编译、只声明顶层函数、`ctx` / `state` /
+  `api` 引用都能解析、只读取已知全局、没有空 `catch`。
+- FramePump：`frame-pump.js`（`ctx.scheduler`）由一个按需启停的 `setTimeout`
+  驱动帧补发、live flush、`requestAnimationFrame` 替身与 worklet mapper，任务没有
+  工作时不留定时器，定时器 `unref`，不阻止进程退出。`events.js`（`ctx.events`）
+  提供 `window-created` / `page-context-created`；worklet module 注入与 console
+  过滤改为启动及这两个事件后 20 s 内每 100 ms 重试，然后停止。已禁用的
+  scroll-into-view 字符串注入监视删除（开关初值即为禁用，脚本从未注入）。测试
+  harness 改用虚拟时钟（`test/lib/fake-timers.js`），`an idle page holds no
+  timers` 断言空闲页面的活动定时器为 0。行为变化：hero 属性回填不再每 16 ms 运行，
+  改为随 live flush（已渲染的 context 记录了 op，以及首次渲染后补一次）运行。
+- 错误策略：`log.js` 的 `log.swallow(category, err)` 对每个类别只写前 3 次和之后
+  每第 100 次，`__skylineDebug.swallowed` 给出计数；31 个空 `catch` 与
+  `.catch(() => {})` 全部改为 `log.swallow`，对 SDK 仍不抛出。`applyPageOps` 失败
+  （`PageContext.flush` 与路由通知）以 warning 级别记录；addon 的
+  `log(message[, level])` 支持 debug / warning / error。
+- SDK 适配层：`sdk-compat.js`（`ctx.sdk`）是 `SAC6`、`contextFrameMaps` 的帧名
+  （`app` / `app_sub_render`）、`__global` / `__global__`、`__messager__`、
+  `getInstanceWindow`、`__skylineEngine__`、`__wxElement`、glass-easel 的 `$$` /
+  `_$backendElement` 与 worklet `_closure` 唯一出现的地方。首个 `PageContext`
+  创建时读取 `__libVersionInfo__.version` 并记录各钩子是否存在，版本不在已验证
+  列表中（目前只有 `native/engine/REVISION` 的 `WXLIB_VERSION` 2.25.3）时输出一次
+  警告并列出缺失的钩子，之后仍尽力使用这些钩子；结果在 `__skylineDebug.sdk` 中。
+  与计划的差异：本地项目请求的基础库是 2.32.3 / 3.13.0，实际运行时会看到这条警告；
+  真实 DevTools 中能否从 frame window 读到 `__libVersionInfo__` 尚未确认（读不到时
+  警告显示 `(version not found)`）。console 过滤改为先取 `__global` 再取
+  `__global__`，取 backend element 时增加 `_$backendElement` 回退。
+- API 方法表：`shell-definitions.js` 定义方法顺序、参数检查与错误消息、属性描述符
+  和 `defineShellClass(implementations)`，bootstrap 的 `10-shell-prototype.js` 与
+  `reference/skyline-node.js`（用 `vm` 加载同一文件）只提供通过检查后的实现。参考
+  实现因此补上了 `destroyWindow`、`onPlatformBrightnessChanged` 的官方校验，
+  `createWindow` 的句柄检查与 bootstrap 一致（官方也接受短描述符）。
+  `test/shell-definitions.test.js` 比对两者的原型、类形状与 70 组非法参数的错误
+  消息。`contract.test.js` 改为解析 `SKYLINE_LINUX_SKYLINE_ADDON` 的相对路径：此前
+  `npm run test:reference` 不会跳过需要引擎的用例，有 7 项误报失败。CI 原本就分别
+  对参考实现（`npm test`）和 release `skyline.node` 运行契约测试，未改动。
+- `@ts-check` / `tsc` 没有做：需要引入 typescript devDependency，与“零 npm 依赖、
+  测试离线运行”冲突；拼写错误这类最常见的问题已由 source-manifest 的静态检查覆盖。
+- 验收：各分片均通过 `node --check`；`bootstrap-scroll` 21/21；空 `catch` 为 0；
+  空闲页面活动定时器为 0。
+- 验证（两种模式重建 addon 并 `devtools:stage` 之后）：`npm test` 共 441 个用例，
+  417 pass、0 fail、24 skip；`test:ops` 115/115；`test:core` 63/63；`test:l5` 4/4；
+  `test:native` 与 release addon 的契约测试均为 53 pass、10 skip；
+  `test:reference` 39 pass、24 skip、0 fail。P5 没有在真实 DevTools 中验证；它不
+  改动引擎与 AOT bundle，`build-deps` 不需要因此重新发布。
+
 ### P6 文档与开发体验（3–5 人日，随各阶段推进）
 
 任务：
