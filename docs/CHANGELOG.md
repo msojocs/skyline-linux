@@ -47,6 +47,8 @@
 - ASan + UBSan 构建（`npm run native:build:asan`）与 `npm run test:asan`：core 单测、
   布局 CLI、ops 回放、addon 生命周期与契约测试均无 sanitizer 报告；引擎内的运行时
   不在插桩范围内。
+- 关闭 bootstrap 类型检查一项：不引入 `tsc`，由 acorn 静态分析（未定义的
+  `ctx` / `state` / `api` 成员与全局量）和契约测试覆盖。
 
 ## 2026-11-28
 

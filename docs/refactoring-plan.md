@@ -59,8 +59,12 @@ P0–P6 已于 2026-11-27 至 2026-11-30 在分支 `refactor/stabilize` 上完�
 
 ## Bootstrap
 
-- [ ] **类型检查**：`@ts-check` / `tsc` 需要 typescript devDependency，与“零 npm
-      依赖、测试离线运行”冲突，P5 主动放弃。
+- [x] **类型检查**：不引入 `tsc`。`@ts-check` 需要 typescript devDependency 与整套
+      JSDoc 类型，与“零 npm 依赖、测试离线运行”冲突。它能发现的主要错误由现有的
+      静态分析覆盖：`test/source-manifest.test.js` 用 Node 内置的 acorn
+      （`test/lib/bootstrap-analysis.js`）检查每个部分都能以严格模式编译、只声明顶层
+      函数、`ctx` / `state` / `api` 成员都有定义、只读取已知全局量，且没有空 `catch`。
+      `SkylineShell` 的参数与返回形状由 `shell-definitions.js` 与契约测试约束。
 
 ## CI
 
