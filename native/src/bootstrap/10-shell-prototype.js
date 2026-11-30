@@ -6,31 +6,15 @@ function installShellPrototype(ctx) {
   } = state;
   const shellCallbacks = ctx.shell.callbacks;
 
-  const CREATE_WINDOW_ARITY_MESSAGE = 'shell.run expects 8 arguments: window_id bundle_path, width, height, device_pixel_ratio, hide_window, array_buffer, skyline_addon_path[, electron_array_buffer]';
-
-  function SkylineShell(...args) {
-    if (!new.target) return undefined;
-    // The native object has no own properties.
-  }
-
-  const prototype = SkylineShell.prototype;
-
-  function defineMethod(name, implementation) {
-    Object.defineProperty(prototype, name, {
-      value: implementation,
-      enumerable: true,
-      writable: true,
-      configurable: false,
-    });
-  }
+  // Argument checks, error messages, method order and descriptors come from
+  // shell-definitions.js, shared with reference/skyline-node.js; the bodies
+  // below run once a call passed its check.
+  const shellDefinitions = skylineShellDefinitions();
 
   function setter(method) {
-    return function (...args) {
-      if (args.length !== 1 || typeof args[0] !== 'function') {
-        throw new Error(`${'Set' + method.slice(3)} expects a function argument`);
-      }
-      shellCallbacks[method] = args[0];
-      native.setCallback(method, args[0]);
+    return function (callback) {
+      shellCallbacks[method] = callback;
+      native.setCallback(method, callback);
       if (method === 'setNotifyBootstrapDoneCallback') {
         // The engine is ready as soon as the addon loads.  Notify synchronously:
         // the DevTools sends the `appLaunch` route right after createWindow, and
@@ -42,9 +26,8 @@ function installShellPrototype(ctx) {
     };
   }
 
-  function dispatch(name, arity) {
+  function dispatch(name) {
     return function (...args) {
-      if (args.length !== arity) throw new Error(`${name} expects ${arity} arguments`);
       return native.dispatch(name, args);
     };
   }
@@ -56,9 +39,8 @@ function installShellPrototype(ctx) {
   const TOUCH_EVENT_TYPES = {
     start: 'touchstart', move: 'touchmove', end: 'touchend', cancel: 'touchcancel',
   };
-  function dispatchTouch(name, kind, arity) {
+  function dispatchTouch(kind) {
     return function (...args) {
-      if (args.length !== arity) throw new Error(`${name} expects ${arity} arguments`);
       const windowId = args.length > 0 ? args[0] : 0;
       const x = args.length > 1 ? args[1] : 0;
       const y = args.length > 2 ? args[2] : 0;
@@ -82,17 +64,9 @@ function installShellPrototype(ctx) {
     };
   }
 
-  const definitions = [
-    ['setNotifyBootstrapDoneCallback', setter('setNotifyBootstrapDoneCallback')],
-    ['createWindow', function (...args) {
-      if (args.length < 8 || (args.length < 9 && !args[8])) throw new Error(CREATE_WINDOW_ARITY_MESSAGE);
-      const handle = args[8];
-      // Windows passes a 16-byte pointer/size descriptor (typed array); the
-      // Linux DevTools passes the external ArrayBuffer from setMemory().
-      if (handle !== undefined && handle !== null &&
-          !ArrayBuffer.isView(handle) && !(handle instanceof ArrayBuffer)) {
-        throw new Error('invalid shared memory handle');
-      }
+  const SkylineShell = shellDefinitions.defineShellClass({
+    setNotifyBootstrapDoneCallback: setter('setNotifyBootstrapDoneCallback'),
+    createWindow(...args) {
       api.installCreateWindowResponseGate();
       // The official devtools_shell.cc applies Number() to the numeric
       // arguments; the DevTools passes some of them as strings.
@@ -120,30 +94,18 @@ function installShellPrototype(ctx) {
         }
       }, 0);
       return created;
-    }],
-    ['destroyWindow', function (...args) {
-      // Match the official module: exactly one window id, and an unknown id is
-      // an error rather than a silent no-op.  Number('x') is NaN, which the
-      // official error message renders as 0.
-      if (args.length !== 1) {
-        throw new Error('shell.destroy expects 1 arguments: windowId, ');
-      }
-      const numeric = Number(args[0]);
-      const windowId = Number.isFinite(numeric) ? numeric : 0;
-      if (!windowSizes.has(windowId)) {
-        throw new Error(`window_id: ${windowId} not found`);
-      }
+    },
+    destroyWindow(value) {
+      // Match the official module: an unknown id is an error rather than a
+      // silent no-op.
+      const windowId = shellDefinitions.windowIdArgument(value);
+      if (!windowSizes.has(windowId)) throw shellDefinitions.windowNotFound(windowId);
       windowSizes.delete(windowId);
       rasterizedCallbacks.delete(windowId);
       if (rasterizedCallbacks.size === 0) api.stopFramePump();
       return native.destroyWindow(windowId);
-    }],
-    ['onWindowRasterized', function (...args) {
-      if (args.length !== 2) {
-        throw new Error('shell.OnWindowRasterized expects 2 arguments: windowId, callback');
-      }
-      const windowId = args[0];
-      const callback = args[1];
+    },
+    onWindowRasterized(windowId, callback) {
       if (typeof callback !== 'function') {
         return native.onWindowRasterized(windowId, callback);
       }
@@ -165,24 +127,23 @@ function installShellPrototype(ctx) {
         if (rasterizedCallbacks.size === 0) api.stopFramePump();
         throw error;
       }
-    }],
-    ['setNotifyWindowReadyCallback', setter('setNotifyWindowReadyCallback')],
-    ['setNotifyRouteDoneCallback', setter('setNotifyRouteDoneCallback')],
-    ['setNavigateBackCallback', setter('setNavigateBackCallback')],
-    ['setNavigateBackDoneCallback', setter('setNavigateBackDoneCallback')],
-    ['setLoadResourceCallback', setter('setLoadResourceCallback')],
-    ['setLoadResourceAsyncCallback', setter('setLoadResourceAsyncCallback')],
-    ['setHttpRequestCallback', setter('setHttpRequestCallback')],
-    ['setSendLogCallback', setter('setSendLogCallback')],
-    ['setSafeAreaEdgeInsets', function (...args) {
-      if (args.length !== 4) throw new Error('SetSafeAreaEdgeInsets expects 4 arguments');
+    },
+    setNotifyWindowReadyCallback: setter('setNotifyWindowReadyCallback'),
+    setNotifyRouteDoneCallback: setter('setNotifyRouteDoneCallback'),
+    setNavigateBackCallback: setter('setNavigateBackCallback'),
+    setNavigateBackDoneCallback: setter('setNavigateBackDoneCallback'),
+    setLoadResourceCallback: setter('setLoadResourceCallback'),
+    setLoadResourceAsyncCallback: setter('setLoadResourceAsyncCallback'),
+    setHttpRequestCallback: setter('setHttpRequestCallback'),
+    setSendLogCallback: setter('setSendLogCallback'),
+    setSafeAreaEdgeInsets(...args) {
       log.info(`setSafeAreaEdgeInsets ${args.join(',')}`);
       // The DevTools passes (left, top, right, bottom); the native addon takes
       // (top, right, bottom, left).
       return native.setSafeArea(args[1], args[2], args[3], args[0]);
-    }],
-    ['notifyResourceLoad', function (...args) { return native.notify('notifyResourceLoad', args); }],
-    ['notifyHttpRequestComplete', function (...args) {
+    },
+    notifyResourceLoad(...args) { return native.notify('notifyResourceLoad', args); },
+    notifyHttpRequestComplete(...args) {
       const [requestId, errno, status, headers, buffer] = args;
       log.info(`notifyHttpRequestComplete ${requestId} ` +
         `len=${buffer && typeof buffer.length === 'number' ? buffer.length : 0}`);
@@ -192,31 +153,30 @@ function installShellPrototype(ctx) {
       }
       return native.notify('notifyHttpRequestComplete',
         [requestId, errno, status, headers, buffer]);
-    }],
-    ['dispatchTouchStartEvent', dispatchTouch('dispatchTouchStartEvent', 'start', 3)],
-    ['dispatchTouchMoveEvent', dispatchTouch('dispatchTouchMoveEvent', 'move', 3)],
-    ['dispatchTouchEndEvent', dispatchTouch('dispatchTouchEndEvent', 'end', 3)],
-    ['dispatchTouchOverEvent', dispatchTouch('dispatchTouchOverEvent', 'over', 3)],
-    ['dispatchTouchCancelEvent', dispatchTouch('dispatchTouchCancelEvent', 'cancel', 1)],
-    ['dispatchWheelEvent', function (...args) {
-      if (args.length !== 5) throw new Error('dispatchWheelEvent expects 5 arguments');
+    },
+    dispatchTouchStartEvent: dispatchTouch('start'),
+    dispatchTouchMoveEvent: dispatchTouch('move'),
+    dispatchTouchEndEvent: dispatchTouch('end'),
+    dispatchTouchOverEvent: dispatchTouch('over'),
+    dispatchTouchCancelEvent: dispatchTouch('cancel'),
+    dispatchWheelEvent(...args) {
       return native.dispatchWheel(args[0], args[1], args[2], args[3], args[4]);
-    }],
-    ['dispatchCharEvent', dispatch('dispatchCharEvent', 2)],
-    ['dispatchKeyboardEvent', dispatch('dispatchKeyboardEvent', 5)],
-    ['notifyNavigateTo', function (...args) {
+    },
+    dispatchCharEvent: dispatch('dispatchCharEvent'),
+    dispatchKeyboardEvent: dispatch('dispatchKeyboardEvent'),
+    notifyNavigateTo(...args) {
       api.sendNotifyOp('notifyNavigateTo', args);
       log.info(`notifyNavigateTo window=${args[0]} page=${args[1]} task=${args[2]}`);
       api.completeRoute(args[2]);
       return undefined;
-    }],
-    ['notifyRedirectTo', function (...args) {
+    },
+    notifyRedirectTo(...args) {
       api.sendNotifyOp('notifyRedirectTo', args);
       log.info(`notifyRedirectTo window=${args[0]} page=${args[1]} task=${args[2]}`);
       api.completeRoute(args[2]);
       return undefined;
-    }],
-    ['notifyNavigateBack', function (...args) {
+    },
+    notifyNavigateBack(...args) {
       api.sendNotifyOp('notifyNavigateBack', args);
       // Mirror the native page-stack pop so the hit test uses the page that is
       // visible again after the back animation.
@@ -234,8 +194,8 @@ function installShellPrototype(ctx) {
       log.info(`notifyNavigateBack window=${args[0]} page=${args[1]} task=${args[4]}`);
       api.completeRoute(args[4]);
       return undefined;
-    }],
-    ['notifyAppLaunch', function (...args) {
+    },
+    notifyAppLaunch(...args) {
       api.sendNotifyOp('notifyAppLaunch', args);
       log.info(`notifyAppLaunch window=${args[0]} page=${args[1]}`);
       // The first onAppRoute is dispatched before the SDK subscribes; make
@@ -247,45 +207,28 @@ function installShellPrototype(ctx) {
       // page, replay it once through the SDK after the route has settled.
       setTimeout(() => api.retryLaunchIfNoPage(0), 1500);
       return undefined;
-    }],
-    ['notifyReLaunch', function (...args) {
+    },
+    notifyReLaunch(...args) {
       api.sendNotifyOp('notifyReLaunch', args);
       log.info(`notifyReLaunch window=${args[0]} page=${args[1]}`);
       api.completeRoute(0);
       return undefined;
-    }],
-    ['notifyAutoReLaunch', function (...args) {
+    },
+    notifyAutoReLaunch(...args) {
       api.sendNotifyOp('notifyAutoReLaunch', args);
       api.completeRoute(0);
       return undefined;
-    }],
-    ['notifySwitchTab', function (...args) {
+    },
+    notifySwitchTab(...args) {
       api.sendNotifyOp('notifySwitchTab', args);
       log.info(`notifySwitchTab window=${args[0]} page=${args[1]}`);
       api.completeRoute(0);
       return undefined;
-    }],
-    ['onPlatformBrightnessChanged', function (...args) {
-      if (args.length !== 1) {
-        throw new Error('OnPlatformBrightnessChanged expects 1 argument');
-      }
-      return native.brightness(args[0]);
-    }],
-  ];
-
-  for (const [name, implementation] of definitions) defineMethod(name, implementation);
-
-  delete prototype.constructor;
-  Object.defineProperty(prototype, 'constructor', {
-    value: SkylineShell,
-    enumerable: false,
-    writable: true,
-    configurable: true,
+    },
+    onPlatformBrightnessChanged(value) {
+      return native.brightness(value);
+    },
   });
-  Object.defineProperty(SkylineShell, 'name', { value: '' });
-  Object.defineProperty(SkylineShell, 'length', { value: 0 });
-  Object.defineProperty(SkylineShell, 'arguments', { value: null, writable: false, enumerable: false, configurable: false });
-  Object.defineProperty(SkylineShell, 'caller', { value: null, writable: false, enumerable: false, configurable: false });
 
   // ---------------------------------------------------------------------------
   // Live SkylineGlobal bridge

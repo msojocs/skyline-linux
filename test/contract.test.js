@@ -21,7 +21,9 @@ const linuxShared = linuxSharedMemoryDefault();
 // Without an explicit implementation the repository's reference module is the
 // target.  It implements the JS-visible contract but has no engine backend.
 const referenceAddon = path.resolve(__dirname, '..', 'reference', 'skyline-node.js');
-const linuxAddon = process.env.SKYLINE_LINUX_SKYLINE_ADDON || referenceAddon;
+const linuxAddon = process.env.SKYLINE_LINUX_SKYLINE_ADDON
+  ? path.resolve(process.env.SKYLINE_LINUX_SKYLINE_ADDON)
+  : referenceAddon;
 const repoRoot = path.resolve(__dirname, '..');
 const aotStageBundle = path.join(devtoolsDir(),
   'resources', 'app.asar.unpacked', 'node_modules', 'skyline-addon', 'bundle');
