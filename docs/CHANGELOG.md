@@ -31,6 +31,8 @@
   render frame 读到 `__libVersionInfo__`，基础库 3.16.2 / 3.17.6 / 3.18.1 的钩子
   齐全，加入已验证列表。
 - 重构方案改为剩余任务清单；CI 的 actions 固定到 commit。
+- 路由的 `SkylinePageConfig` 改为每次调用的局部值（Dart 同步复制，原先的 `static`
+  不会被旧路由读到）。
 
 ## 2026-11-28
 

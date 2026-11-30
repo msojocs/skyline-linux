@@ -18,9 +18,10 @@ P0–P6 已于 2026-11-27 至 2026-11-30 在分支 `refactor/stabilize` 上完�
       positioned 一样的独立子算法。
 - [ ] **装饰链表驱动**：装饰链是函数 `DecorateContent`（`appservice_widget.cc`，
       WrapVisualStyle → Hero → Snapshot → Semantics），没有做成表。
-- [ ] **`SkylinePageConfig` 缺陷**：`appservice_page.cc` 中每个路由的
-      `SkylinePageConfig` 是函数内 `static`，新的 attach 会覆盖仍被旧路由持有的指针。
-      这是独立缺陷，单独提交修复，不混入重构提交。
+- [x] **`SkylinePageConfig`**：`appservice_page.cc` 中每个路由的 `SkylinePageConfig`
+      曾是函数内 `static`。Dart 的 `createPageRoute`（`ffi_registry.dart`）在调用期间
+      把背景色与 `pageUrl` 复制成 Dart 值、不保留指针，所以并不是实际缺陷；改为每次
+      调用的局部值，单独提交。
 
 ## 原生层
 

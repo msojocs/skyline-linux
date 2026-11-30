@@ -95,7 +95,9 @@ bool MaterializeAttachedPage(RuntimeHolder* holder, const RuntimeCallbacks& cb,
   }
 
   static char page_url[] = "pages/appservice";
-  static SkylinePageConfig config;
+  // Dart's `createPageRoute` copies the config into Dart values during the
+  // call (ffi_registry.dart), so each route gets its own short-lived value.
+  SkylinePageConfig config{};
   uint32_t page_background = 0xFFFFFFFFu;
   if (DomNode* page_element = FindPageElement(layout_root)) {
     if (page_element->style.has_background) {
