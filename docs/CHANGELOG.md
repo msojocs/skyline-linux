@@ -49,6 +49,12 @@
   不在插桩范围内。
 - 关闭 bootstrap 类型检查一项：不引入 `tsc`，由 acorn 静态分析（未定义的
   `ctx` / `state` / `api` 成员与全局量）和契约测试覆盖。
+- 在回放统一与装饰表之后再次按本分支重新发布 `build-deps`，并在干净 worktree 中按
+  CI 的方式校验（`build:status`、release 构建、AOT 冒烟测试）。
+- 真实 DevTools 复测：通讯录的首个路由批次、滚动、sticky 与 A-Z；卡片转场 grid-view
+  的实时插入与修改、自定义路由与手势返回中的 Hero；navigateTo / navigateBack；
+  snapshot 节点截图在实时更新后重新截图得到新内容。创建路由的批次之后不再有整页
+  重建，运行时日志没有错误。
 
 ## 2026-11-28
 
