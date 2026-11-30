@@ -4,6 +4,14 @@
 //
 //   node tools/conformance-gaps.js [--examples DIR] [--json] [--out FILE]
 //                                   [--no-l5] [--engine FILE]
+//   node tools/conformance-gaps.js --write [FILE]   # update the baseline
+//   node tools/conformance-gaps.js --check [FILE]   # compare with it
+//
+// The committed baseline is docs/conformance-gaps.md.  The markdown is
+// deterministic, so --check compares it section by section.  Sections this
+// machine cannot compute (L5 without the debug engine or with --no-l5, the
+// engine export check without libflutter_engine.so, real examples without the
+// examples directory) are skipped by --check and kept unchanged by --write.
 //
 // Sections:
 //   1. Windows API oracle: which recorded cases are comparable, and which were
@@ -50,6 +58,16 @@ function readRuntimeSource({ generated = true } = {}) {
 const symbolsPath = path.join(repoRoot, 'spec', 'kernel-symbols.json');
 const oraclePath = path.join(repoRoot, 'spec', 'skyline-node.win32.json');
 const l5BasePath = path.join(repoRoot, 'spec', 'l5-baseline.win32.json');
+const baselinePath = path.join(repoRoot, 'docs', 'conformance-gaps.md');
+
+const SECTION = {
+  oracle: '1. Windows API oracle（L1/L2）',
+  l5: '2. L5 像素对比（官方 Windows 引擎帧）',
+  symbols: '3. 官方符号清单',
+  wiring: '4. 原生运行时回调接线',
+  examples: '5. 真实示例覆盖（awesome-skyline/examples）',
+  next: '建议的下一步',
+};
 
 const BUILTIN_TAGS = new Set([
   'view', 'scroll-view', 'swiper', 'swiper-item', 'movable-area', 'movable-view',
@@ -97,7 +115,11 @@ function parseArgs(argv) {
     out: null,
     l5: true,
     engine: null,
+    check: null,
+    write: null,
   };
+  // --check/--write take an optional file argument.
+  const optionalFile = (i) => (argv[i + 1] && !argv[i + 1].startsWith('-') ? path.resolve(argv[i + 1]) : null);
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
     if (arg === '--examples') options.examples = path.resolve(argv[++i]);
@@ -105,13 +127,23 @@ function parseArgs(argv) {
     else if (arg === '--out') options.out = path.resolve(argv[++i]);
     else if (arg === '--no-l5') options.l5 = false;
     else if (arg === '--engine') options.engine = path.resolve(argv[++i]);
-    else if (arg === '-h' || arg === '--help') {
-      console.log(fs.readFileSync(__filename, 'utf8').split('\n').slice(2, 23).join('\n'));
+    else if (arg === '--check' || arg === '--write') {
+      const file = optionalFile(i);
+      if (file) i++;
+      options[arg.slice(2)] = file || baselinePath;
+    } else if (arg === '-h' || arg === '--help') {
+      const lines = fs.readFileSync(__filename, 'utf8').split('\n').slice(2);
+      const end = lines.findIndex((line) => !line.startsWith('//'));
+      console.log(lines.slice(0, end).join('\n'));
       process.exit(0);
     } else {
       throw new Error(`unknown argument: ${arg}`);
     }
   }
+  if ((options.check || options.write) && (options.json || options.out)) {
+    throw new Error('--check/--write compare and write markdown; drop --json/--out');
+  }
+  if (options.check && options.write) throw new Error('--check and --write are exclusive');
   return options;
 }
 
@@ -119,8 +151,11 @@ function readJson(file) {
   return JSON.parse(fs.readFileSync(file, 'utf8'));
 }
 
+// Sorted, so file lists in the report do not depend on directory order.
 function walk(dir, predicate, out = []) {
-  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+  const entries = fs.readdirSync(dir, { withFileTypes: true })
+    .sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
+  for (const entry of entries) {
     if (entry.name === 'node_modules' || entry.name.startsWith('.')) continue;
     const full = path.join(dir, entry.name);
     if (entry.isDirectory()) walk(full, predicate, out);
@@ -165,8 +200,11 @@ function l5Comparison(enabled) {
     return { available: false, note: 'spec/l5-baseline.win32.json missing; run npm run l5:windows' };
   }
   const baseline = readJson(l5BasePath);
-  const result = { available: true, fixtures: [], totals: { exact: 0, tolerance: 0, known: 0, divergent: 0, skipped: 0, error: 0 } };
-  if (!enabled) {
+  const result = { available: true, compared: false, note: '', fixtures: [], totals: { exact: 0, tolerance: 0, known: 0, divergent: 0, skipped: 0, error: 0 } };
+  const l5 = require('./l5-baseline');
+  const missing = enabled ? l5.prerequisites() : [];
+  if (!enabled || missing.length) {
+    result.note = enabled ? `missing prerequisites: ${missing.join(', ')}` : 'disabled with --no-l5';
     for (const [name, fixture] of Object.entries(baseline.fixtures || {})) {
       result.fixtures.push({
         name,
@@ -178,7 +216,7 @@ function l5Comparison(enabled) {
     }
     return result;
   }
-  const l5 = require('./l5-baseline');
+  result.compared = true;
   const { compareWithWindows, windowsFrame } = require('../test/lib/l5');
   for (const [name, expected] of Object.entries(baseline.fixtures || {})) {
     const entry = {
@@ -300,11 +338,15 @@ function runtimeWiring() {
 
 // -- 5. Real example coverage ---------------------------------------------
 
+// CSS properties the runtime parses: the per-family `CssProperty` tables in
+// runtime/core/css_*.cc (`{"name", ApplyXxx}`) plus the remaining `key ==`
+// branches.
 function runtimeCssKeys() {
   const source = readRuntimeSource();
   if (source === null) return new Set();
   const keys = new Set();
   for (const match of source.matchAll(/\bkey\s*==\s*"([^"]+)"/g)) keys.add(match[1]);
+  for (const match of source.matchAll(/\{\s*"([a-z][a-z-]*)"\s*,\s*Apply\w*\s*\}/g)) keys.add(match[1]);
   return keys;
 }
 
@@ -375,11 +417,17 @@ function exampleCoverage(examplesDir) {
 
 function renderMarkdown(report) {
   const lines = [];
-  const l5ByName = new Map((report.l5.fixtures || []).map((fixture) => [fixture.name, fixture]));
+  const l5Names = new Set((report.l5.fixtures || []).map((fixture) => fixture.name));
+  const probes = new Set([...Object.values(PROBE_FOR_CSS), ...Object.values(PROBE_FOR_TAG)]);
+  // Section 5 points at the probe rows of section 2 instead of repeating their
+  // status, so it does not depend on whether this run rendered the L5 frames.
+  const probeSuffix = (name) => (name && l5Names.has(name) ? ` — L5 探针 \`${name}\`（结果见第 2 节）` : '');
   lines.push('# Skyline Linux 对 Windows 原版一致性缺口报告', '');
-  lines.push(`生成时间：${new Date().toISOString()}`, '');
+  lines.push('由 `npm run gaps:update` 生成，`npm run gaps:check`（CI 中为 `--no-l5 --check`）逐节比对。' +
+    '本机算不出的小节会被跳过：第 2 节需要 debug 引擎与 JIT kernel，第 3 节的导出检查需要 ' +
+    '`libflutter_engine.so`，第 5 节需要 `../awesome-skyline/examples`。', '');
 
-  lines.push('## 1. Windows API oracle（L1/L2）', '');
+  lines.push(`## ${SECTION.oracle}`, '');
   const oracle = report.oracle;
   if (!oracle.available) {
     lines.push(`不可用：${oracle.note}`, '');
@@ -401,17 +449,19 @@ function renderMarkdown(report) {
     }
   }
 
-  lines.push('## 2. L5 像素对比（官方 Windows 引擎帧）', '');
+  lines.push(`## ${SECTION.l5}`, '');
   const l5 = report.l5;
   if (!l5.available) {
     lines.push(`不可用：${l5.note}`, '');
+  } else if (!l5.compared) {
+    lines.push(`未渲染（${l5.note}）。`, '');
   } else {
     const t = l5.totals;
     lines.push(`夹具：${l5.fixtures.length}，逐像素一致 ${t.exact}，容差内 ${t.tolerance}，` +
       `已知差异 ${t.known}，超差 ${t.divergent}，不可比 ${t.skipped}，错误 ${t.error}。`, '');
     const notable = l5.fixtures.filter((fixture) =>
       fixture.status === 'divergent' || fixture.status === 'error' || fixture.status === 'skipped' ||
-      fixture.status === 'known-divergence' ||
+      fixture.status === 'known-divergence' || probes.has(fixture.name) ||
       (fixture.maxDelta !== null && fixture.maxDelta > 0) || fixture.note);
     if (notable.length) {
       lines.push('| 夹具 | 状态 | maxDelta | 失配率 | 说明 |');
@@ -425,7 +475,7 @@ function renderMarkdown(report) {
     }
   }
 
-  lines.push('## 3. 官方符号清单', '');
+  lines.push(`## ${SECTION.symbols}`, '');
   const symbols = report.symbols;
   if (!symbols.available) {
     lines.push(`不可用：${symbols.note}`, '');
@@ -442,7 +492,7 @@ function renderMarkdown(report) {
     }
   }
 
-  lines.push('## 4. 原生运行时回调接线', '');
+  lines.push(`## ${SECTION.wiring}`, '');
   const wiring = report.wiring;
   if (!wiring.available) {
     lines.push('不可用：缺少 native/runtime/sources.txt 或其列出的运行时源码', '');
@@ -457,28 +507,23 @@ function renderMarkdown(report) {
     } else {
       lines.push('（无候选）', '');
     }
-    lines.push('> 注意：候选不等于未实现；部分能力可能由 C++ 直接处理或 Rust/Dart 侧完成。');
+    lines.push('> 注意：候选不等于未实现；部分能力可能由 C++ 直接处理或在 Dart 侧完成。');
     lines.push('> D3 的逐项分类与探针状态见 `docs/callback-coverage.md`。', '');
   }
 
-  lines.push('## 5. 真实示例覆盖（awesome-skyline/examples）', '');
+  lines.push(`## ${SECTION.examples}`, '');
   const examples = report.examples;
   if (!examples.available) {
     lines.push(`不可用：${examples.note}`, '');
   } else {
     lines.push(`扫描 ${examples.files} 个 WXSS/WXML 文件；CSS 属性 ${examples.cssProperties} 个，` +
-      `其中运行时没有 "key ==" 分支的 ${examples.missingCss.length} 个；` +
+      `其中运行时没有解析分支的 ${examples.missingCss.length} 个；` +
       `内置 WXML 标签 ${examples.builtinTags.length} 个，运行时未识别 ${examples.missingTags.length} 个。`, '');
     if (examples.missingCss.length) {
       lines.push('### 5.1 示例使用但运行时无解析分支的 CSS 属性', '');
       for (const entry of examples.missingCss) {
-        let suffix = '';
-        const probeName = PROBE_FOR_CSS[entry.key];
-        const probe = probeName && l5ByName.get(probeName);
-        if (probe) {
-          suffix = ` — L5 探针 \`${probeName}\` ${probe.status}` +
-            (probe.mismatchRatio ? `，失配率 ${probe.mismatchRatio}` : '');
-        } else if (NON_PIXEL_CSS.has(entry.key)) {
+        let suffix = probeSuffix(PROBE_FOR_CSS[entry.key]);
+        if (!suffix && NON_PIXEL_CSS.has(entry.key)) {
           suffix = ' — 纯渲染提示，D3 已确认无行为差异';
         }
         lines.push(`- \`${entry.key}\` — ${entry.files.slice(0, 3).join('、')}` +
@@ -489,29 +534,150 @@ function renderMarkdown(report) {
     if (examples.missingTags.length) {
       lines.push('### 5.2 示例使用但运行时未识别的内置标签', '');
       for (const entry of examples.missingTags) {
-        const probeName = PROBE_FOR_TAG[entry.tag];
-        const probe = probeName && l5ByName.get(probeName);
-        const suffix = probe
-          ? ` — L5 探针 \`${probeName}\` ${probe.status}` +
-            (probe.mismatchRatio
-              ? `，失配率 ${probe.mismatchRatio}`
-              : '（合成 op 流未覆盖原生内容）')
-          : '';
         lines.push(`- \`${entry.tag}\` — ${entry.files.slice(0, 3).join('、')}` +
-          `${entry.files.length > 3 ? ` 等 ${entry.files.length} 个文件` : ''}${suffix}`);
+          `${entry.files.length > 3 ? ` 等 ${entry.files.length} 个文件` : ''}${probeSuffix(PROBE_FOR_TAG[entry.tag])}`);
       }
       lines.push('');
     }
     lines.push('> 自定义组件（如 `album-image`、`navigation-bar`）不在内置标签集合内，未计入缺口。', '');
   }
 
-  lines.push('## 建议的下一步', '');
-  lines.push('1. ~~用 Wine 渲染进程补录 24 个 engine-context 契约用例~~（已完成：60 个用例中 50 个可观测、10 个官方崩溃；`test:native` 53/53 通过）。');
-  lines.push('2. D2 已完成可视 CSS/标签探针（aspect-ratio/vertical-align/text-overflow/white-space/map）；D6 修复了 aspect-ratio/inline-block/white-space/text-overflow。');
-  lines.push('3. D3 已完成 `pointer-events` 探针与候选回调分类（`docs/callback-coverage.md`）；D7/D8/D9 已补齐滚动、Swiper/PickerView/Input、IntersectionObserver/Selection/Refresher/返回拦截；无障碍与 DevTools 自动化仍待 D10。');
-  lines.push('4. 录制真实页面的 ops 流，在 Wine 官方引擎和 Linux 引擎上重放并做整页对比。');
+  lines.push(`## ${SECTION.next}`, '');
+  lines.push('1. D4：录制真实页面的 ops 流，在 Wine 官方引擎和 Linux 引擎上重放并做整页对比（`docs/roadmap.md`）。');
+  lines.push('2. 第 5 节的候选先用 L5 探针夹具判定（`npm run l5:windows -- --only <fixture>` 录制官方帧），' +
+    '确认有像素差异再修复；候选不等于官方引擎支持。');
+  lines.push('3. 第 4 节候选回调的逐项分类见 `docs/callback-coverage.md`；接线或新增夹具后用 `npm run gaps:update` 更新本报告。');
   lines.push('');
   return lines.join('\n');
+}
+
+// -- Baseline check --------------------------------------------------------
+
+// Sections whose inputs were not available in this run: --check skips them and
+// --write keeps the committed text.  Sections built from committed files
+// (specs, runtime sources) are always compared.
+function incompleteSections(report) {
+  const out = new Map();
+  if (report.l5.available && !report.l5.compared) out.set(SECTION.l5, report.l5.note);
+  if (report.symbols.available && (!report.symbols.engine || report.symbols.engine.error)) {
+    out.set(SECTION.symbols, report.symbols.engine
+      ? `nm failed: ${report.symbols.engine.error}`
+      : 'no libflutter_engine.so for the export check');
+  }
+  if (!report.examples.available) out.set(SECTION.examples, report.examples.note);
+  return out;
+}
+
+// Splits markdown at `## ` headings: [{ title, text }], the preamble has title ''.
+function splitSections(markdown) {
+  const sections = [{ title: '', text: '' }];
+  for (const line of markdown.replace(/\n+$/, '').split('\n')) {
+    const heading = /^## (.*)$/.exec(line);
+    if (heading) sections.push({ title: heading[1], text: '' });
+    sections[sections.length - 1].text += line + '\n';
+  }
+  return sections;
+}
+
+// Compares the current markdown with the baseline; returns one entry per
+// section: { title, status: 'ok' | 'skipped' | 'changed' | 'added' | 'removed', reason?, diff? }.
+function compareSections(expectedText, actualText, incomplete) {
+  const expected = splitSections(expectedText);
+  const actual = splitSections(actualText);
+  const actualByTitle = new Map(actual.map((section) => [section.title, section]));
+  const expectedTitles = new Set(expected.map((section) => section.title));
+  const results = [];
+  for (const section of expected) {
+    const current = actualByTitle.get(section.title);
+    if (incomplete.has(section.title)) {
+      results.push({ title: section.title, status: 'skipped', reason: incomplete.get(section.title) });
+    } else if (!current) {
+      results.push({ title: section.title, status: 'removed' });
+    } else if (current.text !== section.text) {
+      results.push({ title: section.title, status: 'changed', diff: lineDiff(section.text, current.text) });
+    } else {
+      results.push({ title: section.title, status: 'ok' });
+    }
+  }
+  for (const section of actual) {
+    if (!expectedTitles.has(section.title) && !incomplete.has(section.title)) {
+      results.push({ title: section.title, status: 'added' });
+    }
+  }
+  return results;
+}
+
+// Lines only in the baseline (-) or only in the current report (+).
+function lineDiff(expected, actual) {
+  const a = expected.split('\n');
+  const b = actual.split('\n');
+  const inB = new Set(b);
+  const inA = new Set(a);
+  return [...a.filter((line) => !inB.has(line)).map((line) => `- ${line}`),
+    ...b.filter((line) => !inA.has(line)).map((line) => `+ ${line}`)];
+}
+
+// The current markdown with incomplete sections taken from the baseline.
+// Throws when the baseline does not have such a section either.
+function mergeSections(previousText, actualText, incomplete) {
+  const previous = new Map(splitSections(previousText || '').map((section) => [section.title, section]));
+  return splitSections(actualText).map((section) => {
+    if (!incomplete.has(section.title)) return section.text;
+    const kept = previous.get(section.title);
+    if (!kept) {
+      throw new Error(`cannot compute "${section.title}" (${incomplete.get(section.title)}) ` +
+        'and the baseline has no copy to keep');
+    }
+    return kept.text;
+  }).join('').replace(/\n+$/, '\n');
+}
+
+function relative(file) {
+  return path.relative(process.cwd(), file) || file;
+}
+
+function checkBaseline(file, markdown, incomplete) {
+  if (!fs.existsSync(file)) {
+    console.error(`missing ${relative(file)}; run npm run gaps:update`);
+    return false;
+  }
+  const results = compareSections(fs.readFileSync(file, 'utf8'), markdown, incomplete);
+  let ok = true;
+  for (const result of results) {
+    const title = result.title || '(preamble)';
+    if (result.status === 'ok') {
+      console.log(`ok ${title}`);
+    } else if (result.status === 'skipped') {
+      console.log(`skip ${title}: ${result.reason}`);
+    } else {
+      ok = false;
+      console.log(`${result.status.toUpperCase()} ${title}`);
+      for (const line of (result.diff || []).slice(0, 40)) console.log(`    ${line}`);
+    }
+  }
+  if (!ok) console.error(`${relative(file)} is stale; run npm run gaps:update and review the diff`);
+  return ok;
+}
+
+function writeBaseline(file, markdown, incomplete) {
+  const previous = fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : null;
+  const text = mergeSections(previous, markdown, incomplete);
+  for (const [title, reason] of incomplete) {
+    console.error(`kept the committed "${title}" (${reason})`);
+  }
+  fs.writeFileSync(file, text);
+  console.error(`wrote ${relative(file)}`);
+}
+
+function buildReport(options) {
+  return {
+    generatedAt: new Date().toISOString(),
+    oracle: windowsOracle(),
+    l5: l5Comparison(options.l5),
+    symbols: symbolInventory(options),
+    wiring: runtimeWiring(),
+    examples: exampleCoverage(options.examples),
+  };
 }
 
 function main() {
@@ -522,14 +688,19 @@ function main() {
     console.error(String(error.message || error));
     process.exit(2);
   }
-  const report = {
-    generatedAt: new Date().toISOString(),
-    oracle: windowsOracle(),
-    l5: l5Comparison(options.l5),
-    symbols: symbolInventory(options),
-    wiring: runtimeWiring(),
-    examples: exampleCoverage(options.examples),
-  };
+  const report = buildReport(options);
+  if (options.check || options.write) {
+    const markdown = renderMarkdown(report);
+    const incomplete = incompleteSections(report);
+    if (options.check) process.exit(checkBaseline(options.check, markdown, incomplete) ? 0 : 1);
+    try {
+      writeBaseline(options.write, markdown, incomplete);
+    } catch (error) {
+      console.error(String(error.message || error));
+      process.exit(1);
+    }
+    return;
+  }
   const text = options.json ? JSON.stringify(report, null, 2) : renderMarkdown(report);
   if (options.out) {
     fs.writeFileSync(options.out, text + '\n');
@@ -539,4 +710,13 @@ function main() {
   }
 }
 
-main();
+if (require.main === module) main();
+
+module.exports = {
+  SECTION,
+  compareSections,
+  incompleteSections,
+  mergeSections,
+  renderMarkdown,
+  splitSections,
+};

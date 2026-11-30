@@ -88,6 +88,20 @@ jobs:
             echo 'Skipped tests need the debug engine and JIT kernel, which CI does not build.'
           } >> "$GITHUB_STEP_SUMMARY"
 
+      - name: Conformance gaps
+        # docs/conformance-gaps.md is the committed baseline.  The oracle,
+        # symbol (with the release engine's exports) and runtime-wiring
+        # sections are compared here; L5 pixels need the debug engine and the
+        # real-example scan needs ../awesome-skyline, so --check skips them.
+        run: |
+          node tools/conformance-gaps.js --no-l5 --check
+          node tools/conformance-gaps.js --no-l5 --json --out "$RUNNER_TEMP/conformance-gaps.json"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: conformance-gaps
+          path: ${{ runner.temp }}/conformance-gaps.json
+
       - name: Package artifacts
         run: |
           set -euo pipefail
