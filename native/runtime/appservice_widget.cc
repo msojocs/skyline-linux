@@ -195,14 +195,15 @@ bool ReadSemanticsInfo(const DomNode* node, SemanticsInfo* info) {
   return info->present;
 }
 
-Dart_Handle WrapSemantics(DomNode* node, Dart_Handle inner) {
+Dart_Handle WrapSemantics(DomNode* node, Dart_Handle inner,
+                          const RuntimeCallbacks& cb) {
   if (node == nullptr || Dart_IsNull(inner) || g_page == nullptr ||
       g_page->holder == nullptr) {
     return inner;
   }
   SemanticsInfo info;
   if (!ReadSemanticsInfo(node, &info)) return inner;
-  auto* new_semantics = PageCallbacks().new_semantics;
+  auto* new_semantics = cb.new_semantics;
   if (new_semantics == nullptr) return inner;
   Dart_Handle label = Dart_NewStringFromCString(info.label.c_str());
   Dart_Handle role = Dart_NewStringFromCString(info.role.c_str());
@@ -263,12 +264,13 @@ void UpdateNodeSemantics(DomNode* node) {
 // `<snapshot>` wraps its child in the Dart SkylineSnapshot widget so DevTools
 // automation can request per-node snapshots (YGNodeTakeSnapshot also works
 // against any YGNode).
-Dart_Handle WrapSnapshot(DomNode* node, Dart_Handle inner) {
+Dart_Handle WrapSnapshot(DomNode* node, Dart_Handle inner,
+                         const RuntimeCallbacks& cb) {
   if (node == nullptr || Dart_IsNull(inner) || g_page == nullptr ||
       g_page->holder == nullptr) {
     return inner;
   }
-  auto* new_snapshot = PageCallbacks().new_snapshot;
+  auto* new_snapshot = cb.new_snapshot;
   if (new_snapshot == nullptr) return inner;
   Dart_Handle snapshot = new_snapshot(
       inner, node->attrs.Bool("allow-snapshotting", false) ? 1 : 0);
@@ -294,12 +296,13 @@ Dart_Handle HeroStringHandle(const std::string& value) {
   return Dart_NewStringFromCString(value.c_str());
 }
 
-Dart_Handle WrapHero(DomNode* node, Dart_Handle inner) {
+Dart_Handle WrapHero(DomNode* node, Dart_Handle inner,
+                     const RuntimeCallbacks& cb) {
   if (node == nullptr || Dart_IsNull(inner) || g_page == nullptr ||
       g_page->holder == nullptr) {
     return inner;
   }
-  auto* new_hero = PageCallbacks().new_hero;
+  auto* new_hero = cb.new_hero;
   if (new_hero == nullptr) return inner;
   std::string tag = node->attrs.Text("tag", "");
   if (tag.empty()) tag = node->attrs.Text("key", "");
@@ -492,21 +495,45 @@ constexpr WidgetBuilder kWidgetBuilders[] = {
     {MatchesBox, BuildBoxContent},
 };
 
-// The decorator chain, innermost first: the CSS box, the share-element Hero,
-// the snapshot boundary and the semantics node.
+// The decorators wrap the content in order, innermost first: the CSS box, the
+// share-element Hero, the snapshot boundary and the semantics node, which
+// stays outermost so it covers the whole element.
+struct WidgetDecorator {
+  bool (*applies)(const DomNode* node, const WidgetContent& content);
+  Dart_Handle (*wrap)(DomNode* node, Dart_Handle inner,
+                      const RuntimeCallbacks& cb);
+};
+
+bool PaintsBox(const DomNode*, const WidgetContent& content) {
+  return content.paints_box;
+}
+
+bool IsShareElementContent(const DomNode* node, const WidgetContent&) {
+  return IsShareElementNode(node);
+}
+
+bool IsSnapshotContent(const DomNode* node, const WidgetContent&) {
+  return IsSnapshotNode(node);
+}
+
+// WrapSemantics checks the ARIA attributes itself.
+bool AnyContent(const DomNode*, const WidgetContent&) { return true; }
+
+constexpr WidgetDecorator kWidgetDecorators[] = {
+    {PaintsBox, WrapVisualStyle},
+    {IsShareElementContent, WrapHero},
+    {IsSnapshotContent, WrapSnapshot},
+    {AnyContent, WrapSemantics},
+};
+
 Dart_Handle DecorateContent(DomNode* node, const WidgetContent& content,
                             const RuntimeCallbacks& cb) {
   Dart_Handle inner = content.widget;
-  if (content.paints_box) inner = WrapVisualStyle(node, inner, cb);
-  if (IsShareElementNode(node)) {
-    inner = WrapHero(node, inner);
+  for (const WidgetDecorator& decorator : kWidgetDecorators) {
+    if (decorator.applies(node, content)) {
+      inner = decorator.wrap(node, inner, cb);
+    }
   }
-  if (IsSnapshotNode(node)) {
-    inner = WrapSnapshot(node, inner);
-  }
-  // Accessibility wrapper sits outside the visual wrappers so the semantics
-  // node covers the whole element.
-  inner = WrapSemantics(node, inner);
   return inner;
 }
 

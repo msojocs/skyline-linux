@@ -156,7 +156,7 @@ raster 线程软件光栅化 → present 回调
 | `appservice_page` | 页面路由物化与 live 批次 |
 | `appservice_node` | DOM 入口与每节点的 Dart 句柄 |
 | `appservice_layout` | 写 YGNode 缓冲；sliver 相对布局 |
-| `appservice_widget` | `BuildWidget`：按元素种类的 `WidgetBuilder` 注册表 + 装饰链（视觉样式 → Hero → Snapshot → Semantics） |
+| `appservice_widget` | `BuildWidget`：按元素种类的 `WidgetBuilder` 注册表 + `WidgetDecorator` 装饰表（视觉样式 → Hero → Snapshot → Semantics） |
 | `appservice_widget_component` / `_scroll` / `_text` | native view、图片、list/grid builder、swiper、picker、selection；slivers 与滚动视图；文本与输入 |
 | `appservice_update` / `_update_targeted` | 样式基线、重建与 transition；attach 后的细粒度更新 |
 | `appservice_builder` | list/grid builder 增量物化 |

@@ -40,6 +40,8 @@
   attach 重试。
 - 关闭重构清单的 sticky 子算法一项：core 中 sticky 按流内盒子布局，吸顶偏移由
   sticky sliver 计算，没有可拆出的算法。
+- widget 装饰链改为 `kWidgetDecorators` 表，包装函数签名统一，回调从传入的
+  `RuntimeCallbacks` 读取。
 
 ## 2026-11-28
 

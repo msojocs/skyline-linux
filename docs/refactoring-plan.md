@@ -26,8 +26,10 @@ P0–P6 已于 2026-11-27 至 2026-11-30 在分支 `refactor/stabilize` 上完�
       用例），没有自己的布局算法；吸顶偏移由 `appservice_widget_scroll.cc` 构建的
       StickySection / StickyHeader sliver 在滚动时计算，`IsScrollAnchored` 只在选择器
       查询与命中测试换算视口坐标时区分它。
-- [ ] **装饰链表驱动**：装饰链是函数 `DecorateContent`（`appservice_widget.cc`，
-      WrapVisualStyle → Hero → Snapshot → Semantics），没有做成表。
+- [x] **装饰链表驱动**：`appservice_widget.cc` 的 `kWidgetDecorators` 按由内到外的
+      顺序列出（视觉样式 → Hero → Snapshot → Semantics），每项是“是否适用”谓词与包装
+      函数；包装函数统一为 `(DomNode*, Dart_Handle, const RuntimeCallbacks&)`，
+      `DecorateContent` 只遍历该表，与 `kWidgetBuilders` 对称。
 - [x] **`SkylinePageConfig`**：`appservice_page.cc` 中每个路由的 `SkylinePageConfig`
       曾是函数内 `static`。Dart 的 `createPageRoute`（`ffi_registry.dart`）在调用期间
       把背景色与 `pageUrl` 复制成 Dart 值、不保留指针，所以并不是实际缺陷；改为每次
