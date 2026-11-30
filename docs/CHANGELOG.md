@@ -1,0 +1,130 @@
+# 变更记录
+
+按日期记录项目进展；每天的提交细节见 `git log`。测试数量以 CI 摘要与本地运行输出
+为准，这里不记录。重构方案各阶段的完成状态见
+[refactoring-plan.md](refactoring-plan.md)，阶段 3 的逐项记录见
+[phase-3-tasks.md](phase-3-tasks.md)（已冻结），待办见 [roadmap.md](roadmap.md)。
+
+## 2026-11-30
+
+- 重构方案 P4（运行时内部结构）：
+  - 由 kernel 清单生成 FFI 回调表与导出签名检查；
+  - CSS 枚举改为 `enum class`，属性名在入口统一规范化；
+  - `OpsSession::ApplyBatch` 合并录制回放与实时回放；
+  - `AppNode` 改名 `DomNode`，Dart 句柄与图片/输入/builder 状态移入旁路表；
+  - 抽出 `runtime/core` 静态库，补 doctest 单测与 `skyline_layout_cli`；
+  - `ApplyDeclaration` 按属性名查表，CSS 按属性族拆文件；布局按 flex/inline/grid/positioned 拆分；
+  - `BuildWidget` 拆为 `WidgetBuilder` 注册表与装饰链；`ApplyTargetedUpdates` 拆为样式 diff → 变更集 → updater；
+  - 演示页移入 `runtime/demo`，只编入 debug 引擎；
+  - 嵌套 `@media` / `@supports` 保留样式作用域。
+- 重构方案 P5（bootstrap）：
+  - 各部分改为 `installXxx(ctx)` 安装函数，状态集中到 `createBootstrapState`；
+  - 统一 `FramePump` 调度帧补发、live flush、动画与 worklet mapper；
+  - `sdk-compat` 集中管理 SDK 私有字段与基础库版本探测；
+  - `shell-definitions.js` 成为 `SkylineShell` 契约的单一来源。
+- 缺口报告 `docs/conformance-gaps.md` 入库并进入 CI（D5）。
+- 重构方案 P6：新增 [architecture.md](architecture.md)、[dev-workflow.md](dev-workflow.md)、
+  [roadmap.md](roadmap.md) 与本文件，README 精简为入口页。
+
+## 2026-11-28
+
+- 重构方案 P3（原生层）：
+  - 表驱动 N-API 绑定，TSFN 改用 `ThreadsafeSink`，`Engine` 改名 `WindowBackend`；
+  - 两个宿主共用 `embedder` 层，帧协议常量收拢到 `frame_protocol.h`；
+  - 环境变量注册表 `tools/env-vars.json`，原生组件统一经 `skyline::config` 读取；
+  - 分级日志 `SKY_LOG`，默认只输出 warning 及以上；
+  - 跨线程状态收拢到 `RuntimeState`，UI 线程函数加 `SKY_DCHECK_UI_THREAD`。
+- CI 的契约测试改用链接了引擎的 release `skyline.node`。
+
+## 2026-11-27
+
+- 重构方案 P0–P2：
+  - 构建脚本不再静默成功；`app_compat` 改为 unified diff 补丁；
+  - 构建输入指纹与 `build:status`，拒绝过期的引擎 / kernel / AOT；
+  - 统一 DevTools 目录与版本固定；
+  - 统一宿主测试 harness，ops 测试按领域拆分；
+  - 运行时输出结构化布局快照，夹具记录 layout golden；
+  - 合并 Wine 宿主（`tools/win-host/`），Windows L5 基线改为逐夹具 PNG；
+  - CI 用预编译 release 引擎真实运行 AOT 冒烟测试；
+  - 运行时对外 C ABI 收拢到 `skyline/runtime_api.h`。
+- L5 校验夹具目录、夹具列表与两份基线一致。
+
+## 2026-11-26
+
+- DevTools 版本的 `package:skyline` 在 Linux 上直接打开已加载的 `skyline.node`
+  （引擎依赖导出全部 Skyline 符号），部署不再需要 `libskyline.so`。
+
+## 2026-11-25
+
+- 绝对定位 margin、text padding、app-bar 叠加与样式作用域、`defaultContentBox`、
+  项目本地图片、flex 默认 shrink 与交叉轴尺寸、滚动范围与 app-bar 命中。
+- 共享内存模块内置到 `native/shared-memory/`，移除 vcpkg 依赖。
+- CI：master 推送发布滚动 `preview`，`v*` tag 发布 release；使用 `build-deps`
+  中预编译的引擎与 AOT 构建完整发布包。
+- 兼容 `app.asar.unpacked` 与解包后的 DevTools 布局。
+
+## 2026-11-24
+
+- 运行时回放拆成 `appservice_*` 模块；引擎 `dart:ui` 兼容层改为 diff 补丁。
+- 提取 wxlib 基础样式并固定 vendor 版本（`npm run wxlib:style`）。
+- scroll-view 自定义 refresher、二楼刷新、`scroll-into-view` 与 `scrollIntoView` 参数。
+- 分类页 swiper、横向列表、tab 指示条与头像圆角；CSS transform transition 在文本上逐帧呈现。
+
+## 2026-11-23
+
+- 彩色 emoji 作为主字体、行内文本空白折叠、文字底部裁切与容器 `text-overflow`。
+- share-element 共享元素 Hero 飞行动画；native-view 手势代理接口。
+- swiper 指示点位置、横滑不再冒泡触发路由返回、滑动返回时下层页面空白。
+- 拆分 bootstrap 与运行时内部头文件。
+
+## 2026-11-22
+
+- DevTools 默认部署 release 引擎并补齐帧泵，滚动从约 25fps 提升到约 60fps。
+- Windows engine-context oracle 与缺口报告；L5 特征探针（aspect-ratio、
+  vertical-align、text-overflow、white-space、map）及对应修复。
+- D3 `pointer-events` 与回调覆盖矩阵；D7 滚动事件回调；D8 原生
+  Swiper/PickerView/Input 编程式 API；D9 IntersectionObserver/Selection/Refresher/
+  返回拦截；D10 无障碍语义树与 DevTools 自动化快照。
+- Skyline 网络请求显示在 Network 面板；自定义路由手势返回；grid-view 瀑布流。
+- 启用 fontconfig 修复 emoji；worklet mapper 与 derived 共享值修复。
+
+## 2026-11-21
+
+- `radial-gradient` / `conic-gradient`、显式 `background-size`、`transform-origin`
+  的 z 分量、内存 pending 字体与 `font-family`。
+- 接入微信开发者工具：Linux `skyline.node` 出帧、WXSS 回放与整页渲染、
+  Flutter 指针事件（触摸/滚轮）、A-Z 选择器、首次 appLaunch 路由、
+  `workletUIModule` 全局、相册示例。
+
+## 2026-11-20
+
+- 路由栈回放、键盘输入、图片 `objectFit` / 网络图片、builder 增量 mount。
+- N-API 引擎后端（每窗口独立 platform 线程、共享内存出帧、`onWindowRasterized`）、
+  release 引擎与 AOT（`FlutterEngineCreateAOTData`）。
+- CSS `transition` 与 `addAnimatedStyle` 时间线、`position: fixed`、3D/skew/perspective
+  transform、图片 `repeat`/`background-image`/SVG/缓存与取消、输入法选区与组合输入、
+  CJK 字体回退、L5 Linux 基线 harness。
+- `transform-origin`、圆角与 gradient 增量更新、fixed 提升到页面根连接器、录制器
+  worklet 采样；`flex-wrap`/`align-self`/`order`/按轴 gap、`flex-basis`/`flex-shrink`、
+  逐边 border、`overflow: hidden`、`background-position`/`object-position`、
+  `box-sizing: content-box`、百分比 padding/margin、`position: sticky`。
+- 官方 Windows 引擎 L5 真实采集（Wine 渲染进程，dpr=2）与逐像素比较。
+- 私有 `dart:ui` 文本编码标志（`backgroundUseLineMetrics`/`useCoreTextWordBreak`）
+  在 SkParagraph 中落地；native view 通道（`<texture>` → `NewTexture`，
+  `HandleNativeViewPointerEvent`）。
+
+## 2026-11-19
+
+- 可行性结论：官方 `skyline.node` 静态链接定制 Flutter Engine 与 Skyline 运行时
+  1.4.21，均未开源；选择“原生引擎复刻”路线。
+- 阶段 1：L1–L4 契约/共享内存/帧协议测试，`reference/skyline-node.js` 可执行规范，
+  Native N-API API 层。
+- 阶段 2：固定 Flutter 3.35.3 公开引擎，生成 kernel 符号清单（73 个 FFI lookup、
+  375 个回调、275 个引擎 native 符号）；debug 引擎构建（357 MB
+  `libflutter_engine.so`），headless host 跑通“空页面 → 一帧共享内存”。
+- 阶段 3 起步：从官方 kernel 恢复 `package:skyline` 源码（1951 个文件），补私有
+  `dart:ui` 兼容层并用公开 SDK 重编译（kernel 80.8 MB，SDK hash `a29e08c72e`）；
+  stub `libskyline.so` 跑通 `initSkylineForDevtools` → appservice 第一帧；嵌入式
+  运行时经官方 `CreatePageRoute`/`YGNode`/`DecoratedBox` 渲染多节点页面。
+- 节点输入切换为官方渲染层 JS bundle 的真实操作流（`tools/record-skyline-ops.js`），
+  覆盖滚动、`list-view`/`grid-view`、图片原生绘制与 HTTP/路由/键盘/触摸平台通道。
