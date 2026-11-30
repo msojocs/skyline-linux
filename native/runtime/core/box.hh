@@ -19,6 +19,14 @@ float MinBoxWidth(const AppStyle& style);
 float MaxBoxWidth(const AppStyle& style);
 float MinBoxHeight(const AppStyle& style);
 float MaxBoxHeight(const AppStyle& style);
+// A border-box size clamped to the min/max box size.
+float ClampBoxWidth(const AppStyle& style, float width);
+float ClampBoxHeight(const AppStyle& style, float height);
+// CSS aspect-ratio: derives the automatic axis from the definite one (both
+// in border-box units).  No-op without a ratio or when neither or both axes
+// are definite.
+void ApplyAspectRatio(const AppStyle& style, bool width_definite,
+                      bool height_definite, float* width, float* height);
 // Resolves percentage padding/margin against the containing block width.
 void ResolveBoxEdges(AppStyle* style, float containing_width);
 // Available width inside a node's border box.
@@ -30,9 +38,8 @@ bool HasExplicitHeight(const AppStyle& style);
 bool ResolveInset(const AppStyle& style, int index, float content_extent,
                   float* out);
 
-// -- flex
-// ---------------------------------------------------------------------- The
-// flex base size along the main axis, clamped to min/max.
+// -- flex items --------------------------------------------------------------
+// The flex base size along the main axis, clamped to min/max.
 float ResolveFlexBasis(const AppStyle& style, bool row, float main_extent,
                        float measured_main);
 float EffectiveFlexShrink(const AppStyle& style, bool in_scroll_view,

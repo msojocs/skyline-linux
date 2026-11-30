@@ -61,6 +61,44 @@ float MaxBoxHeight(const AppStyle& style) {
   return style.max_height + ContentBoxInset(style, false);
 }
 
+float ClampBoxWidth(const AppStyle& style, float width) {
+  if (width < MinBoxWidth(style)) width = MinBoxWidth(style);
+  if (width > MaxBoxWidth(style)) width = MaxBoxWidth(style);
+  return width;
+}
+
+float ClampBoxHeight(const AppStyle& style, float height) {
+  if (height < MinBoxHeight(style)) height = MinBoxHeight(style);
+  if (height > MaxBoxHeight(style)) height = MaxBoxHeight(style);
+  return height;
+}
+
+// Alignment stretch counts as definite, so a stretched flex/block box uses the
+// used width and derives its height.
+void ApplyAspectRatio(const AppStyle& style, bool width_definite,
+                      bool height_definite, float* width, float* height) {
+  if (!(style.aspect_ratio > 0.0f)) return;  // also skips NaN
+  if (!height_definite && width_definite && *width >= 0.0f) {
+    const float content_w =
+        IsContentBox(style)
+            ? std::max(0.0f, *width - BorderBoxExtra(style, true))
+            : *width;
+    float content_h = content_w / style.aspect_ratio;
+    *height = ClampBoxHeight(
+        style, IsContentBox(style) ? content_h + BorderBoxExtra(style, false)
+                                   : content_h);
+  } else if (!width_definite && height_definite && *height >= 0.0f) {
+    const float content_h =
+        IsContentBox(style)
+            ? std::max(0.0f, *height - BorderBoxExtra(style, false))
+            : *height;
+    float content_w = content_h * style.aspect_ratio;
+    *width = ClampBoxWidth(style, IsContentBox(style)
+                                      ? content_w + BorderBoxExtra(style, true)
+                                      : content_w);
+  }
+}
+
 // CSS percentage padding/margin (both axes) resolve against the containing
 // block's width.  Overwrites the px fields so all layout/paint call sites keep
 // using the same arrays.
@@ -88,10 +126,7 @@ float ResolveFlexBasis(const AppStyle& style, bool row, float main_extent,
   } else if (!std::isnan(style.flex_basis)) {
     basis = style.flex_basis;
   }
-  const float min_main = row ? MinBoxWidth(style) : MinBoxHeight(style);
-  const float max_main = row ? MaxBoxWidth(style) : MaxBoxHeight(style);
-  if (basis < min_main) basis = min_main;
-  if (basis > max_main) basis = max_main;
+  basis = row ? ClampBoxWidth(style, basis) : ClampBoxHeight(style, basis);
   return std::max(0.0f, basis);
 }
 

@@ -1,10 +1,12 @@
-// Flexbox/grid measurement and layout.
+// MeasureNode / LayoutNode: box-level measurement and the dispatch to the
+// layout sub-algorithms (core/layout_*.cc), plus the builtin components whose
+// size or placement Flutter dictates (list/grid builders, images, swiper).
 
 #include "core/layout.hh"
 
 #include "core/box.hh"
 #include "core/css.hh"
-#include "core/environment.hh"
+#include "core/layout_internal.hh"
 #include "core/text.hh"
 
 namespace appservice {
@@ -13,38 +15,11 @@ namespace {
 
 ImageSizeFn g_image_size = nullptr;
 
-}  // namespace
-
-void SetImageSizeProvider(ImageSizeFn fn) { g_image_size = fn; }
-
-bool ImageUsesWidthFix(const DomNode* node) {
-  static const char* kKeys[] = {"mode", "object-fit"};
-  for (const char* key : kKeys) {
-    const std::string* value = node->attrs.Find(key);
-    if (value != nullptr && *value == "widthFix") return true;
-  }
-  return false;
-}
-
-SizeF MeasureNode(DomNode* node, float avail_w, bool stretch_w, float avail_h,
-                  bool stretch_h, float containing_w) {
-  SizeF size{0.0f, 0.0f};
-  if (node->released || node->style.display_none) {
-    node->measured_w = 0.0f;
-    node->measured_h = 0.0f;
-    return size;
-  }
-  static const uint32_t debug_node_id = [] {
-    return static_cast<uint32_t>(config::Int(config::kLayoutDebugId));
-  }();
-  const bool debug_node = debug_node_id != 0 && node->id == debug_node_id;
-  if (containing_w < 0.0f) containing_w = avail_w;
-  ResolveBoxEdges(&node->style, containing_w);
+// The border-box width known before the content is measured; -1 when it
+// depends on the content.
+float InitialWidth(const DomNode* node, bool is_text, const std::string& text,
+                   float avail_w, bool stretch_w) {
   const AppStyle& style = node->style;
-
-  const bool is_text = node->tag == "text";
-  std::string text = is_text ? NodeNormalizedText(node) : std::string();
-
   float width = -1.0f;
   if (style.width_percent >= 0.0f) {
     width = ResolvePercentExtent(avail_w, style.width_percent);
@@ -63,227 +38,170 @@ SizeF MeasureNode(DomNode* node, float avail_w, bool stretch_w, float avail_h,
   } else if (stretch_w && avail_w < kInf) {
     width = avail_w;
   }
-  if (width >= 0.0f) {
-    if (width < MinBoxWidth(style)) width = MinBoxWidth(style);
-    if (width > MaxBoxWidth(style)) width = MaxBoxWidth(style);
-  }
+  if (width >= 0.0f) width = ClampBoxWidth(style, width);
+  return width;
+}
 
-  // List/grid builders are slivers: Flutter positions their items, so measure
-  // the builder box from its declared child count instead of recursing into
-  // the (possibly huge) captured item table.
+// List/grid builders are slivers: Flutter positions their items, so measure
+// the builder box from its declared child count instead of recursing into
+// the (possibly huge) captured item table.
+SizeF MeasureBuilder(DomNode* node, float width, bool stretch_w, float avail_w,
+                     float avail_h) {
+  const AppStyle& style = node->style;
+  float height = style.height >= 0.0f ? DeclaredHeight(style) : -1.0f;
+  if (height < 0.0f && style.height_percent >= 0.0f) {
+    height = ResolvePercentExtent(avail_h, style.height_percent);
+    if (height >= 0.0f) height += ContentBoxInset(style, false);
+  }
+  if (height < 0.0f) {
+    int child_count = 0;
+    double child_height = 0.0;
+    if (const std::string* count = node->attrs.Find("child-count")) {
+      child_count = std::atoi(count->c_str());
+    }
+    if (const std::string* item_height = node->attrs.Find("child-height")) {
+      child_height = std::atof(item_height->c_str());
+    }
+    if (IsGridBuilderName(node->name)) {
+      double cross = 1.0;
+      if (const std::string* count = node->attrs.Find("cross-axis-count")) {
+        cross = std::atof(count->c_str());
+      }
+      const int columns = static_cast<int>(cross > 0 ? cross : 1);
+      const int rows = (child_count + columns - 1) / columns;
+      height = static_cast<float>(rows * child_height);
+    } else {
+      height = static_cast<float>(child_count * child_height);
+    }
+    height += ContentBoxInset(style, false);
+  }
+  if (width < 0.0f) width = stretch_w ? avail_w : 0.0f;
+  node->measured_w = width;
+  node->measured_h = height;
+  return SizeF{width, height};
+}
+
+// Images: `widthFix` preserves the intrinsic aspect ratio, so the height is
+// derived from the decoded bitmap rather than the CSS box.  False when the
+// image keeps its CSS box.
+bool MeasureWidthFixImage(DomNode* node, float width, SizeF* size) {
+  const AppStyle& style = node->style;
+  int image_w = 0;
+  int image_h = 0;
+  const bool sized =
+      g_image_size != nullptr && g_image_size(node, &image_w, &image_h);
+  if (!(width >= 0.0f && ImageUsesWidthFix(node) && sized && image_w > 0)) {
+    return false;
+  }
+  const double ratio =
+      static_cast<double>(image_h) / static_cast<double>(image_w);
+  const float content_width =
+      std::max(0.0f, width - BorderBoxExtra(style, true));
+  const float height =
+      ClampBoxHeight(style, static_cast<float>(content_width * ratio) +
+                                BorderBoxExtra(style, false));
+  node->measured_w = width;
+  node->measured_h = height;
+  *size = SizeF{width, height};
+  return true;
+}
+
+SizeF MeasureText(DomNode* node, const std::string& text, float width) {
+  const AppStyle& style = node->style;
+  const float content_w =
+      width >= 0.0f ? width - BorderBoxExtra(style, true)
+                    : static_cast<float>(TextIntrinsicWidth(text, style));
+  const int lines = CountTextLines(text, content_w, style);
+  const float height = ClampBoxHeight(
+      style, style.height >= 0.0f
+                 ? DeclaredHeight(style)
+                 : static_cast<float>(lines * TextLineHeight(style)) +
+                       BorderBoxExtra(style, false));
+  if (width < 0.0f) width = content_w + BorderBoxExtra(style, true);
+  node->measured_w = width;
+  node->measured_h = height;
+  return SizeF{width, height};
+}
+
+// Builtin swiper: each item is a full-size page; `current` selects which one
+// sits at the viewport origin.  The parent clips the overflow.
+void LayoutSwiper(const LayoutBox& box) {
+  int current = 0;
+  if (const std::string* value = box.node->attrs.Find("current")) {
+    current = std::atoi(value->c_str());
+  }
+  if (current < 0) current = 0;
+  int index = 0;
+  for (DomNode* child : box.node->children) {
+    if (child == nullptr || child->released || child->style.display_none) {
+      continue;
+    }
+    const float offset = static_cast<float>(index - current) * box.content_w;
+    MeasureNode(child, box.content_w, true, box.content_h, true);
+    PlaceChild(box, child, box.content_x + offset, box.content_y, box.content_w,
+               box.content_h);
+    index += 1;
+  }
+}
+
+}  // namespace
+
+void SetImageSizeProvider(ImageSizeFn fn) { g_image_size = fn; }
+
+bool ImageUsesWidthFix(const DomNode* node) {
+  static const char* kKeys[] = {"mode", "object-fit"};
+  for (const char* key : kKeys) {
+    const std::string* value = node->attrs.Find(key);
+    if (value != nullptr && *value == "widthFix") return true;
+  }
+  return false;
+}
+
+uint32_t LayoutDebugNodeId() {
+  static const uint32_t debug_node_id =
+      static_cast<uint32_t>(config::Int(config::kLayoutDebugId));
+  return debug_node_id;
+}
+
+SizeF MeasureNode(DomNode* node, float avail_w, bool stretch_w, float avail_h,
+                  bool stretch_h, float containing_w) {
+  if (node->released || node->style.display_none) {
+    node->measured_w = 0.0f;
+    node->measured_h = 0.0f;
+    return SizeF{0.0f, 0.0f};
+  }
+  const uint32_t debug_node_id = LayoutDebugNodeId();
+  const bool debug_node = debug_node_id != 0 && node->id == debug_node_id;
+  if (containing_w < 0.0f) containing_w = avail_w;
+  ResolveBoxEdges(&node->style, containing_w);
+  const AppStyle& style = node->style;
+
+  const bool is_text = node->tag == "text";
+  const std::string text = is_text ? NodeNormalizedText(node) : std::string();
+  float width = InitialWidth(node, is_text, text, avail_w, stretch_w);
   if (IsListBuilderName(node->name) || IsGridBuilderName(node->name)) {
-    float height = style.height >= 0.0f ? DeclaredHeight(style) : -1.0f;
-    if (height < 0.0f && style.height_percent >= 0.0f) {
-      height = ResolvePercentExtent(avail_h, style.height_percent);
-      if (height >= 0.0f) height += ContentBoxInset(style, false);
-    }
-    if (height < 0.0f) {
-      int child_count = 0;
-      double child_height = 0.0;
-      if (const std::string* count = node->attrs.Find("child-count")) {
-        child_count = std::atoi(count->c_str());
-      }
-      if (const std::string* item_height = node->attrs.Find("child-height")) {
-        child_height = std::atof(item_height->c_str());
-      }
-      if (IsGridBuilderName(node->name)) {
-        double cross = 1.0;
-        if (const std::string* count = node->attrs.Find("cross-axis-count")) {
-          cross = std::atof(count->c_str());
-        }
-        const int columns = static_cast<int>(cross > 0 ? cross : 1);
-        const int rows = (child_count + columns - 1) / columns;
-        height = static_cast<float>(rows * child_height);
-      } else {
-        height = static_cast<float>(child_count * child_height);
-      }
-      height += ContentBoxInset(style, false);
-    }
-    if (width < 0.0f) width = stretch_w ? avail_w : 0.0f;
-    node->measured_w = width;
-    node->measured_h = height;
-    return SizeF{width, height};
+    return MeasureBuilder(node, width, stretch_w, avail_w, avail_h);
   }
-
-  // Images: `widthFix` preserves the intrinsic aspect ratio, so the height is
-  // derived from the decoded bitmap rather than the CSS box.
   if (IsImageName(node->name)) {
-    int image_w = 0;
-    int image_h = 0;
-    const bool sized =
-        g_image_size != nullptr && g_image_size(node, &image_w, &image_h);
-    if (width >= 0.0f && ImageUsesWidthFix(node) && sized && image_w > 0) {
-      const double ratio =
-          static_cast<double>(image_h) / static_cast<double>(image_w);
-      const float content_width =
-          std::max(0.0f, width - BorderBoxExtra(style, true));
-      float height = static_cast<float>(content_width * ratio) +
-                     BorderBoxExtra(style, false);
-      if (height < MinBoxHeight(style)) height = MinBoxHeight(style);
-      if (height > MaxBoxHeight(style)) height = MaxBoxHeight(style);
-      node->measured_w = width;
-      node->measured_h = height;
-      return SizeF{width, height};
-    }
+    SizeF size;
+    if (MeasureWidthFixImage(node, width, &size)) return size;
   }
-
-  if (is_text) {
-    const float content_w =
-        width >= 0.0f ? width - BorderBoxExtra(style, true)
-                      : static_cast<float>(TextIntrinsicWidth(text, style));
-    const int lines = CountTextLines(text, content_w, style);
-    float height = style.height >= 0.0f
-                       ? DeclaredHeight(style)
-                       : static_cast<float>(lines * TextLineHeight(style)) +
-                             BorderBoxExtra(style, false);
-    if (height < MinBoxHeight(style)) height = MinBoxHeight(style);
-    if (height > MaxBoxHeight(style)) height = MaxBoxHeight(style);
-    if (width < 0.0f) width = content_w + BorderBoxExtra(style, true);
-    node->measured_w = width;
-    node->measured_h = height;
-    return SizeF{width, height};
-  }
+  if (is_text) return MeasureText(node, text, width);
 
   const float content_avail_w =
       width >= 0.0f ? std::max(0.0f, width - BorderBoxExtra(style, true))
                     : avail_w;
-
-  auto measure_children = [&]() {
-    if (IsInlineFlowContainer(node)) {
-      float line_main = 0.0f;
-      float line_cross = 0.0f;
-      float max_line_main = 0.0f;
-      float total_cross = 0.0f;
-      for (DomNode* child : OrderedFlowChildren(node)) {
-        if (child == nullptr) continue;
-        const SizeF measured =
-            MeasureNode(child, content_avail_w, false, kInf, false);
-        const float outer_main =
-            measured.w + child->style.margin[1] + child->style.margin[3];
-        const float outer_cross =
-            measured.h + child->style.margin[0] + child->style.margin[2];
-        if (line_main > 0.0f && content_avail_w < kInf &&
-            line_main + outer_main > content_avail_w + 0.01f) {
-          max_line_main = std::max(max_line_main, line_main);
-          total_cross += line_cross;
-          line_main = 0.0f;
-          line_cross = 0.0f;
-        }
-        line_main += outer_main;
-        line_cross = std::max(line_cross, outer_cross);
-      }
-      max_line_main = std::max(max_line_main, line_main);
-      total_cross += line_cross;
-      return SizeF{max_line_main, total_cross};
-    }
-    float main_extent = 0.0f;
-    float cross_extent = 0.0f;
-    int flow_children = 0;
-    const float main_gap = MainGap(style);
-    const float cross_gap = style.row ? style.row_gap : style.column_gap;
-    float explicit_height = -1.0f;
-    if (style.height >= 0.0f) {
-      explicit_height = DeclaredHeight(style);
-    } else if (style.height_percent >= 0.0f) {
-      const float resolved =
-          ResolvePercentExtent(avail_h, style.height_percent);
-      if (resolved >= 0.0f) {
-        explicit_height = resolved + ContentBoxInset(style, false);
-      }
-    }
-    const float wrap_limit =
-        style.wrap
-            ? (style.row ? content_avail_w
-                         : (explicit_height >= 0.0f
-                                ? explicit_height - BorderBoxExtra(style, false)
-                                : kInf))
-            : kInf;
-    float line_main = 0.0f;
-    float line_cross = 0.0f;
-    float max_line_main = 0.0f;
-    float total_cross = 0.0f;
-    int lines = 0;
-    auto finish_line = [&]() {
-      if (line_main <= 0.0f && line_cross <= 0.0f) return;
-      max_line_main = std::max(max_line_main, line_main);
-      total_cross += line_cross;
-      lines++;
-      line_main = 0.0f;
-      line_cross = 0.0f;
-    };
-    for (DomNode* child : node->children) {
-      if (child != nullptr && (child->released || child->style.display_none)) {
-        child->measured_w = 0.0f;
-        child->measured_h = 0.0f;
-      }
-    }
-    for (DomNode* child : OrderedFlowChildren(node)) {
-      ++flow_children;
-      const int child_align = EffectiveAlign(style, child->style);
-      // Block-flow text stretches to the parent's content box only when that
-      // width is definite.  While measuring an auto-width box for intrinsic
-      // sizing (e.g. a flex-row item's `flex-basis: auto`), stretching the
-      // child to the available width reports the whole row as the item's
-      // max-content size — the detail navigation bar's "关注" pill then ate
-      // the row and the `flex: 1` title collapsed to zero.
-      const bool child_stretch_w = width >= 0.0f && !style.wrap && !style.row &&
-                                   child_align == 0 &&
-                                   !HasExplicitWidth(child->style);
-      const bool child_stretch_h = !style.wrap && style.row &&
-                                   child_align == 0 &&
-                                   !HasExplicitHeight(child->style);
-      const SizeF measured = MeasureNode(
-          child, content_avail_w, child_stretch_w, kInf, child_stretch_h);
-      const float measured_main = style.row ? measured.w : measured.h;
-      // Intrinsic sizing uses the content size; flex-basis applies once the
-      // container has a definite main size (LayoutNode).
-      const float child_main = measured_main;
-      const float child_cross = style.row ? measured.h : measured.w;
-      const float margin_main =
-          style.row ? child->style.margin[1] + child->style.margin[3]
-                    : child->style.margin[0] + child->style.margin[2];
-      const float margin_cross =
-          style.row ? child->style.margin[0] + child->style.margin[2]
-                    : child->style.margin[1] + child->style.margin[3];
-      const float outer_main = child_main + margin_main;
-      const float outer_cross = child_cross + margin_cross;
-      if (style.wrap && wrap_limit < kInf) {
-        if (line_main > 0.0f &&
-            line_main + main_gap + outer_main > wrap_limit + 0.01f) {
-          finish_line();
-        }
-        if (line_main > 0.0f) line_main += main_gap;
-        line_main += outer_main;
-        line_cross = std::max(line_cross, outer_cross);
-      } else {
-        main_extent += outer_main;
-        cross_extent = std::max(cross_extent, outer_cross);
-      }
-    }
-    if (style.wrap && wrap_limit < kInf) {
-      finish_line();
-      if (lines > 1) {
-        total_cross += cross_gap * static_cast<float>(lines - 1);
-      }
-      return style.row ? SizeF{max_line_main, total_cross}
-                       : SizeF{total_cross, max_line_main};
-    }
-    const float gaps = flow_children > 1
-                           ? main_gap * static_cast<float>(flow_children - 1)
-                           : 0.0f;
-    main_extent += gaps;
-    return style.row ? SizeF{main_extent, cross_extent}
-                     : SizeF{cross_extent, main_extent};
+  // Reads `width` when called: the second pass below sees the used width.
+  auto measure_content = [&]() {
+    return IsInlineFlowContainer(node)
+               ? MeasureInlineContent(node, content_avail_w)
+               : MeasureFlexContent(node, width, content_avail_w, avail_h);
   };
 
-  SizeF content = measure_children();
+  const SizeF content = measure_content();
   const float extra_w = BorderBoxExtra(style, true);
   const float extra_h = BorderBoxExtra(style, false);
-  if (width < 0.0f) {
-    width = content.w + extra_w;
-    if (width < MinBoxWidth(style)) width = MinBoxWidth(style);
-    if (width > MaxBoxWidth(style)) width = MaxBoxWidth(style);
-  }
+  if (width < 0.0f) width = ClampBoxWidth(style, content.w + extra_w);
   float height = -1.0f;
   if (style.height_percent >= 0.0f) {
     height = ResolvePercentExtent(avail_h, style.height_percent);
@@ -297,37 +215,10 @@ SizeF MeasureNode(DomNode* node, float avail_w, bool stretch_w, float avail_h,
       HasExplicitWidth(style) || (stretch_w && avail_w < kInf);
   const bool height_definite =
       HasExplicitHeight(style) || (stretch_h && avail_h < kInf);
-  if (!is_text && style.aspect_ratio > 0.0f) {
-    // CSS aspect-ratio: derive the automatic axis from the definite one.
-    // Alignment stretch counts as definite, so a stretched flex/block box uses
-    // the used width and derives its height.
-    if (!height_definite && width_definite && width >= 0.0f) {
-      const float content_w =
-          IsContentBox(style)
-              ? std::max(0.0f, width - BorderBoxExtra(style, true))
-              : width;
-      float content_h = content_w / style.aspect_ratio;
-      height = IsContentBox(style) ? content_h + BorderBoxExtra(style, false)
-                                   : content_h;
-      if (height < MinBoxHeight(style)) height = MinBoxHeight(style);
-      if (height > MaxBoxHeight(style)) height = MaxBoxHeight(style);
-    } else if (!width_definite && height_definite && height >= 0.0f) {
-      const float content_h =
-          IsContentBox(style)
-              ? std::max(0.0f, height - BorderBoxExtra(style, false))
-              : height;
-      float content_w = content_h * style.aspect_ratio;
-      width = IsContentBox(style) ? content_w + BorderBoxExtra(style, true)
-                                  : content_w;
-      if (width < MinBoxWidth(style)) width = MinBoxWidth(style);
-      if (width > MaxBoxWidth(style)) width = MaxBoxWidth(style);
-    }
-  }
+  ApplyAspectRatio(style, width_definite, height_definite, &width, &height);
   if (height < 0.0f) {
-    SizeF remeasured = measure_children();
-    height = remeasured.h + extra_h;
-    if (height < MinBoxHeight(style)) height = MinBoxHeight(style);
-    if (height > MaxBoxHeight(style)) height = MaxBoxHeight(style);
+    const SizeF remeasured = measure_content();
+    height = ClampBoxHeight(style, remeasured.h + extra_h);
   }
   // A border box can never be smaller than its borders (and padding).  This
   // matters for CSS border triangles: `width:0;height:0;border:20px` is a
@@ -351,32 +242,10 @@ SizeF MeasureNode(DomNode* node, float avail_w, bool stretch_w, float avail_h,
   return SizeF{width, height};
 }
 
-// `<grid-view>` column count.  Flutter's `SkylineGridView` uses a fixed
-// `crossAxisCount` unless `maxCrossAxisExtent` is set, in which case
-// SliverSimpleGridDelegateWithMaxCrossAxisExtent selects
-// `ceil(crossExtent / (maxExtent + spacing))`.
-int GridColumnCount(const DomNode* node, float cross_extent) {
-  const double max_extent = node->attrs.Number("max-cross-axis-extent", 0.0);
-  if (max_extent > 0.0 && cross_extent > 0.0f) {
-    const double stride = max_extent + GridCrossGap(node);
-    if (stride > 0.0) {
-      return std::max(1, static_cast<int>(std::ceil(
-                             static_cast<double>(cross_extent) / stride)));
-    }
-  }
-  return std::max(
-      1, static_cast<int>(node->attrs.Number("cross-axis-count", 2.0)));
-}
-
-float GridSlotWidth(const DomNode* node, int columns) {
-  const float content_w = ContentBoxWidth(node);
-  if (columns <= 0 || content_w <= 0.0f) {
-    return std::max(0.0f, node->measured_w);
-  }
-  const float gap = static_cast<float>(GridCrossGap(node));
-  const float slot = (content_w - gap * static_cast<float>(columns - 1)) /
-                     static_cast<float>(columns);
-  return slot > 0.0f ? slot : node->measured_w;
+void PlaceChild(const LayoutBox& box, DomNode* child, float x, float y, float w,
+                float h) {
+  LayoutNode(child, x, y, w, h, box.metrics, box.abs_x + x, box.abs_y + y,
+             box.cb_abs_x, box.cb_abs_y, box.cb_w, box.cb_h);
 }
 
 // Collects the final rects instead of writing through cached typed-data
@@ -396,9 +265,7 @@ void LayoutNode(DomNode* node, float x, float y, float w, float h,
                 float cb_abs_x, float cb_abs_y, float cb_w, float cb_h) {
   node->abs_x = abs_x;
   node->abs_y = abs_y;
-  static const uint32_t debug_node_id = [] {
-    return static_cast<uint32_t>(config::Int(config::kLayoutDebugId));
-  }();
+  const uint32_t debug_node_id = LayoutDebugNodeId();
   if (debug_node_id != 0 && node->id == debug_node_id) {
     SKY_LOG(kDebug, kLogOps,
             "layout #%u tag=%s -> x=%g y=%g w=%g h=%g measured=%gx%g", node->id,
@@ -433,634 +300,36 @@ void LayoutNode(DomNode* node, float x, float y, float w, float h,
   // Builders materialize items on demand; the Flutter sliver owns placement.
   if (IsListBuilderName(node->name) || IsGridBuilderName(node->name)) return;
 
-  const float content_x = EffectiveBorderWidth(style, 3) + style.padding[3];
-  const float content_y = EffectiveBorderWidth(style, 0) + style.padding[0];
-  const float content_w = std::max(0.0f, w - BorderBoxExtra(style, true));
-  const float content_h = std::max(0.0f, h - BorderBoxExtra(style, false));
+  LayoutBox box;
+  box.node = node;
+  box.metrics = metrics;
+  box.abs_x = abs_x;
+  box.abs_y = abs_y;
+  box.cb_abs_x = cb_abs_x;
+  box.cb_abs_y = cb_abs_y;
+  box.cb_w = cb_w;
+  box.cb_h = cb_h;
+  box.content_x = EffectiveBorderWidth(style, 3) + style.padding[3];
+  box.content_y = EffectiveBorderWidth(style, 0) + style.padding[0];
+  box.content_w = std::max(0.0f, w - BorderBoxExtra(style, true));
+  box.content_h = std::max(0.0f, h - BorderBoxExtra(style, false));
 
-  // Builtin swiper: each item is a full-size page; `current` selects which one
-  // sits at the viewport origin.  The parent clips the overflow.
+  // Swiper pages and grid-view items replace the in-flow layout, positioned
+  // children included.
   if (IsSwiperNode(node)) {
-    int current = 0;
-    if (const std::string* value = node->attrs.Find("current")) {
-      current = std::atoi(value->c_str());
-    }
-    if (current < 0) current = 0;
-    int index = 0;
-    for (DomNode* child : node->children) {
-      if (child == nullptr || child->released || child->style.display_none) {
-        continue;
-      }
-      const float offset = static_cast<float>(index - current) * content_w;
-      MeasureNode(child, content_w, true, content_h, true);
-      const float child_x = content_x + offset;
-      LayoutNode(child, child_x, content_y, content_w, content_h, metrics,
-                 abs_x + child_x, abs_y + content_y, cb_abs_x, cb_abs_y, cb_w,
-                 cb_h);
-      index += 1;
-    }
+    LayoutSwiper(box);
     return;
   }
-
-  // Builtin `<grid-view>`: Flutter's SkylineGridView packs the items into
-  // masonry columns (each item goes to the shortest column) or aligned rows.
-  // The page-wide pass must publish the same per-item rects, otherwise every
-  // card is stacked in a single column at x≈0 and the mirrored hit test never
-  // reaches the right-hand column.
   if (IsGridViewName(node->name)) {
-    std::vector<DomNode*> items;
-    CollectListItems(node, &items);
-    if (!items.empty()) {
-      const bool masonry = GridIsMasonry(node);
-      const int columns = GridColumnCount(node, content_w);
-      const float cross_gap = static_cast<float>(GridCrossGap(node));
-      const float main_gap = static_cast<float>(GridMainGap(node));
-      const float slot_w = GridSlotWidth(node, columns);
-      std::vector<int> item_column(items.size(), 0);
-      std::vector<float> item_main(items.size(), 0.0f);
-      std::vector<float> item_height(items.size(), 0.0f);
-      for (size_t i = 0; i < items.size(); i++) {
-        MeasureNode(items[i], slot_w, true, kInf, false);
-        item_height[i] = items[i]->measured_h;
-      }
-      if (masonry) {
-        std::vector<float> column_main(static_cast<size_t>(columns), 0.0f);
-        for (size_t i = 0; i < items.size(); i++) {
-          // Smallest column, first index wins ties
-          // (findSmallestIndexWithMinimumValue).
-          int best = 0;
-          for (int c = 1; c < columns; c++) {
-            if (column_main[static_cast<size_t>(c)] <
-                column_main[static_cast<size_t>(best)]) {
-              best = c;
-            }
-          }
-          item_column[i] = best;
-          item_main[i] = column_main[static_cast<size_t>(best)];
-          column_main[static_cast<size_t>(best)] =
-              item_main[i] + item_height[i] + main_gap;
-        }
-      } else {
-        float row_main = 0.0f;
-        for (size_t start = 0; start < items.size();
-             start += static_cast<size_t>(columns)) {
-          const size_t end =
-              std::min(items.size(), start + static_cast<size_t>(columns));
-          float row_height = 0.0f;
-          for (size_t i = start; i < end; i++) {
-            row_height = std::max(row_height, item_height[i]);
-          }
-          for (size_t i = start; i < end; i++) {
-            item_column[i] = static_cast<int>(i - start);
-            item_main[i] = row_main;
-          }
-          row_main += row_height + main_gap;
-        }
-      }
-      for (size_t i = 0; i < items.size(); i++) {
-        DomNode* item = items[i];
-        const float item_x = content_x + static_cast<float>(item_column[i]) *
-                                             (slot_w + cross_gap);
-        const float item_y = content_y + item_main[i];
-        // Item widths/heights were measured above with the slot width; keep the
-        // absolute coordinates so descendants publish matching rects.
-        LayoutNode(item, item_x, item_y, item->measured_w, item->measured_h,
-                   metrics, abs_x + item_x, abs_y + item_y, cb_abs_x, cb_abs_y,
-                   cb_w, cb_h);
-      }
-    }
+    LayoutGridView(box);
     return;
   }
-
   if (IsInlineFlowContainer(node)) {
-    struct InlineItem {
-      DomNode* node = nullptr;
-      float x = 0.0f;
-      float w = 0.0f;
-      float h = 0.0f;
-      float margin_top = 0.0f;
-      float margin_bottom = 0.0f;
-    };
-    std::vector<InlineItem> line;
-    float cursor_x = content_x;
-    float line_top = content_y;
-    float line_height = 0.0f;
-    auto flush_line = [&]() {
-      // text-align positions each line's inline boxes inside the container.
-      const float line_width = cursor_x - content_x;
-      float align_offset = 0.0f;
-      if (content_w < kInf && line_width < content_w) {
-        if (style.text_align == 2) {
-          align_offset = (content_w - line_width) / 2.0f;
-        } else if (style.text_align == 1) {
-          align_offset = content_w - line_width;
-        }
-      }
-      for (const InlineItem& item : line) {
-        // inline-block boxes align their bottom margin edge with the line
-        // bottom (baseline for the common no-text case).
-        const float offset =
-            line_height - (item.h + item.margin_top + item.margin_bottom);
-        const float child_x = item.x + align_offset;
-        const float child_y = line_top + item.margin_top + offset;
-        LayoutNode(item.node, child_x, child_y, item.w, item.h, metrics,
-                   abs_x + child_x, abs_y + child_y, cb_abs_x, cb_abs_y, cb_w,
-                   cb_h);
-      }
-      line_top += line_height;
-      line_height = 0.0f;
-      cursor_x = content_x;
-      line.clear();
-    };
-    for (DomNode* child : OrderedFlowChildren(node)) {
-      const SizeF measured = MeasureNode(child, content_w, false, kInf, false);
-      const float margin_left = child->style.margin[3];
-      const float margin_right = child->style.margin[1];
-      const float margin_top = child->style.margin[0];
-      const float margin_bottom = child->style.margin[2];
-      const float outer_w = measured.w + margin_left + margin_right;
-      const float outer_h = measured.h + margin_top + margin_bottom;
-      if (!line.empty() && content_w < kInf &&
-          cursor_x - content_x + outer_w > content_w + 0.01f) {
-        flush_line();
-      }
-      line.push_back({child, cursor_x + margin_left, measured.w, measured.h,
-                      margin_top, margin_bottom});
-      line_height = std::max(line_height, outer_h);
-      cursor_x += outer_w;
-    }
-    flush_line();
+    LayoutInlineFlow(box);
   } else {
-    struct ChildLayout {
-      DomNode* node = nullptr;
-      float w = 0.0f;
-      float h = 0.0f;
-      float margin_main_start = 0.0f;
-      float margin_cross_start = 0.0f;
-      float margin_main_end = 0.0f;
-      float margin_cross_end = 0.0f;
-      float main = 0.0f;
-      float cross = 0.0f;
-      float base_main = 0.0f;
-      float shrink = 0.0f;
-    };
-    std::vector<ChildLayout> children;
-    children.reserve(node->children.size());
-
-    const float main_extent = style.row ? content_w : content_h;
-    const bool in_scroll_view = IsScrollViewName(node->name);
-    const bool fill_share_wrapper =
-        IsShareElementNode(node) && node->children.size() == 1;
-    float total_outer_base = 0.0f;
-    float grow_sum = 0.0f;
-    float shrink_weight_sum = 0.0f;
-    for (DomNode* child : OrderedFlowChildren(node)) {
-      ChildLayout layout;
-      layout.node = child;
-      // Re-measure with the final parent content box so percentages resolve.
-      const bool stretch_cross = !style.wrap &&
-                                 EffectiveAlign(style, child->style) == 0 &&
-                                 (style.row ? !HasExplicitHeight(child->style)
-                                            : !HasExplicitWidth(child->style));
-      SizeF measured =
-          MeasureNode(child, content_w, !style.row && stretch_cross, content_h,
-                      style.row && stretch_cross);
-      if (fill_share_wrapper) measured = SizeF{content_w, content_h};
-      layout.w = measured.w;
-      layout.h = measured.h;
-      if (style.row) {
-        layout.w = std::max(layout.w, MinBoxWidth(child->style));
-        // Align-items:stretch sizes the item's *margin box* to the line, so the
-        // cross-axis margins come out of the stretched height (a `.tab-list`
-        // with `margin: 0 24px` must be 342px wide inside a 390px column).
-        if (stretch_cross) {
-          layout.h = std::max(0.0f, content_h - child->style.margin[0] -
-                                        child->style.margin[2]);
-        }
-        layout.margin_main_start = child->style.margin[3];
-        layout.margin_main_end = child->style.margin[1];
-        layout.margin_cross_start = child->style.margin[0];
-        layout.margin_cross_end = child->style.margin[2];
-        layout.cross = layout.h;
-      } else {
-        if (stretch_cross) {
-          layout.w = std::max(0.0f, content_w - child->style.margin[3] -
-                                        child->style.margin[1]);
-        }
-        // The official engine clamps a flex item's cross size to the line even
-        // when the item declares a larger width (app-bar's navigation bar:
-        // `width:100vw; padding-right` inside `display:flex`).  Block
-        // containers let their children overflow, so this only applies to
-        // display:flex.
-        if (style.flex_container && !in_scroll_view &&
-            EffectiveAlign(style, child->style) == 0 && layout.w > content_w) {
-          layout.w = content_w;
-        }
-        layout.margin_main_start = child->style.margin[0];
-        layout.margin_main_end = child->style.margin[2];
-        layout.margin_cross_start = child->style.margin[3];
-        layout.margin_cross_end = child->style.margin[1];
-        layout.cross = layout.w;
-      }
-      const float measured_main = style.row ? layout.w : layout.h;
-      layout.base_main =
-          ResolveFlexBasis(child->style, style.row, main_extent, measured_main);
-      layout.main = layout.base_main;
-      if (style.row) {
-        layout.w = layout.base_main;
-      } else {
-        layout.h = layout.base_main;
-      }
-      layout.shrink = EffectiveFlexShrink(child->style, in_scroll_view,
-                                          style.flex_container);
-      if (debug_node_id != 0 && child->id == debug_node_id) {
-        SKY_LOG(
-            kDebug, kLogOps,
-            "child-layout #%u measured=%gx%g layout=%gx%g base_main=%g "
-            "main_extent=%g content=%gx%g in_scroll=%d stretch_cross=%d row=%d "
-            "flex=%d/%g basis=%g pct=%g",
-            child->id, static_cast<double>(measured.w),
-            static_cast<double>(measured.h), static_cast<double>(layout.w),
-            static_cast<double>(layout.h),
-            static_cast<double>(layout.base_main),
-            static_cast<double>(main_extent), static_cast<double>(content_w),
-            static_cast<double>(content_h), in_scroll_view ? 1 : 0,
-            stretch_cross ? 1 : 0, style.row ? 1 : 0,
-            child->style.has_flex ? 1 : 0,
-            static_cast<double>(child->style.flex),
-            static_cast<double>(child->style.flex_basis),
-            static_cast<double>(child->style.flex_basis_percent));
-      }
-      total_outer_base +=
-          layout.main + layout.margin_main_start + layout.margin_main_end;
-      if (child->style.has_flex && child->style.flex > 0.0f) {
-        grow_sum += child->style.flex;
-      }
-      shrink_weight_sum += layout.shrink * layout.base_main;
-      children.push_back(layout);
-    }
-
-    if (style.wrap) {
-      // Wrapped flex: break children into lines along the main axis, distribute
-      // flex growth per line, then align lines with align-content.
-      const float main_gap = MainGap(style);
-      const float cross_gap = style.row ? style.row_gap : style.column_gap;
-      const float cross_extent = style.row ? content_h : content_w;
-      struct WrapLine {
-        std::vector<size_t> indices;
-        float main = 0.0f;
-        float cross = 0.0f;
-        float flex_sum = 0.0f;
-        float shrink_weight = 0.0f;
-      };
-      std::vector<WrapLine> lines;
-      for (size_t i = 0; i < children.size(); i++) {
-        ChildLayout& child = children[i];
-        const float outer_main =
-            child.main + child.margin_main_start + child.margin_main_end;
-        if (lines.empty()) lines.push_back(WrapLine());
-        WrapLine* line = &lines.back();
-        const float needed = line->indices.empty()
-                                 ? outer_main
-                                 : line->main + main_gap + outer_main;
-        if (!line->indices.empty() && needed > main_extent + 0.01f) {
-          lines.push_back(WrapLine());
-          line = &lines.back();
-        }
-        if (!line->indices.empty()) line->main += main_gap;
-        line->indices.push_back(i);
-        line->main += outer_main;
-        line->cross =
-            std::max(line->cross, child.cross + child.margin_cross_start +
-                                      child.margin_cross_end);
-        if (child.node->style.has_flex && child.node->style.flex > 0.0f) {
-          line->flex_sum += child.node->style.flex;
-        }
-        line->shrink_weight += child.shrink * child.base_main;
-      }
-      for (WrapLine& line : lines) {
-        const float remaining = main_extent - line.main;
-        if (remaining > 0.0f && line.flex_sum > 0.0f) {
-          for (size_t index : line.indices) {
-            ChildLayout& child = children[index];
-            if (child.node->style.has_flex && child.node->style.flex > 0.0f) {
-              child.main += remaining * child.node->style.flex / line.flex_sum;
-              if (style.row) {
-                child.w = child.main;
-              } else {
-                child.h = child.main;
-              }
-            }
-          }
-        } else if (remaining < 0.0f && line.shrink_weight > 0.0f) {
-          const float overflow = -remaining;
-          for (size_t index : line.indices) {
-            ChildLayout& child = children[index];
-            if (child.shrink <= 0.0f) continue;
-            const float amount = overflow * (child.shrink * child.base_main) /
-                                 line.shrink_weight;
-            const float min_main = style.row ? MinBoxWidth(child.node->style)
-                                             : MinBoxHeight(child.node->style);
-            child.main = std::max(min_main, child.main - amount);
-            if (style.row) {
-              child.w = child.main;
-            } else {
-              child.h = child.main;
-            }
-          }
-        }
-      }
-      float total_cross =
-          cross_gap *
-          (lines.size() > 1 ? static_cast<float>(lines.size() - 1) : 0.0f);
-      for (const WrapLine& line : lines) total_cross += line.cross;
-      float cross_offset = 0.0f;
-      if (style.align_content == 2) {
-        cross_offset = (cross_extent - total_cross) / 2.0f;
-      } else if (style.align_content == 3) {
-        cross_offset = cross_extent - total_cross;
-      } else if (style.align_content == 0 && !lines.empty() &&
-                 total_cross < cross_extent) {
-        const float extra = (cross_extent - total_cross) / lines.size();
-        for (WrapLine& line : lines) line.cross += extra;
-      }
-      float line_cross_pos = (style.row ? content_y : content_x) + cross_offset;
-      for (WrapLine& line : lines) {
-        float used_main =
-            main_gap * (line.indices.size() > 1
-                            ? static_cast<float>(line.indices.size() - 1)
-                            : 0.0f);
-        for (size_t index : line.indices) {
-          const ChildLayout& child = children[index];
-          used_main +=
-              child.main + child.margin_main_start + child.margin_main_end;
-        }
-        float leftover = main_extent - used_main;
-        if (leftover < 0.0f) leftover = 0.0f;
-        float justify_offset = 0.0f;
-        float extra_gap = 0.0f;
-        if (style.justify == 1) {
-          justify_offset = leftover / 2.0f;
-        } else if (style.justify == 2) {
-          justify_offset = leftover;
-        } else if (style.justify == 3 && line.indices.size() > 1) {
-          extra_gap = leftover / static_cast<float>(line.indices.size() - 1);
-        }
-        float cursor = (style.row ? content_x : content_y) + justify_offset;
-        for (size_t index : line.indices) {
-          ChildLayout& child = children[index];
-          const int align = EffectiveAlign(style, child.node->style);
-          if (align == 0) {
-            if (style.row && !HasExplicitHeight(child.node->style)) {
-              child.cross =
-                  std::max(0.0f, line.cross - child.margin_cross_start -
-                                     child.margin_cross_end);
-              child.h = child.cross;
-            } else if (!style.row && !HasExplicitWidth(child.node->style)) {
-              child.cross =
-                  std::max(0.0f, line.cross - child.margin_cross_start -
-                                     child.margin_cross_end);
-              child.w = child.cross;
-            }
-          }
-          float child_x = 0.0f;
-          float child_y = 0.0f;
-          if (style.row) {
-            child_y = line_cross_pos;
-            const float cross_space = line.cross - child.cross -
-                                      child.margin_cross_start -
-                                      child.margin_cross_end;
-            if (align == 2) {
-              child_y += child.margin_cross_start + cross_space / 2.0f;
-            } else if (align == 3) {
-              child_y += child.margin_cross_start + cross_space;
-            } else {
-              child_y += child.margin_cross_start;
-            }
-            cursor += child.margin_main_start;
-            child_x = cursor;
-            cursor += child.main + child.margin_main_end + main_gap + extra_gap;
-          } else {
-            child_x = line_cross_pos;
-            const float cross_space = line.cross - child.cross -
-                                      child.margin_cross_start -
-                                      child.margin_cross_end;
-            if (align == 2) {
-              child_x += child.margin_cross_start + cross_space / 2.0f;
-            } else if (align == 3) {
-              child_x += child.margin_cross_start + cross_space;
-            } else {
-              child_x += child.margin_cross_start;
-            }
-            cursor += child.margin_main_start;
-            child_y = cursor;
-            cursor += child.main + child.margin_main_end + main_gap + extra_gap;
-          }
-          LayoutNode(child.node, child_x, child_y, child.w, child.h, metrics,
-                     abs_x + child_x, abs_y + child_y, cb_abs_x, cb_abs_y, cb_w,
-                     cb_h);
-        }
-        line_cross_pos += line.cross + cross_gap;
-      }
-    } else {
-      const float gaps =
-          children.size() > 1
-              ? MainGap(style) * static_cast<float>(children.size() - 1)
-              : 0.0f;
-      float free = main_extent - total_outer_base - gaps;
-      if (free > 0.0f && grow_sum > 0.0f) {
-        for (ChildLayout& child : children) {
-          if (child.node->style.has_flex && child.node->style.flex > 0.0f) {
-            child.main += free * child.node->style.flex / grow_sum;
-            if (style.row) {
-              child.w = child.main;
-            } else {
-              child.h = child.main;
-            }
-          }
-        }
-      } else if (free < 0.0f && shrink_weight_sum > 0.0f) {
-        const float overflow = -free;
-        for (ChildLayout& child : children) {
-          if (child.shrink <= 0.0f) continue;
-          const float amount =
-              overflow * (child.shrink * child.base_main) / shrink_weight_sum;
-          const float min_main = style.row ? MinBoxWidth(child.node->style)
-                                           : MinBoxHeight(child.node->style);
-          child.main = std::max(min_main, child.main - amount);
-          if (style.row) {
-            child.w = child.main;
-          } else {
-            child.h = child.main;
-          }
-        }
-      }
-
-      float total_main = gaps;
-      for (const ChildLayout& child : children) {
-        total_main +=
-            child.main + child.margin_main_start + child.margin_main_end;
-      }
-      float leftover = main_extent - total_main;
-      if (leftover < 0.0f) leftover = 0.0f;
-
-      float justify_offset = 0.0f;
-      float extra_gap = 0.0f;
-      if (style.justify == 1) {
-        justify_offset = leftover / 2.0f;
-      } else if (style.justify == 2) {
-        justify_offset = leftover;
-      } else if (style.justify == 3 && children.size() > 1) {
-        extra_gap = leftover / static_cast<float>(children.size() - 1);
-      }
-
-      float cursor = (style.row ? content_x : content_y) + justify_offset;
-      for (ChildLayout& child : children) {
-        cursor += child.margin_main_start;
-        const int align = EffectiveAlign(style, child.node->style);
-        float child_x = 0.0f;
-        float child_y = 0.0f;
-        if (style.row) {
-          child_y = content_y;
-          const float cross_space = content_h - child.cross -
-                                    child.margin_cross_start -
-                                    child.margin_cross_end;
-          if (align == 2) {
-            child_y += child.margin_cross_start + cross_space / 2.0f;
-          } else if (align == 3) {
-            child_y += child.margin_cross_start + cross_space;
-          } else {
-            child_y += child.margin_cross_start;
-          }
-          child_x = cursor;
-        } else {
-          child_x = content_x;
-          const float cross_space = content_w - child.cross -
-                                    child.margin_cross_start -
-                                    child.margin_cross_end;
-          if (align == 2) {
-            child_x += child.margin_cross_start + cross_space / 2.0f;
-          } else if (align == 3) {
-            child_x += child.margin_cross_start + cross_space;
-          } else {
-            child_x += child.margin_cross_start;
-          }
-          child_y = cursor;
-        }
-        LayoutNode(child.node, child_x, child_y, child.w, child.h, metrics,
-                   abs_x + child_x, abs_y + child_y, cb_abs_x, cb_abs_y, cb_w,
-                   cb_h);
-        cursor +=
-            child.main + child.margin_main_end + MainGap(style) + extra_gap;
-      }
-    }  // !style.wrap
-  }  // !IsInlineFlowContainer
-
-  // Absolute/fixed children: absolute boxes resolve against the nearest
-  // positioned ancestor's padding box (`cb_*`), fixed boxes against the
-  // viewport.  Both are excluded from flex sizing above.
-  for (DomNode* child : node->children) {
-    if (child->released || child->style.display_none ||
-        (child->style.position != CssPosition::kAbsolute &&
-         child->style.position != CssPosition::kFixed)) {
-      continue;
-    }
-    const bool fixed = child->style.position == CssPosition::kFixed;
-    const float inset_w =
-        fixed ? (ViewportWidth() > 0.0 ? static_cast<float>(ViewportWidth())
-                                       : cb_w)
-              : cb_w;
-    const float inset_h =
-        fixed ? (ViewportHeight() > 0.0 ? static_cast<float>(ViewportHeight())
-                                        : cb_h)
-              : cb_h;
-    float left = 0.0f;
-    float right = 0.0f;
-    float top = 0.0f;
-    float bottom = 0.0f;
-    const bool has_left = ResolveInset(child->style, 3, inset_w, &left);
-    const bool has_right = ResolveInset(child->style, 1, inset_w, &right);
-    const bool has_top = ResolveInset(child->style, 0, inset_h, &top);
-    const bool has_bottom = ResolveInset(child->style, 2, inset_h, &bottom);
-
-    // Yoga (the official engine) applies margins to absolute boxes differently
-    // from CSS 2.1: the leading margin (left/top in LTR) is always added to the
-    // resolved position, the trailing margin only shrinks a stretched box.
-    // Verified against the Windows engine (`appservice-absolute-margin`):
-    // `left:0;margin:0 21px` lands at x=21, `right:0;width:30;margin:0 10px`
-    // lands at x=width-30+10, and a bottom-anchored box ignores margin-bottom.
-    const float margin_left = child->style.margin[3];
-    const float margin_right = child->style.margin[1];
-    const float margin_top = child->style.margin[0];
-    const float margin_bottom = child->style.margin[2];
-
-    float box_w = -1.0f;
-    float box_h = -1.0f;
-    if (has_left && has_right && !HasExplicitWidth(child->style)) {
-      box_w =
-          std::max(0.0f, inset_w - left - right - margin_left - margin_right);
-    }
-    if (has_top && has_bottom && !HasExplicitHeight(child->style)) {
-      box_h =
-          std::max(0.0f, inset_h - top - bottom - margin_top - margin_bottom);
-    }
-    SizeF measured =
-        MeasureNode(child, box_w >= 0.0f ? box_w : inset_w, box_w >= 0.0f,
-                    box_h >= 0.0f ? box_h : inset_h, box_h >= 0.0f, inset_w);
-    float child_w = box_w >= 0.0f ? box_w : measured.w;
-    float child_h = box_h >= 0.0f ? box_h : measured.h;
-    child_w = std::max(child_w, MinBoxWidth(child->style));
-    child_h = std::max(child_h, MinBoxHeight(child->style));
-    child->measured_w = child_w;
-    child->measured_h = child_h;
-
-    float child_x = content_x;
-    float child_y = content_y;
-    if (fixed) {
-      // Viewport coordinates, then converted back to the parent's coordinate
-      // space because the layout buffer is parent-relative.
-      float viewport_x = 0.0f;
-      float viewport_y = 0.0f;
-      if (has_left) {
-        viewport_x = left + margin_left;
-      } else if (has_right) {
-        viewport_x = inset_w - right - child_w + margin_left;
-      } else {
-        // No horizontal inset: keep the static position (parent content
-        // origin).
-        viewport_x = abs_x + content_x + margin_left;
-      }
-      if (has_top) {
-        viewport_y = top + margin_top;
-      } else if (has_bottom) {
-        viewport_y = inset_h - bottom - child_h + margin_top;
-      } else {
-        viewport_y = abs_y + content_y + margin_top;
-      }
-      child_x = viewport_x - abs_x;
-      child_y = viewport_y - abs_y;
-    } else {
-      // `cb_abs_*` is the containing block's padding-box origin, so the child's
-      // insets are viewport-relative; convert back to parent-relative.
-      if (has_left) {
-        child_x = cb_abs_x + left + margin_left - abs_x;
-      } else if (has_right) {
-        child_x = cb_abs_x + cb_w - right - child_w + margin_left - abs_x;
-      } else {
-        child_x = content_x + margin_left;
-      }
-      if (has_top) {
-        child_y = cb_abs_y + top + margin_top - abs_y;
-      } else if (has_bottom) {
-        child_y = cb_abs_y + cb_h - bottom - child_h + margin_top - abs_y;
-      } else {
-        child_y = content_y + margin_top;
-      }
-    }
-    LayoutNode(child, child_x, child_y, child_w, child_h, metrics,
-               abs_x + child_x, abs_y + child_y, cb_abs_x, cb_abs_y, cb_w,
-               cb_h);
+    LayoutFlex(box);
   }
+  LayoutPositionedChildren(box);
 }
 
 }  // namespace appservice

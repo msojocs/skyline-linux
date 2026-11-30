@@ -42,6 +42,7 @@ core/stylesheet.hh
 core/text.hh
 core/box.hh
 core/layout.hh
+core/layout_internal.hh
 core/snapshot.hh
 core/dom_ops.hh
 
@@ -60,6 +61,10 @@ core/stylesheet.cc
 core/text.cc
 core/box.cc
 core/layout.cc
+core/layout_flex.cc
+core/layout_inline.cc
+core/layout_grid.cc
+core/layout_positioned.cc
 core/snapshot.cc
 core/dom_ops.cc
 
