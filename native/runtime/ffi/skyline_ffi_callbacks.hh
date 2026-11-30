@@ -398,24 +398,21 @@ using GridBuilderUpdateCrossAxisCountFn = void (*)(
 inline constexpr uint32_t kGridBuilderUpdateCrossAxisCountHash = 750670620u;
 
 // GridBuilderUpdateCrossAxisSpacing (typedef GridBuilderUpdateCrossAxisSpacing, package:skyline/core/ffi_registry.dart:4892)
-// Override: see overrides.json.
 using GridBuilderUpdateCrossAxisSpacingFn = void (*)(
     Dart_Handle grid_builder,
-    double cross_axis_spacing);
+    float cross_axis_spacing);
 inline constexpr uint32_t kGridBuilderUpdateCrossAxisSpacingHash = 530243228u;
 
 // GridBuilderUpdateMainAxisSpacing (typedef GridBuilderUpdateMainAxisSpacing, package:skyline/core/ffi_registry.dart:4888)
-// Override: see overrides.json.
 using GridBuilderUpdateMainAxisSpacingFn = void (*)(
     Dart_Handle grid_builder,
-    double main_axis_spacing);
+    float main_axis_spacing);
 inline constexpr uint32_t kGridBuilderUpdateMainAxisSpacingHash = 534430105u;
 
 // GridBuilderUpdateMaxCrossAxisExtent (typedef GridBuilderUpdateMaxCrossAxisExtent, package:skyline/core/ffi_registry.dart:4896)
-// Override: see overrides.json.
 using GridBuilderUpdateMaxCrossAxisExtentFn = void (*)(
     Dart_Handle grid_builder,
-    double max_cross_axis_extent);
+    float max_cross_axis_extent);
 inline constexpr uint32_t kGridBuilderUpdateMaxCrossAxisExtentHash = 759854312u;
 
 // GridBuilderUpdatePadding (typedef GridBuilderUpdatePadding, package:skyline/core/ffi_registry.dart:4900)
@@ -746,10 +743,9 @@ using ListBuilderUpdateChildCountFn = void (*)(
 inline constexpr uint32_t kListBuilderUpdateChildCountHash = 769400916u;
 
 // ListBuilderUpdateChildHeight (typedef ListBuilderUpdateChildHeight, package:skyline/core/ffi_registry.dart:4841)
-// Override: see overrides.json.
 using ListBuilderUpdateChildHeightFn = void (*)(
     Dart_Handle list_builder,
-    double child_height);
+    float child_height);
 inline constexpr uint32_t kListBuilderUpdateChildHeightHash = 738571139u;
 
 // ListBuilderUpdateChildren (typedef ListBuilderUpdateChildren, package:skyline/core/ffi_registry.dart:4833)

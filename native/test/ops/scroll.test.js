@@ -604,6 +604,60 @@ test('appservice ops: builder updates use fine-grained callbacks', {
   assert.deepEqual(pixelAt(pixels, 160, 110), [255, 255, 0, 255]);
 });
 
+// GridBuilderUpdateMainAxisSpacing takes a Float.  The runtime used to pass a
+// double, which the Dart side read as 0.0, so a later `main-axis-gap` change
+// never moved the rows.
+test('appservice ops: grid builder spacing updates reach the sliver', {
+  skip: opsSkip,
+  timeout: 60000,
+}, () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'skyline-grid-builder-'));
+  const ops = path.join(dir, 'grid-builder.ops.json');
+  const items = [];
+  for (let index = 0; index < 4; index++) {
+    const item = 100 + index;
+    const cell = 200 + index;
+    items.push(
+      { op: 'createElement', id: item, tag: 'empty', name: 'gridbuilderitem' },
+      { op: 'setAttribute', id: item, name: 'index', value: String(index) },
+      { op: 'createElement', id: cell, tag: 'empty', name: 'view' },
+      { op: 'addClass', id: cell, prefix: 'cell', name: 1 },
+      { op: 'addClass', id: cell, prefix: index < 2 ? 'r' : 'g', name: 1 },
+      { op: 'appendChild', id: item, child: cell },
+      { op: 'appendChild', id: 4, child: item },
+    );
+  }
+  fs.writeFileSync(ops, JSON.stringify({
+    ops: [
+      { op: 'appendStyleSheet', index: 1,
+        css: '.cell{width:150px;height:40px;} .r{background:#FF0000;} .g{background:#00FF00;}' },
+      { op: 'createElement', id: 2, tag: 'empty', name: 'page' },
+      { op: 'createElement', id: 3, tag: 'empty', name: 'scrollview' },
+      { op: 'setStyle', id: 3, value: 'width:320px;height:200px;' },
+      { op: 'setAttributes', id: 3, attrs: { scrollY: true, scrollEnabled: true } },
+      { op: 'createElement', id: 4, tag: 'empty', name: 'gridbuilder' },
+      { op: 'setAttributes', id: 4, attrs: { childCount: 4, crossAxisCount: 2, mainAxisGap: 0 } },
+      ...items,
+      { op: 'appendChild', id: 3, child: 4 },
+      { op: 'appendChild', id: 2, child: 3 },
+      { op: 'createElement', id: 1, tag: 'empty', name: 'body' },
+      { op: 'appendChild', id: 1, child: 2 },
+      { op: 'attach', root: 1 },
+      { op: 'startRender' },
+    ],
+    updates: [
+      { afterMs: 300, ops: [{ op: 'setAttributes', id: 4, attrs: { mainAxisGap: 20 } }] },
+    ],
+  }));
+  const { result, logs, pixels } = runOps(ops, { timeoutMs: 1800, frames: 0 });
+  assert.equal(result.status, 0, `skyline_host failed (status ${result.status}):\n${logs}`);
+  assert.ok(pixels, 'no frame was captured');
+  // The first row stays at the top; the 20px gap pushes the second row down.
+  assert.deepEqual(pixelAt(pixels, 75, 20), [255, 0, 0, 255]);
+  assert.deepEqual(pixelAt(pixels, 75, 50), [255, 255, 255, 255]);
+  assert.deepEqual(pixelAt(pixels, 75, 80), [0, 255, 0, 255]);
+});
+
 test('appservice ops: position sticky pins the header while scrolling', {
   skip: opsSkip,
   timeout: 60000,
