@@ -690,6 +690,75 @@ test('appservice ops: auto-width flex items use their text max-content width', {
   }
 });
 
+test('appservice ops: text boxes are measured with the painting fonts', {
+  skip: opsSkip,
+  timeout: 60000,
+}, () => {
+  // The DevTools Hero demo: the glyph-advance table measured 28px "Hero" at
+  // 62.72px, narrower than its painted run, so the paragraph wrapped inside
+  // its own one-line box ("Her" / "o").  SKYLINE_TEXT_METRICS=paragraph (the
+  // default) measures with the paragraph engine and fonts that paint it.
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'skyline-text-metrics-'));
+  const ops = path.join(dir, 'hero.ops.json');
+  fs.writeFileSync(ops, JSON.stringify({
+    ops: [
+      { op: 'appendStyleSheet', index: 1, css:
+        '.row { display: flex; flex-direction: row; } ' +
+        '.title { font-size: 28px; color: #000000; }' },
+      { op: 'createElement', id: 2, tag: 'empty', name: 'page' },
+      { op: 'setStyle', id: 2,
+        value: 'width:320px;height:240px;background:#FFFFFF;' },
+      { op: 'createElement', id: 3, tag: 'view', name: 'view' },
+      { op: 'addClass', id: 3, prefix: 'row', name: 1 },
+      { op: 'createElement', id: 4, tag: 'text', name: '' },
+      { op: 'addClass', id: 4, prefix: 'title', name: 1 },
+      { op: 'setText', id: 4, text: 'Hero' },
+      { op: 'appendChild', id: 3, child: 4 },
+      { op: 'appendChild', id: 2, child: 3 },
+      { op: 'createElement', id: 1, tag: 'empty', name: 'body' },
+      { op: 'appendChild', id: 1, child: 2 },
+      { op: 'attach', root: 1 },
+      { op: 'startRender' },
+    ],
+  }));
+  const replay = (metrics) => {
+    const dump = path.join(dir, `${metrics}.jsonl`);
+    const { result, logs, pixels } = runOps(ops, {
+      timeoutMs: 1500,
+      env: { SKYLINE_LAYOUT_DUMP: dump, SKYLINE_TEXT_METRICS: metrics },
+    });
+    assert.equal(result.status, 0,
+      `skyline_host failed (status ${result.status}):\n${logs}`);
+    assert.ok(pixels, 'no frame was captured');
+    const states = fs.readFileSync(dump, 'utf8').split('\n').filter(Boolean)
+      .map(line => JSON.parse(line).nodes);
+    const node = states.at(-1).find(entry => entry.id === 4);
+    assert.ok(node, `text #4 missing from the layout dump (${metrics})`);
+    const [, , w, h] = node.rect;
+    // Ink rows below the one-line box: the wrapped remainder of the run.
+    let wrappedInk = 0;
+    for (let y = Math.ceil(h) + 1; y < height; y++) {
+      for (let x = 0; x < width; x++) {
+        const [r, g, b] = pixelAt(pixels, x, y);
+        if (r < 128 && g < 128 && b < 128) wrappedInk++;
+      }
+    }
+    return { w, h, wrappedInk };
+  };
+  try {
+    const glyph = replay('glyph');
+    assert.deepEqual([glyph.w, glyph.h], [62.72, 33.6]);
+    const paragraph = replay('paragraph');
+    // One 28px * 1.2 line, as wide as the painted paragraph needs.
+    assert.equal(paragraph.h, 33.6);
+    assert.ok(paragraph.w > 40, `paragraph width ${paragraph.w}`);
+    assert.equal(paragraph.wrappedInk, 0,
+      `"Hero" wrapped inside its ${paragraph.w}px box`);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test('appservice ops: CJK text resolves through the font fallback list', {
   skip: opsSkip,
   timeout: 60000,

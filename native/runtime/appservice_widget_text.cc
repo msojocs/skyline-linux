@@ -76,6 +76,37 @@ bool IsEmojiOnlyText(const char* value) {
   return saw_emoji;
 }
 
+// Public engines do not apply the private TextStyle flags, but they do honour
+// the public `fontFamilyFallback` list.  The CSS families come first (the
+// first is the preferred family); common CJK/system families follow so
+// Chinese text does not fall back to tofu when the host has them.
+std::vector<std::string> TextFontFamilies(
+    const char* text, const std::vector<std::string>& css_families) {
+  static const char* kFallbackFamilies[] = {
+      "Noto Sans CJK SC", "Noto Sans CJK", "Noto Sans", "DejaVu Sans"};
+  std::vector<std::string> families;
+  // A leading U+0001 marks a primary family (the FFI has no fontFamily
+  // argument); app_compat/ffi-registry.patch strips the marker into
+  // TextStyle's fontFamily and keeps the rest as the fallback chain.
+  if (IsEmojiOnlyText(text)) {
+    families.push_back(std::string(1, '\x01') + "Noto Color Emoji");
+  }
+  for (const std::string& family : css_families) {
+    if (family.empty()) continue;
+    if (std::find(families.begin(), families.end(), family) ==
+        families.end()) {
+      families.push_back(family);
+    }
+  }
+  for (const char* family : kFallbackFamilies) {
+    if (std::find(families.begin(), families.end(), family) ==
+        families.end()) {
+      families.push_back(family);
+    }
+  }
+  return families;
+}
+
 Dart_Handle CreateTextWidget(NewTextFn newText, NewTextSpanFn newTextSpan,
                              intptr_t address, const char* value,
                              double fontSize, uint32_t color, int fontWeight,
@@ -89,34 +120,10 @@ Dart_Handle CreateTextWidget(NewTextFn newText, NewTextSpanFn newTextSpan,
   if (Dart_IsError(text_handle) || Dart_IsError(no_children)) {
     return Dart_IsError(text_handle) ? text_handle : no_children;
   }
-  // Public engines do not apply the private TextStyle flags, but they do honour
-  // the public `fontFamilyFallback` list.  The CSS families come first (the
-  // first is the preferred family); common CJK/system families follow so
-  // Chinese text does not fall back to tofu when the host has them.
   Dart_Handle fallback = Dart_Null();
   {
-    static const char* kFallbackFamilies[] = {
-        "Noto Sans CJK SC", "Noto Sans CJK", "Noto Sans", "DejaVu Sans"};
-    std::vector<std::string> families;
-    // A leading U+0001 marks a primary family (the FFI has no fontFamily
-    // argument); app_compat/ffi-registry.patch strips the marker into
-    // TextStyle's fontFamily and keeps the rest as the fallback chain.
-    if (IsEmojiOnlyText(value)) {
-      families.push_back(std::string(1, '\x01') + "Noto Color Emoji");
-    }
-    for (const std::string& family : fontFamilies) {
-      if (family.empty()) continue;
-      if (std::find(families.begin(), families.end(), family) ==
-          families.end()) {
-        families.push_back(family);
-      }
-    }
-    for (const char* family : kFallbackFamilies) {
-      if (std::find(families.begin(), families.end(), family) ==
-          families.end()) {
-        families.push_back(family);
-      }
-    }
+    const std::vector<std::string> families =
+        TextFontFamilies(value, fontFamilies);
     Dart_Handle list = Dart_NewList(static_cast<intptr_t>(families.size()));
     if (!Dart_IsError(list)) {
       for (size_t i = 0; i < families.size(); i++) {

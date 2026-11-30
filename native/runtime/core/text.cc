@@ -1,4 +1,5 @@
-// Text content, whitespace normalization and the glyph-advance text metrics.
+// Text content, whitespace normalization and the text metrics layout measures
+// with (glyph-advance table by default).
 
 #include "core/text.hh"
 
@@ -111,10 +112,6 @@ std::string NodeNormalizedText(const DomNode* node) {
                                  node->inline_preserve_trailing);
 }
 
-// Skyline's default WordBreak is breakAll; Flutter's public paragraph builder
-// does not expose that switch, so the wrapping path below uses Flutter's
-// default word wrapping.
-
 double GlyphWidth(uint32_t codepoint, double font_size, int font_weight) {
   // Flutter FontWeight indices: 3 = w400 (normal), 6 = w700 (bold).  The bold
   // face's advances are wider (Noto Sans digits go from 0.555em to 0.59em);
@@ -170,21 +167,77 @@ uint32_t NextCodepoint(const std::string& text, size_t* index) {
   return value;
 }
 
+namespace {
+
+// Sums GlyphWidth advances and wraps at any character (Skyline's breakAll).
+class GlyphAdvanceMeasurer : public TextMeasurer {
+ public:
+  double IntrinsicWidth(const std::string& text,
+                        const AppStyle& style) const override {
+    size_t index = 0;
+    double width = 0.0;
+    while (index < text.size()) {
+      const uint32_t codepoint = NextCodepoint(text, &index);
+      if (codepoint == '\n') continue;
+      width += GlyphWidth(codepoint, style.font_size, style.font_weight);
+      if (!std::isnan(style.letter_spacing)) width += style.letter_spacing;
+    }
+    return width;
+  }
+
+  int WrappedLines(const std::string& text, double max_width,
+                   const AppStyle& style) const override {
+    int lines = 1;
+    double line_width = 0.0;
+    size_t index = 0;
+    while (index < text.size()) {
+      const uint32_t codepoint = NextCodepoint(text, &index);
+      if (codepoint == '\n') {
+        lines++;
+        line_width = 0.0;
+        continue;
+      }
+      const double glyph =
+          GlyphWidth(codepoint, style.font_size, style.font_weight);
+      if (line_width > 0.0 && line_width + glyph > max_width + 0.01) {
+        lines++;
+        line_width = 0.0;
+      }
+      line_width += glyph;
+      if (!std::isnan(style.letter_spacing)) {
+        line_width += style.letter_spacing;
+      }
+    }
+    return lines;
+  }
+};
+
+const GlyphAdvanceMeasurer kGlyphMeasurer{};
+const TextMeasurer* g_text_measurer = &kGlyphMeasurer;
+
+int HardLines(const std::string& text) {
+  int lines = 1;
+  for (char c : text) {
+    if (c == '\n') lines++;
+  }
+  return lines;
+}
+
+}  // namespace
+
+const TextMeasurer& GlyphTextMeasurer() { return kGlyphMeasurer; }
+
+void SetTextMeasurer(const TextMeasurer* measurer) {
+  g_text_measurer = measurer != nullptr ? measurer : &kGlyphMeasurer;
+}
+
 double TextLineHeight(const AppStyle& style) {
   if (style.line_height > 0) return style.line_height;
   return style.font_size * style.line_height_factor;
 }
 
 double TextIntrinsicWidth(const std::string& text, const AppStyle& style) {
-  size_t index = 0;
-  double width = 0.0;
-  while (index < text.size()) {
-    const uint32_t codepoint = NextCodepoint(text, &index);
-    if (codepoint == '\n') continue;
-    width += GlyphWidth(codepoint, style.font_size, style.font_weight);
-    if (!std::isnan(style.letter_spacing)) width += style.letter_spacing;
-  }
-  return width;
+  return g_text_measurer->IntrinsicWidth(text, style);
 }
 
 int CountTextLines(const std::string& text, double max_width,
@@ -192,40 +245,9 @@ int CountTextLines(const std::string& text, double max_width,
   // white-space:nowrap collapses newlines to spaces and never wraps.
   if (style.white_space == WhiteSpace::kNowrap) return 1;
   // white-space:pre keeps hard newlines but never soft-wraps.
-  if (style.white_space == WhiteSpace::kPre) {
-    int lines = 1;
-    for (char c : text) {
-      if (c == '\n') lines++;
-    }
-    return lines;
-  }
-  if (max_width <= 0.0 || max_width >= kInf) {
-    int lines = 1;
-    for (char c : text) {
-      if (c == '\n') lines++;
-    }
-    return lines;
-  }
-  int lines = 1;
-  double line_width = 0.0;
-  size_t index = 0;
-  while (index < text.size()) {
-    const uint32_t codepoint = NextCodepoint(text, &index);
-    if (codepoint == '\n') {
-      lines++;
-      line_width = 0.0;
-      continue;
-    }
-    const double glyph =
-        GlyphWidth(codepoint, style.font_size, style.font_weight);
-    if (line_width > 0.0 && line_width + glyph > max_width + 0.01) {
-      lines++;
-      line_width = 0.0;
-    }
-    line_width += glyph;
-    if (!std::isnan(style.letter_spacing)) line_width += style.letter_spacing;
-  }
-  return lines;
+  if (style.white_space == WhiteSpace::kPre) return HardLines(text);
+  if (max_width <= 0.0 || max_width >= kInf) return HardLines(text);
+  return g_text_measurer->WrappedLines(text, max_width, style);
 }
 
 // CSS whitespace collapsing across inline boxes.  A raw text run between two

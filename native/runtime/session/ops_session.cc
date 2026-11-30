@@ -127,6 +127,7 @@ void OpsSession::ResetPage() {
   ClearTransitions();
   g_page->holder = holder_;
   SetImageSizeProvider(ImageSize);
+  InstallTextMetrics();
   RememberUiRunner();
 }
 

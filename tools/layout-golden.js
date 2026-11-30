@@ -51,7 +51,9 @@ async function capture(name) {
       ops: paths.fixture(name),
       timeoutMs: TIMEOUT_MS,
       frames: 0,
-      env: { SKYLINE_LAYOUT_DUMP: dump },
+      // Glyph-table text metrics keep the goldens independent of the host's
+      // fonts and comparable with skyline_layout_cli (layout-cli.test.js).
+      env: { SKYLINE_LAYOUT_DUMP: dump, SKYLINE_TEXT_METRICS: 'glyph' },
     });
     if (result.status !== 0) throw new Error(`skyline_host failed for ${name} (status ${result.status}):\n${logs}`);
     if (!fs.existsSync(dump)) throw new Error(`no layout snapshot for ${name}:\n${logs}`);

@@ -11,6 +11,9 @@ void ClearTransitions();
 // Patches style/text-only batches in place (appservice_update_targeted.cc);
 // false when the page has to be rebuilt instead.
 bool ApplyTargetedUpdates(RuntimeHolder* holder);
+// Measures and lays out the page again with unchanged styles (text metrics
+// changed under it) and invalidates every YGNode.
+void RelayoutAppServicePage(RuntimeHolder* holder);
 void DebugDumpNode(const DomNode* node, int depth);
 void FlushAppServicePage(RuntimeHolder* holder, bool structural);
 void RebuildAppServicePage(RuntimeHolder* holder);

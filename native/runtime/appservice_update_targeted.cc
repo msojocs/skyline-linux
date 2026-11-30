@@ -536,6 +536,23 @@ void UpdateNode(const DomNode* node, NodeHandles& handles,
   if (node->tag == "text") baseline.text = NodeNormalizedText(node);
 }
 
+// The page-wide measure + layout pass against the existing layout buffers.
+void LayoutPageInPlace(DomNode* root) {
+  const MediaEnvironment media = SharedMedia();
+  const float viewport_w = media.LayoutWidth();
+  const float viewport_h = media.LayoutHeight();
+  MeasureNode(root, viewport_w, true, viewport_h, true);
+  root->measured_w = viewport_w;
+  root->measured_h = viewport_h;
+  std::vector<NodeMetric> metrics;
+  LayoutNode(root, 0.0f, 0.0f, viewport_w, viewport_h, media, &metrics);
+  WriteLayoutMetrics(metrics);
+  // Sliver-hosted subtrees are positioned by Flutter; restore their
+  // origin-relative buffers clobbered by the page-wide pass above.
+  RestoreSliverLayoutMetrics();
+  PublishNodeRects();
+}
+
 // Invalidates the updated YGNodes and the page root so the patched widgets
 // are laid out and painted again.
 void MarkUpdatedNodes(const TargetedUpdate& batch,
@@ -598,23 +615,33 @@ bool ApplyTargetedUpdates(RuntimeHolder* holder) {
     return true;
   }
 
-  const MediaEnvironment media = SharedMedia();
-  const float viewport_w = media.LayoutWidth();
-  const float viewport_h = media.LayoutHeight();
-  MeasureNode(root, viewport_w, true, viewport_h, true);
-  root->measured_w = viewport_w;
-  root->measured_h = viewport_h;
-  std::vector<NodeMetric> metrics;
-  LayoutNode(root, 0.0f, 0.0f, viewport_w, viewport_h, media, &metrics);
-  WriteLayoutMetrics(metrics);
-  // Sliver-hosted subtrees are positioned by Flutter; restore their
-  // origin-relative buffers clobbered by the page-wide pass above.
-  RestoreSliverLayoutMetrics();
-  PublishNodeRects();
+  LayoutPageInPlace(root);
   MarkUpdatedNodes(batch, mark_needs_layout);
   SKY_LOG(kDebug, kLogRuntime, "appservice targeted update: %zu nodes",
           batch.yoga_nodes.size());
   return true;
+}
+
+void RelayoutAppServicePage(RuntimeHolder* holder) {
+  SKY_DCHECK_UI_THREAD();
+  if (g_page == nullptr || g_page->root_node == nullptr) return;
+  DomNode* root = FindNode(g_page->root_id);
+  auto* mark_needs_layout = CallbacksOf(holder).mark_yg_node_needs_layout;
+  if (root == nullptr || mark_needs_layout == nullptr) return;
+  LayoutPageInPlace(root);
+  // Any box may have moved, so every YGNode re-reads its buffer.
+  std::vector<DomNode*> pending{root};
+  while (!pending.empty()) {
+    DomNode* node = pending.back();
+    pending.pop_back();
+    if (HandlesOf(node).yoga_node_p != nullptr) {
+      mark_needs_layout(Dart_HandleFromPersistent(HandlesOf(node).yoga_node_p));
+    }
+    for (DomNode* child : node->children) {
+      if (!child->released) pending.push_back(child);
+    }
+  }
+  mark_needs_layout(Dart_HandleFromPersistent(g_page->root_node));
 }
 
 }  // namespace appservice

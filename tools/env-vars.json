@@ -82,6 +82,14 @@
       "description": "结构化布局快照（layout golden）的追加输出文件，见 tools/layout-golden.js。"
     },
     {
+      "name": "SKYLINE_TEXT_METRICS",
+      "type": "enum",
+      "values": ["paragraph", "glyph"],
+      "default": "paragraph",
+      "components": ["runtime"],
+      "description": "布局测量文本的方式：`paragraph` 用绘制文本的 SkParagraph 与字体测量；`glyph` 用 native/runtime/core 的字形宽度表（与 skyline_layout_cli、核心单测一致，不依赖宿主字体）。"
+    },
+    {
       "name": "SKYLINE_SNAPSHOT_DIR",
       "type": "path",
       "default": "",

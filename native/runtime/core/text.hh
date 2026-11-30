@@ -1,6 +1,6 @@
 #pragma once
-// Text content, whitespace normalization and the glyph-advance text metrics
-// layout measures text with.
+// Text content, whitespace normalization and the text metrics layout measures
+// text with.
 #include "core/dom.hh"
 
 namespace appservice {
@@ -26,6 +26,25 @@ void ComputeInlineWhitespace(DomNode* node);
 double GlyphWidth(uint32_t codepoint, double font_size, int font_weight);
 // The codepoint at `*index` (UTF-8); advances `*index`.
 uint32_t NextCodepoint(const std::string& text, size_t* index);
+
+// The text metrics layout measures with.  The default approximates advances
+// with GlyphWidth (the layout CLI and the core tests use it); the embedded
+// runtime installs one backed by the paragraph engine that paints the text.
+class TextMeasurer {
+ public:
+  virtual ~TextMeasurer() = default;
+  // Width of `text` without soft wraps.
+  virtual double IntrinsicWidth(const std::string& text,
+                                const AppStyle& style) const = 0;
+  // Lines `text` wraps into at `max_width` (finite and positive).
+  virtual int WrappedLines(const std::string& text, double max_width,
+                           const AppStyle& style) const = 0;
+};
+// The GlyphWidth default.
+const TextMeasurer& GlyphTextMeasurer();
+// Installs `measurer` (not owned); null restores the GlyphWidth default.
+void SetTextMeasurer(const TextMeasurer* measurer);
+
 double TextLineHeight(const AppStyle& style);
 double TextIntrinsicWidth(const std::string& text, const AppStyle& style);
 int CountTextLines(const std::string& text, double max_width,

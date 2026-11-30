@@ -100,6 +100,7 @@ appservice_support.cc
 appservice_model.cc
 appservice_node.cc
 appservice_layout.cc
+appservice_text_metrics.cc
 appservice_gesture.cc
 appservice_image.cc
 appservice_widget.cc

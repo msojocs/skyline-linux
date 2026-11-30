@@ -122,7 +122,9 @@ SKYLINE_FFI_CHECK(LoadResourceAsync);
 // `RemovePendingFont` once FontLoader resolves.  Loading proceeds with the
 // fallback chain in the meantime; when the family stops being pending we
 // re-apply the text widgets that reference it so the newly registered font is
-// picked up without rebuilding (and re-loading) the whole page.
+// picked up without rebuilding (and re-loading) the whole page.  Layout
+// measured that text with the fallback fonts, so the page is laid out again
+// in place.
 // ---------------------------------------------------------------------------
 
 bool TextUsesFontFamily(const appservice::DomNode* node,
@@ -162,6 +164,9 @@ void RelayoutTextForFont(RuntimeHolder* holder, const std::string& family) {
       mark_needs_layout(Dart_HandleFromPersistent(HandlesOf(node).yoga_node_p));
     }
   }
+  if (relaid_out > 0 && appservice::TextMetricsFollowFonts()) {
+    appservice::RelayoutAppServicePage(holder);
+  }
   SKY_LOG(kInfo, kLogRuntime, "font relayout: %s (%zu text node(s))",
           family.c_str(), relaid_out);
 }
@@ -190,6 +195,8 @@ SKYLINE_EXPORT extern "C" void RemovePendingFont(void* /*runtime_ptr*/,
   }
   const std::string family(text);
   appservice::Fonts().pending.erase(family);
+  // Text measured while the family was pending used its fallbacks.
+  appservice::ClearTextMetricsCache();
   const bool used = PageUsesFontFamily(family);
   const auto status_it = appservice::Fonts().status.find(family);
   const int last_status =

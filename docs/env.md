@@ -22,6 +22,7 @@
 | `SKYLINE_DUMP_OPS` | path | — | runtime | 把每批实时 ops 写入该目录（`ops-NNN.json`），用于把 DevTools 中的页面转成夹具。 |
 | `SKYLINE_LAYOUT_DEBUG_ID` | int | `0` | runtime | 输出该节点 id 的测量与布局细节（0 表示不输出）。 |
 | `SKYLINE_LAYOUT_DUMP` | path | — | runtime | 结构化布局快照（layout golden）的追加输出文件，见 tools/layout-golden.js。 |
+| `SKYLINE_TEXT_METRICS` | enum: paragraph / glyph | `paragraph` | runtime | 布局测量文本的方式：`paragraph` 用绘制文本的 SkParagraph 与字体测量；`glyph` 用 native/runtime/core 的字形宽度表（与 skyline_layout_cli、核心单测一致，不依赖宿主字体）。 |
 | `SKYLINE_SNAPSHOT_DIR` | path | — | runtime | takeAppSnapshot / snapshotNode 的结果同时写入该目录。 |
 | `SKYLINE_RESOURCE_ROOT` | path | — | runtime | 相对图片、字体等资源路径的根目录。 |
 

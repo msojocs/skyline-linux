@@ -123,6 +123,33 @@ TEST_SUITE("text metrics") {
     style.white_space = WhiteSpace::kPre;
     CHECK(CountTextLines("aaaa\naa", 6.0, style) == 2);
   }
+
+  TEST_CASE("an installed measurer replaces the glyph table") {
+    // 10px per byte, and as many lines as the width needs.
+    struct FixedMeasurer : TextMeasurer {
+      double IntrinsicWidth(const std::string& text,
+                            const AppStyle&) const override {
+        return 10.0 * static_cast<double>(text.size());
+      }
+      int WrappedLines(const std::string& text, double max_width,
+                       const AppStyle& style) const override {
+        return static_cast<int>(
+            std::ceil(IntrinsicWidth(text, style) / max_width));
+      }
+    } fixed;
+    AppStyle style;
+    style.font_size = 10.0;
+    SetTextMeasurer(&fixed);
+    CHECK(TextIntrinsicWidth("abcd", style) == doctest::Approx(40.0));
+    CHECK(CountTextLines("abcd", 25.0, style) == 2);
+    // Unbounded widths and white-space keep their generic answers.
+    CHECK(CountTextLines("abcd", kInf, style) == 1);
+    style.white_space = WhiteSpace::kNowrap;
+    CHECK(CountTextLines("abcd", 25.0, style) == 1);
+    SetTextMeasurer(nullptr);
+    style.white_space = WhiteSpace::kNormal;
+    CHECK(TextIntrinsicWidth("abcd", style) == doctest::Approx(22.4));
+  }
 }
 
 }  // namespace coretest
