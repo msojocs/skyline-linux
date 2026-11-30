@@ -120,3 +120,4 @@ appservice_channel.cc
 [demo]
 demo/demo_pages.hh
 demo/demo_pages.cc
+demo/demo_json_page.cc

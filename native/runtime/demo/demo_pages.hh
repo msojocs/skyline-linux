@@ -10,4 +10,16 @@ namespace appservice {
 // thread inside a DartApiScope once package:skyline registered its callbacks.
 void CreateStubPage(RuntimeHolder* holder, const char* stub_page);
 
+// Yoga layout buffers (the 9-float metrics YogaCalculateLayout fills) of the
+// demo pages' YGNodes, keyed by node address.
+extern std::unordered_map<intptr_t, float*> g_yoga_metrics;
+
+// Builds the page described by the JSON `descriptor` (or `@<file>`) in
+// demo_json_page.cc.
+void CreateJsonPage(RuntimeHolder* holder, const char* descriptor);
+
+// Lays the JSON page out in a `width` x `height` viewport; false when no JSON
+// page was built.
+bool LayoutJsonPage(float width, float height);
+
 }  // namespace appservice
