@@ -1,3 +1,6 @@
+function installOps(ctx) {
+  const { state } = ctx;
+
 
   function bridgeId(value) {
     if (value === undefined || value === null) return 0;
@@ -207,8 +210,14 @@
       get(object, property) {
         if (property in object) return object[property];
         if (typeof property !== 'string') return undefined;
-        return () => ++nextBridgeTag;
+        return () => ++state.nextBridgeTag;
       },
     });
   }
 
+  ctx.provide({
+    bridgeId, bridgeScalar, bridgePlain, childIndexIn, splitFragment,
+    serializeOps, debugArgs, toText, toBytes, localResourcePath, looksLikeCss,
+    describeData, loadStyleSheetText, autoStub,
+  });
+}

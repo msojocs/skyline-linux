@@ -2,8 +2,8 @@
 
 // D7: scroll events reach the appservice JS bridge.
 //
-// `native/src/bootstrap/*.js` (ordered by `parts.txt`) is concatenated into
-// the addon via `bootstrap_js.h`.
+// `native/src/bootstrap/*.js` (ordered by `parts.txt`, wrapped by `entry.js`)
+// is embedded into the addon via `bootstrap_js.h`.
 // This test evaluates it in a VM with a minimal `__skylineNative` mock and
 // exercises the paths that the DevTools appservice uses:
 //

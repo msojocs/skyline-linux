@@ -1,6 +1,15 @@
-  const bridgeRuntime = autoStub({
+function installGlobal(ctx) {
+  const { native, state, api } = ctx;
+  const {
+    jsValues, compiledStyleSheets, heroElements, heroAttributeSignature,
+    runtimeTouchCallbacks, runtimeMouseCallbacks, runtimeTransitionCallbacks,
+    runtimeTriggerEventCallbacks,
+  } = state;
+  const shellCallbacks = ctx.shell.callbacks;
+
+  const bridgeRuntime = api.autoStub({
     registerJsValue(value) {
-      const id = ++nextJsValueId;
+      const id = ++state.nextJsValueId;
       jsValues.set(id, value);
       return id;
     },
@@ -11,7 +20,7 @@
     // DevTools' registered loader and keep the text so appendCompiledStyleSheet
     // can replay it through the native CSS parser.
     compileStyleSheet(path, groupId, prefix) {
-      const id = ++nextStyleSheetId;
+      const id = ++state.nextStyleSheetId;
       let data = null;
       let error = null;
       if (typeof shellCallbacks.setLoadResourceCallback === 'function') {
@@ -21,15 +30,15 @@
           error = loadError;
         }
       }
-      let text = toText(data);
-      if (!looksLikeCss(text)) {
-        const fetched = loadStyleSheetText(path);
-        if (looksLikeCss(fetched)) text = fetched;
+      let text = api.toText(data);
+      if (!api.looksLikeCss(text)) {
+        const fetched = api.loadStyleSheetText(path);
+        if (api.looksLikeCss(fetched)) text = fetched;
       }
-      if (looksLikeCss(text)) compiledStyleSheets.set(id, text);
+      if (api.looksLikeCss(text)) compiledStyleSheets.set(id, text);
       if (typeof native.log === 'function') {
         native.log(`compileStyleSheet path=${path} group=${groupId} prefix=${prefix} ` +
-          `id=${id} ${error ? 'error=' + error.message : describeData(text, text)}`);
+          `id=${id} ${error ? 'error=' + error.message : api.describeData(text, text)}`);
       }
       return id;
     },
@@ -56,24 +65,24 @@
     attachAppBar() { return 0; },
     removeAppBarContext() { return 0; },
   });
-  const bridgeNavigator = autoStub({
-    notifyNavigateTo(...args) { bridgeOps(0).push({ op: 'notifyNavigateTo', args }); },
-    notifySwitchTab(...args) { bridgeOps(0).push({ op: 'notifySwitchTab', args }); },
-    notifyNavigateBack(...args) { bridgeOps(0).push({ op: 'notifyNavigateBack', args }); },
+  const bridgeNavigator = api.autoStub({
+    notifyNavigateTo(...args) { api.bridgeOps(0).push({ op: 'notifyNavigateTo', args }); },
+    notifySwitchTab(...args) { api.bridgeOps(0).push({ op: 'notifySwitchTab', args }); },
+    notifyNavigateBack(...args) { api.bridgeOps(0).push({ op: 'notifyNavigateBack', args }); },
   });
   const SkylineGlobal = {
     runtime: bridgeRuntime,
     Runtime: bridgeRuntime,
     navigator: bridgeNavigator,
     Navigator: bridgeNavigator,
-    PageContext: BridgePageContext,
-    TabBarContext: BridgePageContext,
-    AppBarContext: BridgeAppBarContext,
-    features: autoStub({}),
-    GestureHandlerModule: createGestureHandlerModule(),
-    gestureHandlerModule: autoStub({}),
-    workletModule: workletStub(),
-    ReanimatedModule: workletStub(),
+    PageContext: api.BridgePageContext,
+    TabBarContext: api.BridgePageContext,
+    AppBarContext: api.BridgeAppBarContext,
+    features: api.autoStub({}),
+    GestureHandlerModule: api.createGestureHandlerModule(),
+    gestureHandlerModule: api.autoStub({}),
+    workletModule: api.workletStub(),
+    ReanimatedModule: api.workletStub(),
   };
   // SkylineJS destructures `GestureHandlerModule`; older bundles use the
   // lower-case alias.
@@ -84,7 +93,7 @@
   if (typeof native.setScrollSink === 'function') {
     native.setScrollSink(function (event) {
       try {
-        dispatchNativeScrollEvent(event);
+        api.dispatchNativeScrollEvent(event);
       } catch (error) {
         if (typeof native.log === 'function') {
           native.log(`native scroll dispatch failed: ${error && error.message}`);
@@ -95,7 +104,7 @@
   if (typeof native.setWidgetEventSink === 'function') {
     native.setWidgetEventSink(function (event) {
       try {
-        dispatchNativeWidgetEvent(event);
+        api.dispatchNativeWidgetEvent(event);
       } catch (error) {
         if (typeof native.log === 'function') {
           native.log(`native widget dispatch failed: ${error && error.message}`);
@@ -106,7 +115,7 @@
   if (typeof native.setJsonEventSink === 'function') {
     native.setJsonEventSink(function (payload) {
       try {
-        dispatchNativeJsonEvent(payload);
+        api.dispatchNativeJsonEvent(payload);
       } catch (error) {
         if (typeof native.log === 'function') {
           native.log(`native json dispatch failed: ${error && error.message}`);
@@ -130,12 +139,12 @@
       // reachable over HTTP.  The DevTools resource loader reads them from the
       // project directory; feed the bytes back through the image channel so
       // the runtime decodes/caches them like a network image.
-      const localPath = localResourcePath(url);
+      const localPath = api.localResourcePath(url);
       if (localPath !== null &&
           typeof shellCallbacks.setLoadResourceCallback === 'function') {
         let bytes = null;
         try {
-          bytes = toBytes(shellCallbacks.setLoadResourceCallback(
+          bytes = api.toBytes(shellCallbacks.setLoadResourceCallback(
             { path: localPath }));
         } catch (error) {
           if (typeof native.log === 'function') {
@@ -233,3 +242,5 @@
     }
   }
 
+  ctx.provide({ SkylineGlobal, debugInfo, backfillHeroAttributes });
+}

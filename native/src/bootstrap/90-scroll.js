@@ -1,3 +1,14 @@
+function installScroll(ctx) {
+  const { native, state } = ctx;
+  const {
+    workletEventHandlers, scrollEventCallbacks, scrollStartEventCallbacks,
+    scrollEndEventCallbacks, swiperScrollEventCallbacks, scrollOffsets,
+    pickerEvents, inputEvents, refresherEvents, refresherPullingCallbacks,
+    refresherWillRefreshCallbacks, refresherRefreshCallbacks,
+    refresherRestoreCallbacks, refresherAbortCallbacks,
+    refresherStatusCallbacks, bridgeElements, runtimeTouchCallbacks,
+  } = state;
+
   // -- scroll-into-view ------------------------------------------------------
   // The WXML `scroll-into-view` property is consumed by the appservice
   // scroll-view component (it briefly sets the component property, then resets
@@ -8,7 +19,6 @@
   // Native `BridgeElement.scrollIntoView` now drives the owning scroll view
   // (correct axis and alignment).  Keep the old render-realm monitor disabled:
   // it picked the page's outer scroll view and scrolled vertically.
-  let scrollMonitorInstalled = true;
 
   const SCROLL_MONITOR_SCRIPT = `(function(){
     const parentWindow = window.parent;
@@ -228,7 +238,6 @@
   // Offscreen exparser dispatch for native components without a JS builtin
   // (picker-view) and input focus/blur.  Touch events use the RuntimeCore
   // callback instead; these nodes have no such callback.
-  let mirrorEventFailures = 0;
   function dispatchMirrorEvent(element, type, detail) {
     const wxElement = element && element.__wxElement;
     if (!wxElement || typeof wxElement.dispatchEvent !== 'function') {
@@ -247,8 +256,8 @@
       });
       return true;
     } catch (error) {
-      if (mirrorEventFailures < 5 && typeof native.log === 'function') {
-        mirrorEventFailures += 1;
+      if (state.mirrorEventFailures < 5 && typeof native.log === 'function') {
+        state.mirrorEventFailures += 1;
         native.log(`mirror ${type} event failed: ${error && error.message}`);
       }
       return false;
@@ -388,3 +397,8 @@
     }
   }
 
+  ctx.provide({
+    installRenderScrollMonitor, emitRuntimeTouch, dispatchNativeScrollEvent,
+    dispatchMirrorEvent, dispatchNativeWidgetEvent,
+  });
+}

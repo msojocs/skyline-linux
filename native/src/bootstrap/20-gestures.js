@@ -1,3 +1,10 @@
+function installGestures(ctx) {
+  const { native, state, api } = ctx;
+  const {
+    gestureHandlers, gestureHandlersByNode, workletEventHandlers,
+    attachedRoots, appBarRoots,
+  } = state;
+
   // -- gesture handlers -------------------------------------------------------
   // `<pan-gesture-handler>` / `<tap-gesture-handler>` / `<*-drag-gesture-handler>`
   // are implemented by SkylineJS's `GestureHandlerModule`.  The engine's native
@@ -7,11 +14,6 @@
   //
   // Custom routes rely on this: card-transition's detail page drags its pan
   // handler to the right, then calls the route context's `didPop()`.
-  const gestureHandlers = new Map();      // handlerTag -> entry
-  const gestureHandlersByNode = new Map(); // node viewTag -> entry
-  let activeGesture = null;
-  let longPressTimer = null;
-  let lastTap = null;
 
   const GESTURE_TAP = 0;
   const GESTURE_DOUBLE_TAP = 1;
@@ -34,13 +36,13 @@
     const appBar = appBarRoots.get(windowId);
     if (appBar) {
       try {
-        const hit = hitTestElement(windowId, appBar, x, y);
+        const hit = api.hitTestElement(windowId, appBar, x, y);
         if (hit) return hit;
       } catch (_error) {}
     }
     const root = attachedRoots.get(windowId);
     try {
-      return root ? hitTestElement(windowId, root, x, y) : null;
+      return root ? api.hitTestElement(windowId, root, x, y) : null;
     } catch (_error) {
       return null;
     }
@@ -67,7 +69,7 @@
         if (cursor === root || cursor === appBarRoot) { current = true; break; }
       }
       if ((root || appBarRoot) && !current) continue;
-      const rect = nodeRect(windowId, node.viewTag);
+      const rect = api.nodeRect(windowId, node.viewTag);
       if (!rect || rect.width <= 0 || rect.height <= 0) continue;
       if (x < rect.left || x > rect.left + rect.width ||
           y < rect.top || y > rect.top + rect.height) continue;
@@ -166,9 +168,9 @@
   }
 
   function gestureCancelLongPress() {
-    if (longPressTimer !== null) {
-      clearTimeout(longPressTimer);
-      longPressTimer = null;
+    if (state.longPressTimer !== null) {
+      clearTimeout(state.longPressTimer);
+      state.longPressTimer = null;
     }
   }
 
@@ -176,7 +178,7 @@
     const entry = gestureHandlerAt(windowId, x, y);
     if (!entry) return;
     gestureCancelLongPress();
-    activeGesture = entry;
+    state.activeGesture = entry;
     entry.startX = x;
     entry.startY = y;
     entry.startTime = Date.now();
@@ -191,9 +193,9 @@
     entry.swiperAxis = gestureSwiperAxis(windowId, x, y, entry);
     emitGesture(entry, GESTURE_STATE_POSSIBLE, x, y, 0, 0, 0, 0);
     if (entry.gestureType === GESTURE_LONG_PRESS) {
-      longPressTimer = setTimeout(() => {
-        longPressTimer = null;
-        if (activeGesture !== entry || entry.moved) return;
+      state.longPressTimer = setTimeout(() => {
+        state.longPressTimer = null;
+        if (state.activeGesture !== entry || entry.moved) return;
         emitGesture(entry, GESTURE_STATE_BEGIN, entry.lastX, entry.lastY,
                     0, 0, 0, 0);
       }, 500);
@@ -201,7 +203,7 @@
   }
 
   function gestureTouchMove(windowId, x, y) {
-    const entry = activeGesture;
+    const entry = state.activeGesture;
     if (!entry) return;
     const now = Date.now();
     const dx = x - entry.lastX;
@@ -254,24 +256,24 @@
   }
 
   function gestureTouchEnd(windowId, x, y, cancelled) {
-    const entry = activeGesture;
+    const entry = state.activeGesture;
     gestureCancelLongPress();
     if (!entry) return;
-    activeGesture = null;
+    state.activeGesture = null;
     entry.swiperAxis = null;
     if (entry.gestureType === GESTURE_TAP ||
         entry.gestureType === GESTURE_DOUBLE_TAP) {
       if (!entry.moved && !cancelled) {
         if (entry.gestureType === GESTURE_DOUBLE_TAP) {
           const now = Date.now();
-          const previous = lastTap;
-          lastTap = { entry, time: now, x, y };
+          const previous = state.lastTap;
+          state.lastTap = { entry, time: now, x, y };
           if (!previous || previous.entry !== entry ||
               now - previous.time > 320 ||
               Math.abs(previous.x - x) > 30 || Math.abs(previous.y - y) > 30) {
             return;
           }
-          lastTap = null;
+          state.lastTap = null;
         }
         emitGesture(entry, GESTURE_STATE_BEGIN, x, y, 0, 0, 0, 0);
       }
@@ -334,7 +336,7 @@
           gestureHandlersByNode.delete(entry.node.viewTag);
         }
         gestureHandlers.delete(tag);
-        if (activeGesture === entry) activeGesture = null;
+        if (state.activeGesture === entry) state.activeGesture = null;
       },
       // `native-view` handlers (e.g. the previewer's swiper) negotiate with the
       // Flutter scrollable/swiper; only the worklet registration is needed.
@@ -351,3 +353,6 @@
     };
     return module;
   }
+
+  ctx.provide({ dispatchGestureTouch, createGestureHandlerModule });
+}

@@ -1,3 +1,13 @@
+function installBridgeElement(ctx) {
+  const { native, state, api } = ctx;
+  const {
+    workletMappers, scrollEventCallbacks, scrollStartEventCallbacks,
+    scrollEndEventCallbacks, swiperScrollEventCallbacks, scrollOffsets,
+    heroElements, refresherPullingCallbacks, refresherWillRefreshCallbacks,
+    refresherRefreshCallbacks, refresherRestoreCallbacks,
+    refresherAbortCallbacks, refresherStatusCallbacks, bridgeElements,
+  } = state;
+
   class BridgeElement {
     constructor(tag, name, ops, windowId) {
       this.ops = ops || [];
@@ -13,7 +23,7 @@
       this._baseStyle = '';
       this._animatedStyle = '';
       this._classNames = [];
-      this.viewTag = ++nextBridgeTag;
+      this.viewTag = ++state.nextBridgeTag;
       this.ops.push({ op: 'createElement', id: this.viewTag, tag, name });
       bridgeElements.set(this.viewTag, this);
       if (tag === 'share-element' || name === 'share-element') {
@@ -38,7 +48,7 @@
     }
     setAttribute(name, value) {
       this.attrs[name] = value;
-      this.ops.push({ op: 'setAttribute', id: this.viewTag, name, value: bridgeScalar(value) });
+      this.ops.push({ op: 'setAttribute', id: this.viewTag, name, value: api.bridgeScalar(value) });
     }
     removeAttribute(name) {
       delete this.attrs[name];
@@ -93,13 +103,13 @@
       this.ops.push({ op: 'associateComponent', id: this.viewTag });
     }
     setListenerOption(name, option) {
-      this.ops.push({ op: 'setListenerOption', id: this.viewTag, name, option: bridgeScalar(option) });
+      this.ops.push({ op: 'setListenerOption', id: this.viewTag, name, option: api.bridgeScalar(option) });
     }
     setAttributes(values) {
-      this.ops.push({ op: 'setAttributes', id: this.viewTag, attrs: bridgePlain(values) });
+      this.ops.push({ op: 'setAttributes', id: this.viewTag, attrs: api.bridgePlain(values) });
     }
     setAttributeValue(name, value) {
-      this.ops.push({ op: 'setAttributeValue', id: this.viewTag, name, value: bridgeScalar(value) });
+      this.ops.push({ op: 'setAttributeValue', id: this.viewTag, name, value: api.bridgeScalar(value) });
     }
     setHitTestBehavior(value) {
       this.ops.push({ op: 'setHitTestBehavior', id: this.viewTag, value });
@@ -131,8 +141,8 @@
     // the engine-side build, so wait for it instead of reporting a stale 0x0
     // rect (which breaks `attached()` measurements such as the A-Z index).
     getBoundingClientRect(callback) {
-      const rect = nodeRect(this.windowId, this.viewTag);
-      if (typeof callback !== 'function') return rect || zeroRect();
+      const rect = api.nodeRect(this.windowId, this.viewTag);
+      if (typeof callback !== 'function') return rect || api.zeroRect();
       if (rect) {
         setTimeout(() => callback(rect), 0);
         return undefined;
@@ -143,7 +153,7 @@
       const deadline = Date.now() + 1500;
       let last = rect;
       const poll = () => {
-        const next = nodeRect(this.windowId, this.viewTag);
+        const next = api.nodeRect(this.windowId, this.viewTag);
         if (next) {
           last = next;
           if (next.width > 0 || next.height > 0) {
@@ -152,7 +162,7 @@
           }
         }
         if (Date.now() >= deadline) {
-          callback(last || zeroRect());
+          callback(last || api.zeroRect());
         } else {
           setTimeout(poll, 16);
         }
@@ -161,13 +171,13 @@
       return undefined;
     }
     getScrollOffset(callback) {
-      const rect = nodeRect(this.windowId, this.viewTag);
-      const state = scrollOffsets.get(this.viewTag);
+      const rect = api.nodeRect(this.windowId, this.viewTag);
+      const scrollState = scrollOffsets.get(this.viewTag);
       const offset = {
-        scrollLeft: state ? state.scrollLeft : 0,
-        scrollTop: state ? state.scrollTop : 0,
-        scrollWidth: state ? state.scrollWidth : (rect ? rect.width : 0),
-        scrollHeight: state ? state.scrollHeight : (rect ? rect.height : 0),
+        scrollLeft: scrollState ? scrollState.scrollLeft : 0,
+        scrollTop: scrollState ? scrollState.scrollTop : 0,
+        scrollWidth: scrollState ? scrollState.scrollWidth : (rect ? rect.width : 0),
+        scrollHeight: scrollState ? scrollState.scrollHeight : (rect ? rect.height : 0),
       };
       if (typeof callback === 'function') {
         setTimeout(() => callback(offset), 0);
@@ -189,15 +199,15 @@
     }
     appendChild(child) {
       if (!child) return;
-      this.ops.push({ op: 'appendChild', id: this.viewTag, child: bridgeId(child) });
+      this.ops.push({ op: 'appendChild', id: this.viewTag, child: api.bridgeId(child) });
       this.children.push(child);
       child.parent = this;
     }
     insertBefore(child, before) {
       if (!child) return;
       this.ops.push({
-        op: 'insertBefore', id: this.viewTag, child: bridgeId(child),
-        before: bridgeId(before),
+        op: 'insertBefore', id: this.viewTag, child: api.bridgeId(child),
+        before: api.bridgeId(before),
       });
       const index = this.children.indexOf(before);
       this.children.splice(index < 0 ? this.children.length : index, 0, child);
@@ -205,7 +215,7 @@
     }
     removeChild(child) {
       if (!child) return;
-      this.ops.push({ op: 'removeChild', id: this.viewTag, child: bridgeId(child) });
+      this.ops.push({ op: 'removeChild', id: this.viewTag, child: api.bridgeId(child) });
       const index = this.children.indexOf(child);
       if (index >= 0) this.children.splice(index, 1);
       child.parent = null;
@@ -213,8 +223,8 @@
     replaceChild(child, index) {
       // The glass-easel backend may pass either a numeric index or the node it
       // replaces; normalise before recording so the op stays JSON-safe.
-      const position = childIndexIn(this.children, index);
-      this.ops.push({ op: 'replaceChild', id: this.viewTag, child: bridgeId(child), index: position });
+      const position = api.childIndexIn(this.children, index);
+      this.ops.push({ op: 'replaceChild', id: this.viewTag, child: api.bridgeId(child), index: position });
       if (position >= 0 && position < this.children.length) {
         this.children[position] = child;
       } else {
@@ -229,7 +239,7 @@
       // the latter passes a real ShadowNode as `position`; recording that node
       // directly made `JSON.stringify` fail with a circular structure and
       // aborted every page render.  Collapse nodes to their child index here.
-      const pos = childIndexIn(this.children, position);
+      const pos = api.childIndexIn(this.children, position);
       const deleteCount = typeof count === 'number' && Number.isFinite(count)
         ? Math.max(0, Math.trunc(count))
         : 0;
@@ -245,10 +255,10 @@
       }
       this.ops.push({
         op: 'splice', id: this.viewTag, pos,
-        count: deleteCount, items: flatItems.map(bridgeId),
+        count: deleteCount, items: flatItems.map(api.bridgeId),
       });
       const flat = [];
-      for (const item of flatItems) flat.push(...splitFragment(item));
+      for (const item of flatItems) flat.push(...api.splitFragment(item));
       this.children.splice(pos, deleteCount, ...flat);
       for (const child of flat) child.parent = this;
     }
@@ -261,19 +271,19 @@
     // Layout offsets read directly by builtin components (swiper/scroll views
     // use them to compute gesture deltas).
     get offsetTop() {
-      const rect = nodeRect(this.windowId, this.viewTag);
+      const rect = api.nodeRect(this.windowId, this.viewTag);
       return rect ? rect.top : 0;
     }
     get offsetLeft() {
-      const rect = nodeRect(this.windowId, this.viewTag);
+      const rect = api.nodeRect(this.windowId, this.viewTag);
       return rect ? rect.left : 0;
     }
     get offsetWidth() {
-      const rect = nodeRect(this.windowId, this.viewTag);
+      const rect = api.nodeRect(this.windowId, this.viewTag);
       return rect ? rect.width : 0;
     }
     get offsetHeight() {
-      const rect = nodeRect(this.windowId, this.viewTag);
+      const rect = api.nodeRect(this.windowId, this.viewTag);
       return rect ? rect.height : 0;
     }
     matches() { return false; }
@@ -332,7 +342,7 @@
       }
     }
     getOffsetPosition(callback) {
-      const rect = nodeRect(this.windowId, this.viewTag);
+      const rect = api.nodeRect(this.windowId, this.viewTag);
       if (typeof callback === 'function') {
         callback({ left: rect ? rect.left : 0, top: rect ? rect.top : 0 });
       }
@@ -369,7 +379,7 @@
         ? mapperId
         : (mapperId && typeof mapperId === 'object' ? mapperId.mapperId : NaN);
       if (typeof id === 'number' && !Number.isNaN(id)) {
-        stopWorkletMapper(id);
+        api.stopWorkletMapper(id);
       }
     }
     appendFragment(fragment) {
@@ -420,27 +430,27 @@
     }
     scrollIntoViewWithinExtent(...args) {
       if (typeof native.log === 'function') {
-        native.log(`scrollIntoViewWithinExtent id=${this.viewTag} args=${debugArgs(args)}`);
+        native.log(`scrollIntoViewWithinExtent id=${this.viewTag} args=${api.debugArgs(args)}`);
       }
     }
     scrollIntoViewAlignment(...args) {
       if (typeof native.log === 'function') {
-        native.log(`scrollIntoViewAlignment id=${this.viewTag} args=${debugArgs(args)}`);
+        native.log(`scrollIntoViewAlignment id=${this.viewTag} args=${api.debugArgs(args)}`);
       }
     }
     scrollIntoViewOffset(...args) {
       if (typeof native.log === 'function') {
-        native.log(`scrollIntoViewOffset id=${this.viewTag} args=${debugArgs(args)}`);
+        native.log(`scrollIntoViewOffset id=${this.viewTag} args=${api.debugArgs(args)}`);
       }
     }
     scrollWithAnimation(...args) {
       if (typeof native.log === 'function') {
-        native.log(`scrollWithAnimation id=${this.viewTag} args=${debugArgs(args)}`);
+        native.log(`scrollWithAnimation id=${this.viewTag} args=${api.debugArgs(args)}`);
       }
     }
     holdPosition(...args) {
       if (typeof native.log === 'function') {
-        native.log(`holdPosition id=${this.viewTag} args=${debugArgs(args)}`);
+        native.log(`holdPosition id=${this.viewTag} args=${api.debugArgs(args)}`);
       }
     }
     requestRefresherRefresh(open = true) {
@@ -519,7 +529,7 @@
       }
       this._intersection = null;
       if (typeof callback !== 'function') return;
-      const uniqueId = ++nextIntersectionId;
+      const uniqueId = ++state.nextIntersectionId;
       const opts = options || {};
       const rootMargins = opts.rootMargin || [0, 0, 0, 0];
       const thresholds = opts.thresholds || [0];
@@ -564,3 +574,5 @@
     }
   }
 
+  ctx.provide({ BridgeElement });
+}

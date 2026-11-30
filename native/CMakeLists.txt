@@ -17,13 +17,15 @@ if(NOT EXISTS "${NODE_INCLUDE_DIR}/node_api.h")
 endif()
 message(STATUS "Node headers: ${NODE_INCLUDE_DIR}")
 
-# Bootstrap source: the ordered parts under src/bootstrap (parts.txt) are
-# concatenated into one script.  It runs via napi_run_script and all state is
-# closure-local, so the parts cannot be evaluated as separate scripts.
+# Bootstrap source: the ordered parts under src/bootstrap (parts.txt) only
+# declare functions (installXxx(ctx) and their helpers).  They are concatenated
+# in place of the marker in entry.js, which wraps them in one IIFE that runs via
+# napi_run_script; test/lib/bootstrap-source.js assembles the same script.
 set(SKYLINE_BOOTSTRAP_DIR "${CMAKE_CURRENT_SOURCE_DIR}/src/bootstrap")
 file(STRINGS "${SKYLINE_BOOTSTRAP_DIR}/parts.txt" SKYLINE_BOOTSTRAP_PARTS)
 set(SKYLINE_BOOTSTRAP_JS "")
-set(_skyline_bootstrap_deps "${SKYLINE_BOOTSTRAP_DIR}/parts.txt")
+set(_skyline_bootstrap_deps
+  "${SKYLINE_BOOTSTRAP_DIR}/parts.txt" "${SKYLINE_BOOTSTRAP_DIR}/entry.js")
 foreach(_part IN LISTS SKYLINE_BOOTSTRAP_PARTS)
   string(STRIP "${_part}" _part)
   if(_part STREQUAL "")
@@ -34,12 +36,19 @@ foreach(_part IN LISTS SKYLINE_BOOTSTRAP_PARTS)
   string(APPEND SKYLINE_BOOTSTRAP_JS "${_part_text}")
   list(APPEND _skyline_bootstrap_deps "${_part_path}")
 endforeach()
+file(READ "${SKYLINE_BOOTSTRAP_DIR}/entry.js" _skyline_bootstrap_entry)
+string(FIND "${_skyline_bootstrap_entry}" "/* @@BOOTSTRAP_PARTS@@ */" _skyline_marker)
+if(_skyline_marker EQUAL -1)
+  message(FATAL_ERROR "src/bootstrap/entry.js lacks the /* @@BOOTSTRAP_PARTS@@ */ marker")
+endif()
+string(REPLACE "/* @@BOOTSTRAP_PARTS@@ */" "${SKYLINE_BOOTSTRAP_JS}"
+  SKYLINE_BOOTSTRAP_JS "${_skyline_bootstrap_entry}")
 string(FIND "${SKYLINE_BOOTSTRAP_JS}" ")SKYLINEJS\"" _skyline_terminator)
 if(NOT _skyline_terminator EQUAL -1)
   message(FATAL_ERROR "bootstrap contains the )SKYLINEJS\" raw-string terminator")
 endif()
 file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/bootstrap_js.h"
-  "// Generated from src/bootstrap/*.js (parts.txt order)\n"
+  "// Generated from src/bootstrap/entry.js + parts.txt\n"
   "static const char kSkylineBootstrapJs[] = R\"SKYLINEJS(\n${SKYLINE_BOOTSTRAP_JS}\n)SKYLINEJS\";\n")
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
   ${_skyline_bootstrap_deps})

@@ -1,8 +1,12 @@
+function installTail(ctx) {
+  const { native, state, api } = ctx;
+  const { liveContexts } = state;
+
   // The official PageContext applies each mutation immediately; our bridge
   // batches ops until an explicit flush.  The miniprogram SDK does not call
   // render()/flush() for ordinary setData updates, so coalesce them here.
   const liveFlushTimer = setInterval(() => {
-    backfillHeroAttributes();
+    api.backfillHeroAttributes();
     for (const context of liveContexts) {
       if (context.rendered && context.ops.length > 0) {
         try {
@@ -10,22 +14,22 @@
         } catch (_error) {}
       }
     }
-    if (!scrollMonitorInstalled) {
-      scrollMonitorInstalled = installRenderScrollMonitor();
+    if (!state.scrollMonitorInstalled) {
+      state.scrollMonitorInstalled = api.installRenderScrollMonitor();
     }
   }, 16);
   if (liveFlushTimer && typeof liveFlushTimer.unref === 'function') {
     liveFlushTimer.unref();
   }
 
-  installWorkletUIModules();
-  const workletModuleTimer = setInterval(installWorkletUIModules, 100);
+  api.installWorkletUIModules();
+  const workletModuleTimer = setInterval(api.installWorkletUIModules, 100);
   setTimeout(() => {
     clearInterval(workletModuleTimer);
-    installWorkletUIModules();
+    api.installWorkletUIModules();
   }, 20000);
 
-  const gateInstalled = installCreateWindowResponseGate();
+  const gateInstalled = api.installCreateWindowResponseGate();
   if (typeof native.log === 'function') {
     native.log(`createWindow response gate installed=${gateInstalled}`);
   }
@@ -39,8 +43,8 @@
     targets.push(global);
   }
   for (const target of targets) {
-    target.SkylineShell = SkylineShell;
-    target.SkylineDebugInfo = debugInfo;
-    target.SkylineGlobal = SkylineGlobal;
+    target.SkylineShell = api.SkylineShell;
+    target.SkylineDebugInfo = api.debugInfo;
+    target.SkylineGlobal = api.SkylineGlobal;
   }
-})();
+}

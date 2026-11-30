@@ -1,3 +1,13 @@
+function installJsonDispatch(ctx) {
+  const { native, state, api } = ctx;
+  const {
+    workletEventHandlers, intersectionEvents, selectionEvents,
+    navigateBackIntercepts, accessibilityEvents, snapshotEvents,
+    userGestureEvents, heroFrameEvents, bridgeElements, runtimeTouchCallbacks,
+    attachedRoots, attachedRootStack, lastTouchPoint,
+  } = state;
+  const shellCallbacks = ctx.shell.callbacks;
+
   function rectPayload(rect) {
     if (!rect) return { top: 0, left: 0, right: 0, bottom: 0, width: 0, height: 0 };
     return {
@@ -48,7 +58,7 @@
       selectionEvents.push(event);
       const element = bridgeElements.get(tag);
       if (element) {
-        dispatchMirrorEvent(element, 'selectionchange', {
+        api.dispatchMirrorEvent(element, 'selectionchange', {
           selectedString: event.selectedString || '',
           boundingSelectionRect: {
             left: Number(event.left) || 0,
@@ -187,43 +197,45 @@
       if (previous) { x = previous.x; y = previous.y; }
     }
     if (type === 'touchstart') {
-      const target = touchTargetElement(windowId, x, y);
+      const target = api.touchTargetElement(windowId, x, y);
       const started = { x, y, target, time: Date.now(), moved: false };
       lastTouchPoint.set(windowId, started);
       if (!target) return;
-      const touch = makeTouch(target, x, y);
-      emitRuntimeTouch({
+      const touch = api.makeTouch(target, x, y);
+      api.emitRuntimeTouch({
         type: 'touchstart', target, touches: [touch], changedTouches: [touch],
         timeStamp: Date.now(), bubbles: true, cancelable: true,
       });
       return;
     }
-    const state = lastTouchPoint.get(windowId);
-    if (!state || !state.target) return;
+    const point = lastTouchPoint.get(windowId);
+    if (!point || !point.target) return;
     if (type === 'touchmove') {
-      if (Math.abs(x - state.x) > 10 || Math.abs(y - state.y) > 10) state.moved = true;
-      const touch = makeTouch(state.target, x, y);
-      emitRuntimeTouch({
-        type: 'touchmove', target: state.target, touches: [touch],
+      if (Math.abs(x - point.x) > 10 || Math.abs(y - point.y) > 10) point.moved = true;
+      const touch = api.makeTouch(point.target, x, y);
+      api.emitRuntimeTouch({
+        type: 'touchmove', target: point.target, touches: [touch],
         changedTouches: [touch], timeStamp: Date.now(), bubbles: true,
         cancelable: true,
       });
       return;
     }
-    const touch = makeTouch(state.target, x, y);
-    emitRuntimeTouch({
-      type, target: state.target, touches: [], changedTouches: [touch],
+    const touch = api.makeTouch(point.target, x, y);
+    api.emitRuntimeTouch({
+      type, target: point.target, touches: [], changedTouches: [touch],
       timeStamp: Date.now(), bubbles: true, cancelable: true,
     });
-    const isTap = type === 'touchend' && !state.moved &&
-      Date.now() - state.time < 700;
+    const isTap = type === 'touchend' && !point.moved &&
+      Date.now() - point.time < 700;
     lastTouchPoint.delete(windowId);
     if (isTap) {
-      emitRuntimeTouch({
-        type: 'tap', target: state.target, touches: [],
+      api.emitRuntimeTouch({
+        type: 'tap', target: point.target, touches: [],
         changedTouches: [touch], timeStamp: Date.now(), bubbles: true,
         cancelable: true,
       });
     }
   }
 
+  ctx.provide({ dispatchNativeJsonEvent, dispatchDomTouchEvent });
+}

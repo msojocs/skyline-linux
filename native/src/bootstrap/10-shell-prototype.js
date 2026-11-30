@@ -1,3 +1,92 @@
+function installShellPrototype(ctx) {
+  const { native, state, api } = ctx;
+  const {
+    rasterizedCallbacks, opsByWindow, windowSizes, attachedRoots,
+    attachedRootStack,
+  } = state;
+  const shellCallbacks = ctx.shell.callbacks;
+
+  const CREATE_WINDOW_ARITY_MESSAGE = 'shell.run expects 8 arguments: window_id bundle_path, width, height, device_pixel_ratio, hide_window, array_buffer, skyline_addon_path[, electron_array_buffer]';
+
+  function SkylineShell(...args) {
+    if (!new.target) return undefined;
+    // The native object has no own properties.
+  }
+
+  const prototype = SkylineShell.prototype;
+
+  function defineMethod(name, implementation) {
+    Object.defineProperty(prototype, name, {
+      value: implementation,
+      enumerable: true,
+      writable: true,
+      configurable: false,
+    });
+  }
+
+  function setter(method) {
+    return function (...args) {
+      if (args.length !== 1 || typeof args[0] !== 'function') {
+        throw new Error(`${'Set' + method.slice(3)} expects a function argument`);
+      }
+      shellCallbacks[method] = args[0];
+      native.setCallback(method, args[0]);
+      if (method === 'setNotifyBootstrapDoneCallback') {
+        // The engine is ready as soon as the addon loads.  Notify synchronously:
+        // the DevTools sends the `appLaunch` route right after createWindow, and
+        // its route handler is gated on this flag.  Deferring with setTimeout(0)
+        // can drop the route and make the simulator time out after 10 s.
+        shellCallbacks.setNotifyBootstrapDoneCallback();
+      }
+      return undefined;
+    };
+  }
+
+  function dispatch(name, arity) {
+    return function (...args) {
+      if (args.length !== arity) throw new Error(`${name} expects ${arity} arguments`);
+      return native.dispatch(name, args);
+    };
+  }
+
+  // Touch events are forwarded to the Flutter engine as pointer events so the
+  // simulator's scroll views and tap gestures work.  They are also dispatched
+  // to the appservice's glass-easel tree (bindtap / catch:touchstart handlers)
+  // through the touch callback registered by Skyline RuntimeCore.
+  const TOUCH_EVENT_TYPES = {
+    start: 'touchstart', move: 'touchmove', end: 'touchend', cancel: 'touchcancel',
+  };
+  function dispatchTouch(name, kind, arity) {
+    return function (...args) {
+      if (args.length !== arity) throw new Error(`${name} expects ${arity} arguments`);
+      const windowId = args.length > 0 ? args[0] : 0;
+      const x = args.length > 1 ? args[1] : 0;
+      const y = args.length > 2 ? args[2] : 0;
+      const result = native.dispatchTouch(kind, windowId, x, y);
+      // SkylineJS gesture handlers (`<pan-gesture-handler>` & friends) consume
+      // the same pointer stream as the appservice DOM events.
+      try {
+        api.dispatchGestureTouch(windowId, kind, x, y);
+      } catch (error) {
+        if (typeof native.log === 'function') {
+          native.log(`gesture dispatch failed: ${error && error.message}`);
+        }
+      }
+      const domType = TOUCH_EVENT_TYPES[kind];
+      if (domType) {
+        try {
+          api.dispatchDomTouchEvent(windowId, domType, x, y);
+        } catch (error) {
+          if (typeof native.log === 'function') {
+            native.log(`dom touch dispatch failed: ${error && error.message}`);
+          }
+        }
+      }
+      return result;
+    };
+  }
+
+  const definitions = [
     ['setNotifyBootstrapDoneCallback', setter('setNotifyBootstrapDoneCallback')],
     ['createWindow', function (...args) {
       if (args.length < 8 || (args.length < 9 && !args[8])) throw new Error(CREATE_WINDOW_ARITY_MESSAGE);
@@ -8,7 +97,7 @@
           !ArrayBuffer.isView(handle) && !(handle instanceof ArrayBuffer)) {
         throw new Error('invalid shared memory handle');
       }
-      installCreateWindowResponseGate();
+      api.installCreateWindowResponseGate();
       // The official devtools_shell.cc applies Number() to the numeric
       // arguments; the DevTools passes some of them as strings.
       const normalized = args.slice();
@@ -48,7 +137,7 @@
       }
       windowSizes.delete(windowId);
       rasterizedCallbacks.delete(windowId);
-      if (rasterizedCallbacks.size === 0) stopFramePump();
+      if (rasterizedCallbacks.size === 0) api.stopFramePump();
       return native.destroyWindow(windowId);
     }],
     ['onWindowRasterized', function (...args) {
@@ -66,16 +155,16 @@
       // directly so its own messages do not keep the pump alive.
       const nativeCallback = function (event) {
         entry.lastPresent = Date.now();
-        ensureFramePump();
+        api.ensureFramePump();
         return callback(event);
       };
       try {
         const result = native.onWindowRasterized(windowId, nativeCallback);
-        ensureFramePump();
+        api.ensureFramePump();
         return result;
       } catch (error) {
         rasterizedCallbacks.delete(windowId);
-        if (rasterizedCallbacks.size === 0) stopFramePump();
+        if (rasterizedCallbacks.size === 0) api.stopFramePump();
         throw error;
       }
     }],
@@ -122,23 +211,23 @@
     ['dispatchCharEvent', dispatch('dispatchCharEvent', 2)],
     ['dispatchKeyboardEvent', dispatch('dispatchKeyboardEvent', 5)],
     ['notifyNavigateTo', function (...args) {
-      sendNotifyOp('notifyNavigateTo', args);
+      api.sendNotifyOp('notifyNavigateTo', args);
       if (typeof native.log === 'function') {
         native.log(`notifyNavigateTo window=${args[0]} page=${args[1]} task=${args[2]}`);
       }
-      completeRoute(args[2]);
+      api.completeRoute(args[2]);
       return undefined;
     }],
     ['notifyRedirectTo', function (...args) {
-      sendNotifyOp('notifyRedirectTo', args);
+      api.sendNotifyOp('notifyRedirectTo', args);
       if (typeof native.log === 'function') {
         native.log(`notifyRedirectTo window=${args[0]} page=${args[1]} task=${args[2]}`);
       }
-      completeRoute(args[2]);
+      api.completeRoute(args[2]);
       return undefined;
     }],
     ['notifyNavigateBack', function (...args) {
-      sendNotifyOp('notifyNavigateBack', args);
+      api.sendNotifyOp('notifyNavigateBack', args);
       // Mirror the native page-stack pop so the hit test uses the page that is
       // visible again after the back animation.
       try {
@@ -153,11 +242,11 @@
       if (typeof native.log === 'function') {
         native.log(`notifyNavigateBack window=${args[0]} page=${args[1]} task=${args[4]}`);
       }
-      completeRoute(args[4]);
+      api.completeRoute(args[4]);
       return undefined;
     }],
     ['notifyAppLaunch', function (...args) {
-      sendNotifyOp('notifyAppLaunch', args);
+      api.sendNotifyOp('notifyAppLaunch', args);
       if (typeof native.log === 'function') {
         native.log(`notifyAppLaunch window=${args[0]} page=${args[1]}`);
       }
@@ -165,31 +254,31 @@
       // sure the launch page exists (replaying the route only when the
       // native dispatch was dropped), then complete the DevTools handshake so
       // its routeDone finds the created page.  appLaunch routes use taskId 0.
-      ensureLaunchPage(args[0], args[1]).then(() => completeRoute(0));
+      api.ensureLaunchPage(args[0], args[1]).then(() => api.completeRoute(0));
       // Fallback: if the launch route initialised the app but produced no
       // page, replay it once through the SDK after the route has settled.
-      setTimeout(() => retryLaunchIfNoPage(0), 1500);
+      setTimeout(() => api.retryLaunchIfNoPage(0), 1500);
       return undefined;
     }],
     ['notifyReLaunch', function (...args) {
-      sendNotifyOp('notifyReLaunch', args);
+      api.sendNotifyOp('notifyReLaunch', args);
       if (typeof native.log === 'function') {
         native.log(`notifyReLaunch window=${args[0]} page=${args[1]}`);
       }
-      completeRoute(0);
+      api.completeRoute(0);
       return undefined;
     }],
     ['notifyAutoReLaunch', function (...args) {
-      sendNotifyOp('notifyAutoReLaunch', args);
-      completeRoute(0);
+      api.sendNotifyOp('notifyAutoReLaunch', args);
+      api.completeRoute(0);
       return undefined;
     }],
     ['notifySwitchTab', function (...args) {
-      sendNotifyOp('notifySwitchTab', args);
+      api.sendNotifyOp('notifySwitchTab', args);
       if (typeof native.log === 'function') {
         native.log(`notifySwitchTab window=${args[0]} page=${args[1]}`);
       }
-      completeRoute(0);
+      api.completeRoute(0);
       return undefined;
     }],
     ['onPlatformBrightnessChanged', function (...args) {
@@ -220,24 +309,10 @@
   // The miniprogram's Skyline render context builds the page tree through
   // `SkylineGlobal.PageContext`.  We record the same element operations the
   // recorder captures and hand the finished page to the native runtime, which
-  // applies them through the existing appservice page builder.
+  // applies them through the existing appservice page builder.  Its state
+  // (ops, JS values, compiled style sheets, window sizes, live contexts) lives
+  // in createBootstrapState().
   // ---------------------------------------------------------------------------
-  let nextBridgeTag = 0;
-  const opsByWindow = new Map();
-  const jsValues = new Map();
-  let nextJsValueId = 0;
-  // compileStyleSheet(path) -> id; appendCompiledStyleSheet(scope, id) replays
-  // the raw WXSS through the native CSS parser when the resource loader can
-  // return text.
-  const compiledStyleSheets = new Map();
-  let nextStyleSheetId = 0;
-  // Logical window size per window id, captured from createWindow.  Selector
-  // queries resolve the viewport rect from the backend context's
-  // clientWidth/clientHeight.
-  const windowSizes = new Map();
-  // PageContexts whose initial render finished; incremental DOM mutations
-  // (setData -> class/style/attribute updates) are flushed on the next tick.
-  const liveContexts = new Set();
 
   function windowSize(windowId) {
     return windowSizes.get(windowId === undefined ? 0 : windowId) || null;
@@ -270,3 +345,5 @@
     return ops;
   }
 
+  ctx.provide({ SkylineShell, windowSize, zeroRect, nodeRect, bridgeOps });
+}

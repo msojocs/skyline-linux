@@ -1,3 +1,6 @@
+function installConsoleFilter(ctx) {
+  const { native, state } = ctx;
+
   // The DevTools simulator does not implement Skyline native views (map,
   // canvas, video, camera).  The mini-program base library reports that
   // expected simulator limitation from the `<map>` / `<canvas>` component
@@ -9,8 +12,6 @@
   // context frames periodically and re-wrap only when the marker is gone.
   const DEVTOOLS_NATIVE_VIEW_NOTICE =
     '开发者工具暂未支持 Skyline 下的 canvas 组件调试';
-  let suppressedNativeViewNotice = false;
-  let consoleNoticeFilterLogged = false;
 
   function contextFrameMaps() {
     const globals = [];
@@ -39,8 +40,8 @@
     function filteredError(...args) {
       if (typeof args[0] === 'string' &&
           args[0].indexOf(DEVTOOLS_NATIVE_VIEW_NOTICE) !== -1) {
-        if (!suppressedNativeViewNotice && typeof native.log === 'function') {
-          suppressedNativeViewNotice = true;
+        if (!state.suppressedNativeViewNotice && typeof native.log === 'function') {
+          state.suppressedNativeViewNotice = true;
           native.log(`suppressed devtools native-view notice: ${args[0]}`);
         }
         return undefined;
@@ -72,9 +73,9 @@
         }
         if (win && installConsoleNoticeFilter(win)) installed = true;
       });
-      if (installed && !consoleNoticeFilterLogged &&
+      if (installed && !state.consoleNoticeFilterLogged &&
           typeof native.log === 'function') {
-        consoleNoticeFilterLogged = true;
+        state.consoleNoticeFilterLogged = true;
         native.log('console notice filter installed');
       }
     } catch (_error) {
@@ -88,3 +89,4 @@
       typeof consoleNoticeFilterTimer.unref === 'function') {
     consoleNoticeFilterTimer.unref();
   }
+}

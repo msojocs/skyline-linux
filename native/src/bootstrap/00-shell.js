@@ -1,33 +1,7 @@
-'use strict';
-
-// Embedded bootstrap: builds the JS-visible surface of the official module and
-// forwards engine operations to the native addon object (globalThis.__skylineNative).
-// It intentionally contains no `require`/`module` references because it runs via
-// napi_run_script inside the addon's context.
-
-(() => {
-  const native = globalThis.__skylineNative;
-  if (!native) throw new Error('native Skyline bridge is missing');
-
-  const CREATE_WINDOW_ARITY_MESSAGE = 'shell.run expects 8 arguments: window_id bundle_path, width, height, device_pixel_ratio, hide_window, array_buffer, skyline_addon_path[, electron_array_buffer]';
-
-  function SkylineShell(...args) {
-    if (!new.target) return undefined;
-    // The native object has no own properties.
-  }
-
-  const prototype = SkylineShell.prototype;
-
-  function defineMethod(name, implementation) {
-    Object.defineProperty(prototype, name, {
-      value: implementation,
-      enumerable: true,
-      writable: true,
-      configurable: false,
-    });
-  }
-
-  const shellCallbacks = Object.create(null);
+function installShell(ctx) {
+  const { native, state } = ctx;
+  const { rasterizedCallbacks } = state;
+  const shellCallbacks = ctx.shell.callbacks;
 
   // The DevTools dispatches its first `onAppRoute` as soon as createWindow
   // resolves, but the appservice only creates the `app_sub_render` frame after
@@ -37,8 +11,6 @@
   // on it before dispatching the route) until the frame reports ready.
   const SKYLINE_CREATE_WINDOW_RESPONSE = 'SAC6';
   const RENDER_CONTEXT_TIMEOUT_MS = 8000;
-  let heldWindowResponses = [];
-  let renderContextPolling = false;
 
   function renderContextDetail() {
     const detail = {
@@ -91,13 +63,13 @@
     return ready ? 'ready' : 'created';
   }
 
-  function releaseHeldWindowResponses(state) {
-    const held = heldWindowResponses;
-    heldWindowResponses = [];
+  function releaseHeldWindowResponses(renderState) {
+    const held = state.heldWindowResponses;
+    state.heldWindowResponses = [];
     for (const entry of held) {
       if (typeof native.log === 'function') {
         native.log(`release CREATE_WINDOW_RESPONSE window=${entry.windowId} ` +
-          `renderContext=${state}`);
+          `renderContext=${renderState}`);
       }
       try {
         entry.send();
@@ -110,25 +82,25 @@
   }
 
   function waitForRenderContext(attempt, readyTicks) {
-    const state = renderContextState();
+    const renderState = renderContextState();
     const waited = attempt * 50;
     // Keep the response held for ~500 ms after the frame first reports ready:
     // `app_sub_render` exposes its engine before the `onSkylineGlobalReady`
     // replay finishes installing the route pipeline.
-    const ticks = state === 'ready' ? readyTicks + 1 : 0;
-    if ((state === 'ready' && ticks >= 12) || waited >= RENDER_CONTEXT_TIMEOUT_MS) {
+    const ticks = renderState === 'ready' ? readyTicks + 1 : 0;
+    if ((renderState === 'ready' && ticks >= 12) || waited >= RENDER_CONTEXT_TIMEOUT_MS) {
       if (typeof native.log === 'function') {
         const detail = renderContextDetail();
-        native.log(`render context settle: state=${state} waited=${waited}ms ` +
+        native.log(`render context settle: state=${renderState} waited=${waited}ms ` +
           `frame=${detail.frameReady} engine=${detail.engine} ` +
           `bridge=${detail.bridge} global=${detail.global} ` +
           `app=${detail.app} window=${detail.window}`);
       }
-      renderContextPolling = false;
-      releaseHeldWindowResponses(state);
+      state.renderContextPolling = false;
+      releaseHeldWindowResponses(renderState);
       return;
     }
-    renderContextPolling = true;
+    state.renderContextPolling = true;
     setTimeout(() => waitForRenderContext(attempt + 1, ticks), 50);
   }
 
@@ -145,14 +117,14 @@
         const data = args[2];
         if (data && data.command === SKYLINE_CREATE_WINDOW_RESPONSE) {
           const windowId = data.data && data.data.windowId;
-          heldWindowResponses.push({
+          state.heldWindowResponses.push({
             windowId,
             send: () => originalSend.apply(messager, args),
           });
           if (typeof native.log === 'function') {
             native.log(`hold CREATE_WINDOW_RESPONSE window=${windowId}`);
           }
-          if (!renderContextPolling) waitForRenderContext(0);
+          if (!state.renderContextPolling) waitForRenderContext(0);
           return undefined;
         }
         return originalSend.apply(messager, args);
@@ -162,68 +134,6 @@
     } catch (_error) {
       return false;
     }
-  }
-
-  function setter(method) {
-    return function (...args) {
-      if (args.length !== 1 || typeof args[0] !== 'function') {
-        throw new Error(`${'Set' + method.slice(3)} expects a function argument`);
-      }
-      shellCallbacks[method] = args[0];
-      native.setCallback(method, args[0]);
-      if (method === 'setNotifyBootstrapDoneCallback') {
-        // The engine is ready as soon as the addon loads.  Notify synchronously:
-        // the DevTools sends the `appLaunch` route right after createWindow, and
-        // its route handler is gated on this flag.  Deferring with setTimeout(0)
-        // can drop the route and make the simulator time out after 10 s.
-        shellCallbacks.setNotifyBootstrapDoneCallback();
-      }
-      return undefined;
-    };
-  }
-
-  function dispatch(name, arity) {
-    return function (...args) {
-      if (args.length !== arity) throw new Error(`${name} expects ${arity} arguments`);
-      return native.dispatch(name, args);
-    };
-  }
-
-  // Touch events are forwarded to the Flutter engine as pointer events so the
-  // simulator's scroll views and tap gestures work.  They are also dispatched
-  // to the appservice's glass-easel tree (bindtap / catch:touchstart handlers)
-  // through the touch callback registered by Skyline RuntimeCore.
-  const TOUCH_EVENT_TYPES = {
-    start: 'touchstart', move: 'touchmove', end: 'touchend', cancel: 'touchcancel',
-  };
-  function dispatchTouch(name, kind, arity) {
-    return function (...args) {
-      if (args.length !== arity) throw new Error(`${name} expects ${arity} arguments`);
-      const windowId = args.length > 0 ? args[0] : 0;
-      const x = args.length > 1 ? args[1] : 0;
-      const y = args.length > 2 ? args[2] : 0;
-      const result = native.dispatchTouch(kind, windowId, x, y);
-      // SkylineJS gesture handlers (`<pan-gesture-handler>` & friends) consume
-      // the same pointer stream as the appservice DOM events.
-      try {
-        dispatchGestureTouch(windowId, kind, x, y);
-      } catch (error) {
-        if (typeof native.log === 'function') {
-          native.log(`gesture dispatch failed: ${error && error.message}`);
-        }
-      }
-      const domType = TOUCH_EVENT_TYPES[kind];
-      if (domType) {
-        try {
-          dispatchDomTouchEvent(windowId, domType, x, y);
-        } catch (error) {
-          if (typeof native.log === 'function') {
-            native.log(`dom touch dispatch failed: ${error && error.message}`);
-          }
-        }
-      }
-      return result;
-    };
   }
 
   // The DevTools' RouteController matches SKYLINE_NOTIFY_ROUTE_DONE by the
@@ -465,8 +375,6 @@
   // the newest shared-memory frame.  The pump idles out 250 ms after the last
   // native present, so a static page does not keep sending messages.  Only the
   // DevTools appservice has a pageframe to feed.
-  const rasterizedCallbacks = new Map();
-  let framePumpTimer = null;
   const FRAME_PUMP_INTERVAL_MS = 8;
   const FRAME_PUMP_IDLE_MS = 250;
   function framePumpEligible() {
@@ -478,11 +386,11 @@
     }
   }
   function ensureFramePump() {
-    if (framePumpTimer !== null || rasterizedCallbacks.size === 0 ||
+    if (state.framePumpTimer !== null || rasterizedCallbacks.size === 0 ||
         !framePumpEligible()) {
       return;
     }
-    framePumpTimer = setInterval(() => {
+    state.framePumpTimer = setInterval(() => {
       const now = Date.now();
       let active = false;
       for (const [windowId, entry] of rasterizedCallbacks) {
@@ -496,10 +404,14 @@
     }, FRAME_PUMP_INTERVAL_MS);
   }
   function stopFramePump() {
-    if (framePumpTimer !== null) {
-      clearInterval(framePumpTimer);
-      framePumpTimer = null;
+    if (state.framePumpTimer !== null) {
+      clearInterval(state.framePumpTimer);
+      state.framePumpTimer = null;
     }
   }
 
-  const definitions = [
+  ctx.provide({
+    installCreateWindowResponseGate, completeRoute, ensureLaunchPage,
+    retryLaunchIfNoPage, sendNotifyOp, ensureFramePump, stopFramePump,
+  });
+}

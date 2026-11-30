@@ -1,3 +1,9 @@
+function installWorkletBridge(ctx) {
+  const { native, state } = ctx;
+  const {
+    workletMappers, bridgeElements, attachedRoots, detachedPortals,
+  } = state;
+
   // -- worklet mappers (applyAnimatedStyle / derived) ------------------------
   // The SDK's `applyAnimatedStyle` and `wx.worklet.derived` register a mapper
   // with `SkylineGlobal.workletModule.startMapper(selector, worklet, inputs,
@@ -6,9 +12,6 @@
   // `workletUIModule.updateNodeStyle`.  Without this emulation nothing drives
   // worklet animations (a custom-route drag stayed frozen while the finger
   // moved and only the release animation ran).
-  const workletMappers = new Map();
-  let nextWorkletMapperId = 1;
-  let workletMapperScheduled = false;
 
   // Collects worklet-mutable-like inputs.  The closure values are arbitrary
   // objects (the component instance, plain objects, arrays); recurse with a
@@ -212,10 +215,10 @@
   }
 
   function scheduleWorkletMapperFrame() {
-    if (workletMapperScheduled) return;
-    workletMapperScheduled = true;
+    if (state.workletMapperScheduled) return;
+    state.workletMapperScheduled = true;
     setTimeout(() => {
-      workletMapperScheduled = false;
+      state.workletMapperScheduled = false;
       runWorkletMappers();
     }, 16);
   }
@@ -371,3 +374,8 @@
     } catch (_error) {}
   }
 
+  ctx.provide({
+    collectWorkletInputs, workletSelectorNodes, executeWorkletMapper,
+    scheduleWorkletMapperFrame, stopWorkletMapper, installWorkletUIModules,
+  });
+}

@@ -1,3 +1,7 @@
+function installWorkletCore(ctx) {
+  const { state, api } = ctx;
+  const { workletEventHandlers, workletMappers } = state;
+
   // The miniprogram SDK builds worklets with `module.createWorklet(fn)()`,
   // expecting the wrapper to return a callable.  A plain autoStub returns a
   // number there, which breaks component creation before the page tree is
@@ -93,7 +97,7 @@
       installGetter(processor, deps) {
         if (typeof processor !== 'function') return;
         const inputs = [];
-        collectWorkletInputs(deps || [], inputs, new Set(), 0);
+        api.collectWorkletInputs(deps || [], inputs, new Set(), 0);
         let computing = false;
         const recompute = () => {
           if (computing) return;
@@ -120,7 +124,6 @@
   // `${eventName}-${viewTag}` (e.g. `onScroll-42`) through
   // SkylineGlobal.ReanimatedModule.  Keep them so native scroll events can be
   // delivered to the worklet on the appservice thread.
-  const workletEventHandlers = new Map();
 
   function workletStub() {
     const target = Object.create(null);
@@ -142,7 +145,7 @@
       // it eagerly paints initial shared values (card opacity/scale start at
       // 0) and hides card text/images that the official renderer leaves alone.
       const immediate = !(config && config.immediate === false);
-      const id = nextWorkletMapperId++;
+      const id = state.nextWorkletMapperId++;
       const entry = {
         id,
         selector,
@@ -155,14 +158,14 @@
         flush: config && config.flush === 'sync' ? 'sync' : 'async',
         listener: null,
       };
-      collectWorkletInputs(inputs || [], entry.inputs, new Set(), 0);
-      collectWorkletInputs(outputs || [], entry.outputs, new Set(), 0);
+      api.collectWorkletInputs(inputs || [], entry.inputs, new Set(), 0);
+      api.collectWorkletInputs(outputs || [], entry.outputs, new Set(), 0);
       entry.listener = () => {
         entry.dirty = true;
         if (entry.flush === 'sync') {
-          executeWorkletMapper(entry);
+          api.executeWorkletMapper(entry);
         } else {
-          scheduleWorkletMapperFrame();
+          api.scheduleWorkletMapperFrame();
         }
       };
       for (const input of entry.inputs) {
@@ -171,22 +174,22 @@
         } catch (_error) {}
       }
       workletMappers.set(id, entry);
-      if (immediate) scheduleWorkletMapperFrame();
+      if (immediate) api.scheduleWorkletMapperFrame();
       return id;
     };
     target.stopMapper = function (windowId, mapperId) {
-      stopWorkletMapper(Number(mapperId) || 0);
+      api.stopWorkletMapper(Number(mapperId) || 0);
     };
     target.stopMappers = function (windowId, mapperIds) {
       if (Array.isArray(mapperIds)) {
         for (const mapperId of mapperIds) {
-          stopWorkletMapper(Number(mapperId) || 0);
+          api.stopWorkletMapper(Number(mapperId) || 0);
         }
       } else if (typeof mapperIds === 'number') {
-        stopWorkletMapper(mapperIds);
+        api.stopWorkletMapper(mapperIds);
       } else {
         for (const mapperId of Array.from(workletMappers.keys())) {
-          stopWorkletMapper(mapperId);
+          api.stopWorkletMapper(mapperId);
         }
       }
     };
@@ -213,3 +216,5 @@
     });
   }
 
+  ctx.provide({ workletStub });
+}

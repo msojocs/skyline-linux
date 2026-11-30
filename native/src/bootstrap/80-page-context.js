@@ -1,3 +1,10 @@
+function installPageContext(ctx) {
+  const { native, state, api } = ctx;
+  const {
+    compiledStyleSheets, liveContexts, attachedRoots, appBarRoots,
+    attachedRootStack, detachedPortals,
+  } = state;
+
   class BridgePageContext {
     constructor(id, windowId, featureFlags) {
       this.id = id;
@@ -21,7 +28,7 @@
       liveContexts.add(this);
       // Selector-query viewport rect reads these (see WASubContext's
       // SelectorQuery for `selectViewport()`).
-      const size = windowSize(windowId);
+      const size = api.windowSize(windowId);
       this.clientWidth = size ? size.width : 0;
       this.clientHeight = size ? size.height : 0;
       this.ops.push({ op: 'createContext', id, windowId,
@@ -31,7 +38,7 @@
       }
     }
     createElement(tag, name) {
-      const node = new BridgeElement(tag, name, this.ops, this.windowId);
+      const node = new api.BridgeElement(tag, name, this.ops, this.windowId);
       // The root-portal adapter creates a detached overlay root that the native
       // runtime hoists to the page root; the JS hit test must visit it too.
       if (name === 'root-portal-content' || name === 'rootportalcontent') {
@@ -49,12 +56,12 @@
       return node;
     }
     createTextNode(text) {
-      const node = new BridgeElement('text', '', this.ops, this.windowId);
+      const node = new api.BridgeElement('text', '', this.ops, this.windowId);
       node.setText(text);
       return node;
     }
     createFragment(name) {
-      return new BridgeElement('fragment', name === undefined ? 'fragment' : name,
+      return new api.BridgeElement('fragment', name === undefined ? 'fragment' : name,
                                this.ops, this.windowId);
     }
     appendStyleSheet(css, index) {
@@ -97,7 +104,7 @@
     createStyleSheetIndexGroup() { return 0; }
     getRootNode() {
       if (this.rootNode === null) {
-        this.rootNode = new BridgeElement('empty', 'root', this.ops, this.windowId);
+        this.rootNode = new api.BridgeElement('empty', 'root', this.ops, this.windowId);
       }
       return this.rootNode;
     }
@@ -106,7 +113,7 @@
     }
     getWindowId() { return this.windowId; }
     attach(root, host) {
-      this.ops.push({ op: 'attach', root: bridgeId(root), host: bridgeId(host) });
+      this.ops.push({ op: 'attach', root: api.bridgeId(root), host: api.bridgeId(host) });
       if (root && typeof root === 'object') {
         attachedRoots.set(this.windowId, root);
         let stack = attachedRootStack.get(this.windowId);
@@ -126,7 +133,7 @@
       }
     }
     attachCustomRoute(...args) {
-      this.ops.push({ op: 'attachCustomRoute', args: args.map(bridgeScalar) });
+      this.ops.push({ op: 'attachCustomRoute', args: args.map(api.bridgeScalar) });
     }
     startRender(callback) {
       this.ops.push({ op: 'startRender' });
@@ -177,7 +184,7 @@
       // share-element props reach native in the same batch as the page
       // `attach`; the runtime materialises the page after the whole batch, so
       // the Hero then gets the real tag/gesture/shuttle values.
-      backfillHeroAttributes();
+      api.backfillHeroAttributes();
       if (this.flushing || this.ops.length === 0) return;
       // The native replay keeps one node table per window.  Tag every batch
       // with the originating context so updates rebuild the right root (the
@@ -196,7 +203,7 @@
       const kinds = this.ops.slice(0, 8).map((op) => op.op).join(',');
       let payload;
       try {
-        payload = serializeOps(this.ops);
+        payload = api.serializeOps(this.ops);
       } catch (error) {
         if (typeof native.log === 'function') {
           native.log(`PageContext.flush serialize failed window=${this.windowId} ops=${count} error=${error && error.message}`);
@@ -229,7 +236,7 @@
       this.isAppBar = true;
     }
     attach(root, host) {
-      this.ops.push({ op: 'attachAppBar', root: bridgeId(root), host: bridgeId(host) });
+      this.ops.push({ op: 'attachAppBar', root: api.bridgeId(root), host: api.bridgeId(host) });
       if (root && typeof root === 'object') {
         appBarRoots.set(this.windowId, root);
       }
@@ -244,167 +251,6 @@
   // native runtime to feed it native hit-test results.  The element tree and
   // viewport geometry are mirrored on this side, so hit-test the tree and
   // invoke the callback with the glass-easel element (`__wxElement`).
-  const runtimeTouchCallbacks = [];
-  const runtimeMouseCallbacks = [];
-  const runtimeTransitionCallbacks = [];
-  const runtimeTriggerEventCallbacks = [];
-  const attachedRoots = new Map();
-  // App-bar overlay roots per window.  They paint above the page stack, so the
-  // hit test must visit them first and fall through to the page when the
-  // collapsed bar does not cover the point.
-  const appBarRoots = new Map();
-  // Attached roots in page-stack order (skyline keeps covered pages alive
-  // while navigateTo pushes a new route).  navigateBack restores the previous
-  // root here as well so the JS hit test follows the visible page.
-  const attachedRootStack = new Map();
-  const detachedPortals = new Map();
-  const lastTouchPoint = new Map();
-  // Debug handle for CDP inspection of the mirrored element tree.
-  globalThis.__skylineDebug = {
-    attachedRoots, appBarRoots, detachedPortals, lastTouchPoint,
-    touchCallbacks: runtimeTouchCallbacks,
-    scrollOffsets,
-    workletEventHandlers,
-    workletMappers,
-    resolveWorkletNodes: workletSelectorNodes,    scrollEventCallbacks,
-    swiperScrollEventCallbacks,
-    scrollStartEventCallbacks,
-    scrollEndEventCallbacks,
-    pickerEvents,
-    inputEvents,
-    intersectionEvents,
-    selectionEvents,
-    refresherEvents,
-    navigateBackIntercepts,
-    accessibilityEvents,
-    snapshotEvents,
-    userGestureEvents,
-    heroFrameEvents,
-    heroElements,
-    bridgeElements,
-    gestureHandlers,
-    rect: nodeRect,
-    hit: hitTestElement,
-    selectionSetRange(windowId, selectionId, start, startOffset, end, endOffset) {
-      if (typeof native.selectionSetRange === 'function') {
-        return native.selectionSetRange(windowId, selectionId, start,
-                                        startOffset, end, endOffset);
-      }
-      return undefined;
-    },
-    refresherTriggered(windowId, nodeId, open, twoLevel) {
-      if (typeof native.refresherTriggered === 'function') {
-        return native.refresherTriggered(windowId, nodeId, !!open, !!twoLevel);
-      }
-      return undefined;
-    },
-    setNavigateBackInterception(windowId, pageId, enabled) {
-      if (typeof native.setNavigateBackInterception === 'function') {
-        return native.setNavigateBackInterception(windowId, pageId, !!enabled);
-      }
-      return undefined;
-    },
-    swiperTo(windowId, nodeId, page, animated) {
-      if (typeof native.swiperTo === 'function') {
-        return native.swiperTo(windowId, nodeId, page, animated !== false);
-      }
-      return undefined;
-    },
-    pickerColumnSetCurrent(windowId, nodeId, current) {
-      if (typeof native.pickerColumnSetCurrent === 'function') {
-        return native.pickerColumnSetCurrent(windowId, nodeId, current);
-      }
-      return undefined;
-    },
-    inputFocus(windowId, nodeId, focus) {
-      if (typeof native.inputFocus === 'function') {
-        return native.inputFocus(windowId, nodeId, !!focus);
-      }
-      return undefined;
-    },
-    scrollTo(windowId, nodeId, top) {
-      if (typeof native.log === 'function') {
-        native.log(`scroll-into-view node=${nodeId} top=${top}`);
-      }
-      if (typeof native.scrollNodeTo === 'function') {
-        native.scrollNodeTo(windowId, nodeId, top);
-      }
-    },
-    // -- D10: accessibility + DevTools automation ---------------------------
-    setAccessibility(windowId, enabled) {
-      if (typeof native.setAccessibility === 'function') {
-        return native.setAccessibility(windowId, !!enabled);
-      }
-      return undefined;
-    },
-    accessibilityState() {
-      return typeof native.accessibilityState === 'function'
-        ? native.accessibilityState()
-        : 0;
-    },
-    dumpElementTree(windowId) {
-      if (typeof native.dumpElementTree === 'function') {
-        return native.dumpElementTree(windowId);
-      }
-      return undefined;
-    },
-    dumpRenderTree(windowId) {
-      if (typeof native.dumpRenderTree === 'function') {
-        return native.dumpRenderTree(windowId);
-      }
-      return undefined;
-    },
-    collectGarbage(windowId) {
-      if (typeof native.collectGarbage === 'function') {
-        return native.collectGarbage(windowId);
-      }
-      return undefined;
-    },
-    sendMessageToRunner(windowId, message) {
-      if (typeof native.sendMessageToRunner === 'function') {
-        return native.sendMessageToRunner(windowId, String(message));
-      }
-      return undefined;
-    },
-    takeAppSnapshot(windowId, requestId, scale, compressed) {
-      if (typeof native.takeAppSnapshot === 'function') {
-        return native.takeAppSnapshot(windowId, requestId,
-          typeof scale === 'number' ? scale : 1,
-          compressed !== false);
-      }
-      return undefined;
-    },
-    snapshotNode(windowId, nodeId, format, requestId) {
-      if (typeof native.snapshotNode === 'function') {
-        return native.snapshotNode(windowId, nodeId,
-          typeof format === 'number' ? format : 4,
-          typeof requestId === 'number' ? requestId : nodeId);
-      }
-      return undefined;
-    },
-    setUserGesture(windowId, active) {
-      if (typeof native.setUserGesture === 'function') {
-        return native.setUserGesture(windowId, !!active);
-      }
-      return undefined;
-    },
-    relaunchApp(windowId, openType) {
-      if (typeof native.relaunchApp === 'function') {
-        return native.relaunchApp(windowId, openType || 0);
-      }
-      return undefined;
-    },
-    shutdownApplication(windowId) {
-      if (typeof native.shutdownApplication === 'function') {
-        return native.shutdownApplication(windowId);
-      }
-      return undefined;
-    },
-    log(message) {
-      if (typeof native.log === 'function') native.log(String(message));
-    },
-  };
-
   function pointInRect(rect, x, y) {
     return !!rect && rect.width >= 0 && rect.height >= 0 &&
       x >= rect.left && x < rect.left + rect.width &&
@@ -427,7 +273,7 @@
       const child = node.children[i];
       if (!child) continue;
       if (child.name === 'root-portal' || child.name === 'rootportal') continue;
-      const rect = nodeRect(windowId, child.viewTag);
+      const rect = api.nodeRect(windowId, child.viewTag);
       if (!rect) continue;
       // CSS pointer-events:none removes the element and its subtree from hit
       // testing (the native YGNode receives PointerEvents.none as well).
@@ -489,3 +335,8 @@
     };
   }
 
+  ctx.provide({
+    BridgePageContext, BridgeAppBarContext, hitTestElement, touchTargetElement,
+    makeTouch,
+  });
+}
