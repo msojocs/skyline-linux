@@ -887,6 +887,52 @@ runtime 中没有超过 1000 行的手写文件；core 单测在 CI 中运行。
    `.vscode/settings.json` 改用 `${workspaceFolder}`。
 6. D5：`npm run gaps -- --json` 进入 CI，并提交 `docs/conformance-gaps.md` 作为基线。
 
+**状态（2026-11-30）：已完成，个别条目有调整。**
+
+- README 只保留项目是什么、当前能力与限制（L1–L5 表与限制，逐夹具结果引用
+  `conformance-gaps.md`）、快速开始（发布包、从源码、与官方模块对比）和文档索引，
+  不再含测试计数与阶段叙述。原来的进度叙述按日期整理进 `docs/CHANGELOG.md`，
+  CHANGELOG 同样不记录计数。
+- `docs/architecture.md`：复刻对象、目录、进程与线程（含逐通道的调用线程与机制）、
+  启动 / 页面操作 / 帧 / 输入四条数据流、`sources.txt` 分段与 core → session →
+  物化三层、addon 与 bootstrap `ctx`、宿主、帧协议、构建变体。
+  `docs/dev-workflow.md`：首次搭建、重建矩阵（附录 A 扩充为按修改位置列出，并补上
+  `[shared]` 段、`env-vars.json`、FFI 清单与新夹具）、`build:status`、测试与提交前
+  检查、夹具与 golden、L5 流程（含 Wine 侧默认路径）、DevTools 部署 / 日志 / CDP、
+  生成文件表、CI 与 build-deps 重新发布。环境变量参考仍是生成的 `docs/env.md`，
+  dev-workflow 只链接它。
+- `docs/phase-3-tasks.md` 顶部加冻结说明（含 `tools/win-host/` 与逐夹具 PNG 基线的
+  路径变化），D5 勾选，D4 指向 roadmap，测试基线表标为 2026-11-22 快照，维护方式
+  改为冻结说明。未完成工作集中到新增的 `docs/roadmap.md`（合入前事项、一致性、
+  运行时、评估项、测试与 CI），没有改用 issue；逐夹具结果与候选缺口只引用生成的
+  `conformance-gaps.md` 与 `callback-coverage.md`，不复制。
+- `AGENT.MD`：基本约束（零 npm 依赖、离线测试、单一清单、提交信息格式）、简版重建
+  矩阵、提交前命令（`build:status`、`npm test`、`test:core`、`gaps:check` /
+  `gaps:update`、`golden:update`、DevTools 手工验证）、逐像素比对入口
+  （`npm run l5:windows -- --only <夹具>`、`npm run test:l5:windows -- --only <夹具>`，
+  差异图在 `test/results/l5/`、布局差异在 `test/results/layout/`）与日志开关。
+- 过期描述：
+  - `native-roadmap.md` 标为历史记录，`host_engine.cc`、`StubEngine`、
+    `skyline::Engine`、`libskyline.so` 处注明现名或现状，剩余项标为已完成；
+  - `native/engine/README.md` 去掉阶段标题，补 release 引擎与 `build-aot.sh`，
+    修正“release 留待以后”与宿主条件（`SKYLINE_ENGINE_ROOT`）；
+  - `native/README.md` 修正标题、rpath、构建命令与用例数；
+  - `tools/l5-baseline.js` 头注释不再说 Windows guest 不可用；
+  - `feasibility.md` 与 `appservice-ops.md` 中的夹具数、用例数标为当时数据或改为
+    引用缺口报告；
+  - `.vscode/settings.json` 改用 `${workspaceFolder}/native`。
+- 新增 `test/docs.test.js`：仓库内所有 Markdown 的相对链接都能解析，`npm run <脚本>`
+  都存在于 `package.json`。本方案引用了提议但未实现的命令（`npm run build`、
+  `golden:check`），作为例外不检查。
+- D5 已在 5526ad4 完成，与计划的差异：CI 运行 `--no-l5 --check` 并上传 JSON，
+  L5 与第 5 节在本机由 `npm run gaps:check` 校验；同时修复了 P4 之后 CSS 属性
+  扫描失效的问题（属性表改造后误报 40 个“未解析”属性，修复后只剩
+  `vertical-align` 与 `will-change`）。
+- 验证：`npm test` 共 448 个用例，424 pass、0 fail、24 skip；`test:core` 63/63；
+  `npm run gaps:check` 全部章节一致；`node tools/env-doc.js --check` 通过；
+  `npm run build:status` 全部为 ok。P6 只改文档、注释与测试，不影响引擎、AOT 与
+  `build-deps`。
+
 ## 7. 风险与对策
 
 | 风险 | 对策 |
