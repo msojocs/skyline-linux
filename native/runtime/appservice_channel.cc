@@ -125,7 +125,7 @@ SKYLINE_FFI_CHECK(LoadResourceAsync);
 // picked up without rebuilding (and re-loading) the whole page.
 // ---------------------------------------------------------------------------
 
-bool TextUsesFontFamily(const appservice::AppNode* node,
+bool TextUsesFontFamily(const appservice::DomNode* node,
                         const std::string& family) {
   if (node == nullptr) return false;
   for (const std::string& candidate : node->style.font_families) {
@@ -148,17 +148,18 @@ void RelayoutTextForFont(RuntimeHolder* holder, const std::string& family) {
   auto* mark_needs_layout = CallbacksOf(holder).mark_yg_node_needs_layout;
   size_t relaid_out = 0;
   for (const auto& entry : appservice::g_page->nodes) {
-    appservice::AppNode* node = entry.second;
+    appservice::DomNode* node = entry.second;
     if (node == nullptr || node->tag != "text" ||
         !TextUsesFontFamily(node, family)) {
       continue;
     }
-    if (apply != nullptr && node->text_widget_p != nullptr) {
-      apply(Dart_HandleFromPersistent(node->text_widget_p), 0);
+    if (apply != nullptr && HandlesOf(node).text_widget_p != nullptr) {
+      apply(Dart_HandleFromPersistent(HandlesOf(node).text_widget_p), 0);
       relaid_out++;
     }
-    if (mark_needs_layout != nullptr && node->yoga_node_p != nullptr) {
-      mark_needs_layout(Dart_HandleFromPersistent(node->yoga_node_p));
+    if (mark_needs_layout != nullptr &&
+        HandlesOf(node).yoga_node_p != nullptr) {
+      mark_needs_layout(Dart_HandleFromPersistent(HandlesOf(node).yoga_node_p));
     }
   }
   SKY_LOG(kInfo, kLogRuntime, "font relayout: %s (%zu text node(s))",

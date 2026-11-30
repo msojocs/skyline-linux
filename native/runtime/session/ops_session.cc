@@ -45,7 +45,7 @@ BatchPolicy PolicyFor(BatchOrigin origin) {
 // flattens fragments that were spliced before their children arrived.  True
 // when the tree changed.
 bool PrepareTree(uint32_t root_id) {
-  AppNode* root = FindNode(root_id);
+  DomNode* root = FindNode(root_id);
   if (root == nullptr) return false;
   const bool portal_changed = AttachDetachedPortalContent(root);
   return FlattenFragments(root) || portal_changed;
@@ -79,7 +79,7 @@ bool IsPassiveOpKind(const char* kind) {
 
 // True when the op targets a node inside a list/grid builder.
 bool TargetsBuilderSubtree(const rapidjson::Value& op) {
-  const AppNode* target = FindNode(MemberUint(op, "id", 0));
+  const DomNode* target = FindNode(MemberUint(op, "id", 0));
   return target != nullptr && IsBuilderSubtree(target);
 }
 
@@ -88,13 +88,12 @@ bool g_startup_page_created = false;
 }  // namespace
 
 void OpsSession::ResetPage() {
-  g_page = new OpPage();
+  g_page = new PageState();
   ClearTransitions();
   g_page->holder = holder_;
   RememberUiRunner();
   g_next_rule_order = 0;
   g_next_address = kNodeAddressBase;
-  g_builders_by_address.clear();
   g_image_nodes.clear();
   g_scroll_view_ids.clear();
   g_swiper_ids.clear();

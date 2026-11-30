@@ -180,7 +180,7 @@ int SelectorSpecificity(const Selector& selector) {
   return specificity;
 }
 
-bool NodeHasClass(const AppNode* node, const std::string& name) {
+bool NodeHasClass(const DomNode* node, const std::string& name) {
   for (const std::string& klass : node->classes) {
     if (klass == name) return true;
   }
@@ -190,7 +190,7 @@ bool NodeHasClass(const AppNode* node, const std::string& name) {
 // glass-easel style isolation: a class added with a style scope only matches
 // rules from that scope's stylesheet.  Entries without a scope (recorded
 // fixtures, `setClass`) or unscoped rules keep the historical name-only match.
-bool NodeHasClassInScope(const AppNode* node, const std::string& name,
+bool NodeHasClassInScope(const DomNode* node, const std::string& name,
                          int style_scope) {
   for (size_t i = 0; i < node->classes.size(); i++) {
     if (node->classes[i] != name) continue;
@@ -203,7 +203,7 @@ bool NodeHasClassInScope(const AppNode* node, const std::string& name,
   return false;
 }
 
-bool NodeScopeMatches(const AppNode* node, int style_scope) {
+bool NodeScopeMatches(const DomNode* node, int style_scope) {
   if (style_scope == 0 || node->style_scope == 0) return true;
   return node->style_scope == style_scope;
 }
@@ -223,7 +223,7 @@ std::string NormalizeElementName(const std::string& name) {
 }
 
 bool CompoundSelectorMatches(const CompoundSelector& selector,
-                             const AppNode* node, int style_scope,
+                             const DomNode* node, int style_scope,
                              uint64_t context_id) {
   if (node == nullptr) return false;
   // Page/app-bar contexts get their own stylesheet copies with a re-used
@@ -257,11 +257,11 @@ bool CompoundSelectorMatches(const CompoundSelector& selector,
   return true;
 }
 
-bool SelectorMatches(const Selector& selector, const AppNode* node,
+bool SelectorMatches(const Selector& selector, const DomNode* node,
                      int style_scope, uint64_t context_id) {
   if (selector.compounds.empty() || node == nullptr) return false;
   size_t index = selector.compounds.size() - 1;
-  const AppNode* current = node;
+  const DomNode* current = node;
   if (!CompoundSelectorMatches(selector.compounds[index], current, style_scope,
                                  context_id)) {
     return false;
@@ -277,7 +277,7 @@ bool SelectorMatches(const Selector& selector, const AppNode* node,
       if (!CompoundSelectorMatches(wanted, current, style_scope, context_id))
         return false;
     } else if (combinator == '+' || combinator == '~') {
-      const AppNode* parent = current->parent;
+      const DomNode* parent = current->parent;
       if (parent == nullptr) return false;
       const auto found =
           std::find(parent->children.begin(), parent->children.end(), current);
@@ -303,7 +303,7 @@ bool SelectorMatches(const Selector& selector, const AppNode* node,
       }
       if (!matched) return false;
     } else {
-      const AppNode* ancestor = current->parent;
+      const DomNode* ancestor = current->parent;
       while (ancestor != nullptr &&
              !CompoundSelectorMatches(wanted, ancestor, style_scope, context_id)) {
         ancestor = ancestor->parent;
@@ -432,9 +432,9 @@ void ParseStyleSheet(const std::string& css, int style_scope,
   }
 }
 
-bool IsSwiperNode(const AppNode* node);
+bool IsSwiperNode(const DomNode* node);
 
-void ResolveStyles(AppNode* node, const AppStyle* parent) {
+void ResolveStyles(DomNode* node, const AppStyle* parent) {
   AppStyle style;
   if (parent != nullptr) {
     // CSS inheritance for text properties.
@@ -565,7 +565,7 @@ void ResolveStyles(AppNode* node, const AppStyle* parent) {
   if (node->animation_override_active) {
     node->style = node->animation_override;
   }
-  for (AppNode* child : node->children) ResolveStyles(child, &node->style);
+  for (DomNode* child : node->children) ResolveStyles(child, &node->style);
 }
 
 // -- node table / operations -------------------------------------------------

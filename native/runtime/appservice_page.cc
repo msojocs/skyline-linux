@@ -11,12 +11,12 @@ namespace appservice {
 // reach `SkylineScaffold`, otherwise a non-opaque custom route paints an
 // opaque white sheet behind its page and the covered route stays hidden while
 // the page translates during a back gesture.
-AppNode* FindPageElement(AppNode* node) {
+DomNode* FindPageElement(DomNode* node) {
   if (node == nullptr) return nullptr;
   if (node->name == "page" || node->tag == "page") return node;
-  for (AppNode* child : node->children) {
+  for (DomNode* child : node->children) {
     if (child == nullptr) continue;
-    if (AppNode* found = FindPageElement(child)) return found;
+    if (DomNode* found = FindPageElement(child)) return found;
   }
   return nullptr;
 }
@@ -29,7 +29,7 @@ bool MaterializeAttachedPage(RuntimeHolder* holder, const RuntimeCallbacks& cb,
                              int32_t page_id, int32_t callback_id) {
   SKY_DCHECK_UI_THREAD();
   if (g_page == nullptr || cb.create_page_route == nullptr) return false;
-  AppNode* root = FindNode(root_id);
+  DomNode* root = FindNode(root_id);
   if (root == nullptr) {
     SKY_LOG(kInfo, kLogRuntime, "appservice ops: no attach root (root=%u)",
             root_id);
@@ -48,12 +48,12 @@ bool MaterializeAttachedPage(RuntimeHolder* holder, const RuntimeCallbacks& cb,
   // `child` (built from `root`), and registers the JS route builder's animation
   // worklets on the host view tag.  So the host widget is the animation carrier
   // and `root` stays the page tree that incremental updates rebuild.
-  OpPage::CustomRouteConfig& custom = g_page->custom_route;
-  AppNode* host = custom.pending ? FindNode(g_page->attach_host_id) : nullptr;
+  PageState::CustomRouteConfig& custom = g_page->custom_route;
+  DomNode* host = custom.pending ? FindNode(g_page->attach_host_id) : nullptr;
   const bool is_custom = custom.pending && custom.is_custom && host != nullptr;
 
   // The host contains the root, so laying out the host also lays out the page.
-  AppNode* layout_root = is_custom ? host : root;
+  DomNode* layout_root = is_custom ? host : root;
   ResolveStyles(layout_root, nullptr);
   ComputeInlineWhitespace(layout_root);
   ClearSliverLayoutMarks();
@@ -99,7 +99,7 @@ bool MaterializeAttachedPage(RuntimeHolder* holder, const RuntimeCallbacks& cb,
   static char page_url[] = "pages/appservice";
   static SkylinePageConfig config;
   uint32_t page_background = 0xFFFFFFFFu;
-  if (AppNode* page_element = FindPageElement(layout_root)) {
+  if (DomNode* page_element = FindPageElement(layout_root)) {
     if (page_element->style.has_background) {
       page_background = page_element->style.background;
     }
@@ -156,21 +156,22 @@ bool MaterializeAttachedPage(RuntimeHolder* holder, const RuntimeCallbacks& cb,
       &config);
 
   // The config only applies to the page being attached.
-  custom = OpPage::CustomRouteConfig();
+  custom = PageState::CustomRouteConfig();
 
   // Keep the covered page's widget handles so `navigateBack` can rebuild the
   // route that becomes visible again.  Only the newest page's handles are
   // cleared for the next materialize call.
   if (g_page->root_node != nullptr || g_page->root_connector != nullptr) {
-    g_page->page_stack.push_back(OpPage::PageEntry{
-        previous_root_id, g_page->root_node, g_page->root_connector,
-        previous_page_id});
+    g_page->page_stack.push_back(
+        PageState::PageEntry{previous_root_id, g_page->root_node,
+                             g_page->root_connector, previous_page_id});
     g_page->root_node = nullptr;
     g_page->root_connector = nullptr;
   }
   g_page->root_node = Dart_NewPersistentHandle(root_widget);
-  if (root->connector != nullptr) {
-    g_page->root_connector = Dart_NewPersistentHandle(root->connector);
+  if (HandlesOf(root).connector != nullptr) {
+    g_page->root_connector =
+        Dart_NewPersistentHandle(HandlesOf(root).connector);
   }
   PublishNodeRects();
   SnapshotNode(root);
@@ -194,7 +195,7 @@ bool MaterializeAttachedPage(RuntimeHolder* holder, const RuntimeCallbacks& cb,
 // setData/animated-style updates (the overlay entry is replaced).
 bool MaterializeAppBar(RuntimeHolder* holder, const RuntimeCallbacks& cb) {
   if (g_page == nullptr || g_page->appbar_root_id == 0) return false;
-  AppNode* root = FindNode(g_page->appbar_root_id);
+  DomNode* root = FindNode(g_page->appbar_root_id);
   if (root == nullptr) return false;
   auto* createAppBar = cb.create_app_bar;
   if (createAppBar == nullptr || cb.new_yg_node == nullptr ||
@@ -210,7 +211,7 @@ bool MaterializeAppBar(RuntimeHolder* holder, const RuntimeCallbacks& cb) {
   // Release the previous overlay build's widget handles; the app-bar tree is
   // not part of the page route, so no page rebuild resets it.
   {
-    std::unordered_set<AppNode*> empty;
+    std::unordered_set<DomNode*> empty;
     ResetNodeHandlesSkipping(root, true, empty);
   }
   const float viewport_w =
@@ -253,8 +254,8 @@ bool MaterializeAppBar(RuntimeHolder* holder, const RuntimeCallbacks& cb) {
 void ScrollNodeTo(uint32_t node_id, double top) {
   SKY_DCHECK_UI_THREAD();
   if (g_page == nullptr || g_page->holder == nullptr) return;
-  AppNode* node = FindNode(node_id);
-  if (node == nullptr || node->scroll_view_p == nullptr) {
+  DomNode* node = FindNode(node_id);
+  if (node == nullptr || HandlesOf(node).scroll_view_p == nullptr) {
     SKY_LOG(kDebug, kLogRuntime, "scrollNodeTo #%u: %s", node_id,
             node == nullptr ? "no node" : "no scroll widget");
     return;
@@ -268,7 +269,7 @@ void ScrollNodeTo(uint32_t node_id, double top) {
   std::snprintf(buffer, sizeof(buffer), "%g", top);
   node->attrs.Set("scroll-top", buffer);
   SKY_LOG(kDebug, kLogRuntime, "scrollNodeTo #%u -> %g", node_id, top);
-  update(Dart_HandleFromPersistent(node->scroll_view_p), top);
+  update(Dart_HandleFromPersistent(HandlesOf(node).scroll_view_p), top);
   // The native scroll callback may not fire for a programmatic jump on every
   // host; republish the viewport rects here as well.
   PublishNodeRects();
@@ -283,10 +284,11 @@ void ScrollIntoView(uint32_t scroll_node_id, uint32_t target_node_id,
                     uint8_t alignment) {
   SKY_DCHECK_UI_THREAD();
   if (g_page == nullptr || g_page->holder == nullptr) return;
-  AppNode* scroll = FindNode(scroll_node_id);
-  AppNode* target = FindNode(target_node_id);
+  DomNode* scroll = FindNode(scroll_node_id);
+  DomNode* target = FindNode(target_node_id);
   if (scroll == nullptr || target == nullptr ||
-      scroll->scroll_view_p == nullptr || target->yoga_node_p == nullptr) {
+      HandlesOf(scroll).scroll_view_p == nullptr ||
+      HandlesOf(target).yoga_node_p == nullptr) {
     SKY_LOG(kDebug, kLogRuntime,
             "scrollIntoView scroll=#%u target=#%u missing widget",
             scroll_node_id, target_node_id);
@@ -299,34 +301,35 @@ void ScrollIntoView(uint32_t scroll_node_id, uint32_t target_node_id,
           "offset=%g align=%u",
           scroll_node_id, target_node_id, within_extent ? 1 : 0,
           animated ? 1 : 0, offset, static_cast<unsigned>(alignment));
-  update(Dart_HandleFromPersistent(scroll->scroll_view_p),
-         Dart_HandleFromPersistent(target->yoga_node_p),
-         within_extent ? 1 : 0, animated ? 1 : 0,
-         static_cast<float>(offset), alignment);
+  update(Dart_HandleFromPersistent(HandlesOf(scroll).scroll_view_p),
+         Dart_HandleFromPersistent(HandlesOf(target).yoga_node_p),
+         within_extent ? 1 : 0, animated ? 1 : 0, static_cast<float>(offset),
+         alignment);
 }
 
 void HandleKeyInput(RuntimeHolder* holder, int32_t kind, uint32_t logical,
                     const std::string& text) {
   SKY_DCHECK_UI_THREAD();
   if (g_page == nullptr || kind == 1 /* key up */) return;
-  AppNode* input = FindNode(g_page->focused_input_id);
+  DomNode* input = FindNode(g_page->input.focused_input_id);
   if (input == nullptr) {
     SKY_LOG(kDebug, kLogRuntime,
             "key event ignored: no focused input (kind=%d logical=%u)",
             static_cast<int>(kind), logical);
     return;
   }
+  NodeInput& state = InputOf(input);
   ClampInputState(input);
-  int start = input->input_selection_start;
-  int end = input->input_selection_end;
+  int start = state.selection_start;
+  int end = state.selection_end;
   if (start > end) std::swap(start, end);
-  if (start == end) start = end = input->input_cursor;
+  if (start == end) start = end = state.cursor;
   const bool has_selection = start != end;
   const int length = Utf8CodepointCount(input->text);
   auto erase_selection = [&]() {
     if (has_selection) {
       Utf8Erase(&input->text, start, end);
-      input->input_cursor = start;
+      state.cursor = start;
     }
   };
 
@@ -337,10 +340,9 @@ void HandleKeyInput(RuntimeHolder* holder, int32_t kind, uint32_t logical,
       if (has_selection) {
         erase_selection();
         changed = true;
-      } else if (input->input_cursor > 0) {
-        Utf8Erase(&input->text, input->input_cursor - 1,
-                  input->input_cursor);
-        input->input_cursor--;
+      } else if (state.cursor > 0) {
+        Utf8Erase(&input->text, state.cursor - 1, state.cursor);
+        state.cursor--;
         changed = true;
       }
       break;
@@ -348,63 +350,64 @@ void HandleKeyInput(RuntimeHolder* holder, int32_t kind, uint32_t logical,
       if (has_selection) {
         erase_selection();
         changed = true;
-      } else if (input->input_cursor < length) {
-        Utf8Erase(&input->text, input->input_cursor,
-                  input->input_cursor + 1);
+      } else if (state.cursor < length) {
+        Utf8Erase(&input->text, state.cursor, state.cursor + 1);
         changed = true;
       }
       break;
     case 37u:  // left
-      input->input_cursor = has_selection ? start : std::max(0, start - 1);
+      state.cursor = has_selection ? start : std::max(0, start - 1);
       changed = true;
       break;
     case 38u:  // up: move to the start of the value
-      input->input_cursor = 0;
+      state.cursor = 0;
       changed = true;
       break;
     case 39u:  // right
-      input->input_cursor = has_selection ? end : std::min(length, end + 1);
+      state.cursor = has_selection ? end : std::min(length, end + 1);
       changed = true;
       break;
     case 40u:  // down: move to the end of the value
-      input->input_cursor = length;
+      state.cursor = length;
       changed = true;
       break;
     case 36u:  // home
-      input->input_cursor = 0;
+      state.cursor = 0;
       changed = true;
       break;
     case 35u:  // end
-      input->input_cursor = length;
+      state.cursor = length;
       changed = true;
       break;
     case 13u:  // enter
-      if (!input->input_hold_keyboard) {
-        if (input->input_widget_p != nullptr && g_page->holder != nullptr) {
+      if (!state.hold_keyboard) {
+        if (HandlesOf(input).input_widget_p != nullptr &&
+            g_page->holder != nullptr) {
           auto* focus = PageCallbacks().input_focus;
           if (focus != nullptr) {
-            focus(Dart_HandleFromPersistent(input->input_widget_p), 0);
+            focus(Dart_HandleFromPersistent(HandlesOf(input).input_widget_p),
+                  0);
           }
         }
         SKY_LOG(kDebug, kLogRuntime,
                 "key input: id=%u confirm, InputHoldKeyboard hold=0",
                 input->id);
-        g_page->focused_input_id = 0;
+        g_page->input.focused_input_id = 0;
         return;
       }
       changed = true;
       break;
     case 27u:  // escape
-      g_page->focused_input_id = 0;
+      g_page->input.focused_input_id = 0;
       return;
     default:
       if (!text.empty()) {
         erase_selection();
-        const int position = input->input_cursor;
+        const int position = state.cursor;
         Utf8Insert(&input->text, position, text);
-        input->input_cursor = position + Utf8CodepointCount(text);
-        input->composing = false;
-        input->composition_base_text.clear();
+        state.cursor = position + Utf8CodepointCount(text);
+        state.composing = false;
+        state.composition_base_text.clear();
         changed = true;
       } else {
         handled = false;
@@ -418,8 +421,8 @@ void HandleKeyInput(RuntimeHolder* holder, int32_t kind, uint32_t logical,
   NotifyInputState(input);
   SKY_LOG(kDebug, kLogRuntime,
           "key input: id=%u value=\"%s\" cursor=%d selection=[%d,%d]",
-          input->id, input->text.c_str(), input->input_cursor,
-          input->input_selection_start, input->input_selection_end);
+          input->id, input->text.c_str(), state.cursor, state.selection_start,
+          state.selection_end);
   FlushAppServicePage(holder, false);
 }
 

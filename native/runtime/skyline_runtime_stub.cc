@@ -378,7 +378,7 @@ SKYLINE_EXPORT extern "C" void HandleNativeViewPointerEvent(
     void* /*runtime_ptr*/, int64_t view_id, void* event) {
   if (event == nullptr) return;
   const auto* pointer = static_cast<const NativePointerEventLayout*>(event);
-  appservice::AppNode* node = nullptr;
+  appservice::DomNode* node = nullptr;
   auto found = appservice::g_texture_nodes.find(static_cast<int>(view_id));
   if (found != appservice::g_texture_nodes.end()) node = found->second;
   if (!SKY_LOG_ENABLED(kDebug)) return;
@@ -444,7 +444,7 @@ bool PopPageEntryForGesture(int32_t page_id) {
   }
   appservice::DeletePersistent(&appservice::g_page->root_node);
   appservice::DeletePersistent(&appservice::g_page->root_connector);
-  appservice::OpPage::PageEntry entry =
+  appservice::PageState::PageEntry entry =
       appservice::g_page->page_stack.back();
   appservice::g_page->page_stack.pop_back();
   appservice::g_page->root_id = entry.root_id;
@@ -661,14 +661,14 @@ double ReadNativePointerDouble(const void* event, size_t offset) {
 // has a page there (the associated-scroll-view tab linkage).
 bool ScrollViewYieldsToSwiper(int32_t handler_id, double dx, double dy) {
   if (appservice::g_page == nullptr) return false;
-  appservice::AppNode* scroll =
+  appservice::DomNode* scroll =
       appservice::FindNode(static_cast<uint32_t>(handler_id));
   if (scroll == nullptr || scroll->released ||
       !appservice::IsScrollViewName(scroll->name)) {
     return false;
   }
-  appservice::AppNode* swiper = nullptr;
-  for (appservice::AppNode* parent = scroll->parent; parent != nullptr;
+  appservice::DomNode* swiper = nullptr;
+  for (appservice::DomNode* parent = scroll->parent; parent != nullptr;
        parent = parent->parent) {
     if (appservice::IsSwiperNode(parent)) {
       swiper = parent;

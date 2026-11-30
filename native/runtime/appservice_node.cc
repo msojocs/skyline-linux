@@ -5,8 +5,8 @@
 
 namespace appservice {
 
-AppNode* NewNode(uint32_t id, const std::string& tag, const std::string& name) {
-  AppNode* node = new AppNode();
+DomNode* NewNode(uint32_t id, const std::string& tag, const std::string& name) {
+  DomNode* node = new DomNode();
   node->id = id;
   node->tag = tag;
   node->name = name;
@@ -18,13 +18,13 @@ AppNode* NewNode(uint32_t id, const std::string& tag, const std::string& name) {
   return node;
 }
 
-AppNode* FindNode(uint32_t id) {
+DomNode* FindNode(uint32_t id) {
   if (g_page == nullptr) return nullptr;
   const auto found = g_page->nodes.find(id);
   return found == g_page->nodes.end() ? nullptr : found->second;
 }
 
-void DetachFromParent(AppNode* node) {
+void DetachFromParent(DomNode* node) {
   if (node == nullptr || node->parent == nullptr) return;
   auto& siblings = node->parent->children;
   siblings.erase(std::remove(siblings.begin(), siblings.end(), node),
@@ -32,14 +32,14 @@ void DetachFromParent(AppNode* node) {
   node->parent = nullptr;
 }
 
-void AppendChild(AppNode* parent, AppNode* child) {
+void AppendChild(DomNode* parent, DomNode* child) {
   if (parent == nullptr || child == nullptr) return;
   DetachFromParent(child);
   parent->children.push_back(child);
   child->parent = parent;
 }
 
-void InsertBefore(AppNode* parent, AppNode* child, AppNode* before) {
+void InsertBefore(DomNode* parent, DomNode* child, DomNode* before) {
   if (parent == nullptr || child == nullptr) return;
   DetachFromParent(child);
   auto& siblings = parent->children;
@@ -49,13 +49,13 @@ void InsertBefore(AppNode* parent, AppNode* child, AppNode* before) {
   child->parent = parent;
 }
 
-void RemoveChild(AppNode* parent, AppNode* child) {
+void RemoveChild(DomNode* parent, DomNode* child) {
   if (parent == nullptr || child == nullptr) return;
   if (child->parent != parent) return;
   DetachFromParent(child);
 }
 
-void SetClasses(AppNode* node, const std::vector<std::string>& classes) {
+void SetClasses(DomNode* node, const std::vector<std::string>& classes) {
   node->classes = classes;
   // `setClass` carries no per-class style scope; the unscoped entries keep
   // matching their historical rules.
@@ -70,8 +70,8 @@ std::vector<std::string> SplitClasses(const std::string& names) {
   return classes;
 }
 
-void Splice(AppNode* parent, int position, int count,
-            const std::vector<AppNode*>& items) {
+void Splice(DomNode* parent, int position, int count,
+            const std::vector<DomNode*>& items) {
   if (parent == nullptr) return;
   auto& children = parent->children;
   if (position < 0 || position > static_cast<int>(children.size())) {
@@ -82,18 +82,18 @@ void Splice(AppNode* parent, int position, int count,
     count = static_cast<int>(children.size()) - position;
   }
   for (int i = 0; i < count; i++) {
-    AppNode* removed = children[position + i];
+    DomNode* removed = children[position + i];
     removed->parent = nullptr;
   }
   children.erase(children.begin() + position, children.begin() + position + count);
   int insert_at = position;
-  for (AppNode* item : items) {
+  for (DomNode* item : items) {
     if (item == nullptr) continue;
     DetachFromParent(item);
     if (item->tag == "fragment") {
-      std::vector<AppNode*> nested = item->children;
+      std::vector<DomNode*> nested = item->children;
       item->children.clear();
-      for (AppNode* child : nested) {
+      for (DomNode* child : nested) {
         child->parent = parent;
         children.insert(children.begin() + insert_at++, child);
       }
@@ -104,7 +104,7 @@ void Splice(AppNode* parent, int position, int count,
   }
 }
 
-void CancelPendingImage(AppNode* node);
+void CancelPendingImage(DomNode* node);
 
 // Historical spellings that mean the same attribute, after CamelToKebab.
 // `<image>` takes its source from any of src/url/imageUrl/image/path, and the
@@ -168,7 +168,7 @@ bool AttributeMap::Bool(const std::string& name, bool fallback) const {
   return *value == "1" || *value == "true" || *value == "True";
 }
 
-void ApplyAttribute(AppNode* node, const std::string& name,
+void ApplyAttribute(DomNode* node, const std::string& name,
                     const std::string& value) {
   if (name == "class") {
     SetClasses(node, SplitClasses(value));
@@ -188,10 +188,10 @@ void ApplyAttribute(AppNode* node, const std::string& name,
 
 // -- measurement / layout ----------------------------------------------------
 
-const char* NodeText(const AppNode* node, std::string* storage) {
+const char* NodeText(const DomNode* node, std::string* storage) {
   if (!node->text.empty()) return node->text.c_str();
   storage->clear();
-  for (const AppNode* child : node->children) {
+  for (const DomNode* child : node->children) {
     if (child->released || child->style.display_none) continue;
     std::string nested;
     storage->append(NodeText(child, &nested));
@@ -285,7 +285,7 @@ std::string NormalizeTextWhitespace(
 
 // Node-aware text normalization: keeps the inline-flow edge spaces computed by
 // ComputeInlineWhitespace.
-std::string NodeNormalizedText(const AppNode* node) {
+std::string NodeNormalizedText(const DomNode* node) {
   std::string storage;
   const std::string raw = NodeText(node, &storage);
   return NormalizeTextWhitespace(raw, node->style.white_space,
@@ -431,10 +431,10 @@ int EffectiveAlign(const AppStyle& parent, const AppStyle& child) {
 }
 
 // Flow children in CSS `order` order (stable for equal order values).
-std::vector<AppNode*> OrderedFlowChildren(AppNode* node) {
-  std::vector<AppNode*> flow;
+std::vector<DomNode*> OrderedFlowChildren(DomNode* node) {
+  std::vector<DomNode*> flow;
   const bool scroll_view_wrapper = IsScrollViewComponentWrapper(node);
-  for (AppNode* child : node->children) {
+  for (DomNode* child : node->children) {
     if (child == nullptr || child->released || child->style.display_none ||
         child->style.position == CssPosition::kAbsolute ||
         child->style.position == CssPosition::kFixed) {
@@ -446,7 +446,7 @@ std::vector<AppNode*> OrderedFlowChildren(AppNode* node) {
     flow.push_back(child);
   }
   std::stable_sort(flow.begin(), flow.end(),
-                   [](const AppNode* a, const AppNode* b) {
+                   [](const DomNode* a, const DomNode* b) {
                      return a->style.order < b->style.order;
                    });
   return flow;
@@ -457,23 +457,23 @@ std::vector<AppNode*> OrderedFlowChildren(AppNode* node) {
 // engine bottom-aligns inline-block children on the line.  Pure text-only
 // containers keep the existing stretched-text path so text-align still applies
 // across the full container width.
-bool IsInlineFlowContainer(AppNode* node) {
+bool IsInlineFlowContainer(DomNode* node) {
   if (node == nullptr || node->style.row || node->style.wrap) return false;
-  const std::vector<AppNode*> flow = OrderedFlowChildren(node);
+  const std::vector<DomNode*> flow = OrderedFlowChildren(node);
   // A block whose only flow content is one inline text element behaves like a
   // text block (`.good-title > text`): keep the stretched-text path so the
   // text wraps at the container width.  Measuring it as an inline box would
   // shrink-wrap it to its intrinsic width, which then overflows or clips the
   // card (and wraps around an underestimate of the real glyph widths).
   if (flow.size() == 1) {
-    const AppNode* only = flow.front();
+    const DomNode* only = flow.front();
     const bool is_text_element =
         only->name == "text" || only->name == "span" ||
         (!only->name.empty() && (only->tag == "text" || only->tag == "span"));
     if (is_text_element) return false;
   }
   bool has_inline_element = false;
-  for (AppNode* child : flow) {
+  for (DomNode* child : flow) {
     // Raw text nodes (tag "text", no element name) are inline runs, but a
     // text-only container keeps the stretched-text path so text-align applies
     // across the full container width.  `<text>` element wrappers carry a
@@ -494,20 +494,20 @@ bool IsInlineFlowContainer(AppNode* node) {
 // of the inline flow is dropped.  Runs in the page-wide measure/build passes
 // after ResolveStyles so the flags are available to text measurement and
 // widget creation.
-void ComputeInlineWhitespace(AppNode* node) {
+void ComputeInlineWhitespace(DomNode* node) {
   if (node == nullptr) return;
   node->inline_preserve_leading = false;
   node->inline_preserve_trailing = false;
   // Recurse first: a child resets its own flags on entry, so the containing
   // inline flow must assign them afterwards.
-  for (AppNode* child : node->children) ComputeInlineWhitespace(child);
+  for (DomNode* child : node->children) ComputeInlineWhitespace(child);
   if (IsInlineFlowContainer(node)) {
-    const std::vector<AppNode*> flow = OrderedFlowChildren(node);
+    const std::vector<DomNode*> flow = OrderedFlowChildren(node);
     const auto is_space = [](unsigned char c) {
       return c == ' ' || c == '\t' || c == '\n' || c == '\r' || c == '\f';
     };
     for (size_t i = 0; i < flow.size(); ++i) {
-      AppNode* child = flow[i];
+      DomNode* child = flow[i];
       if (child->tag != "text") continue;
       std::string storage;
       const std::string raw = NodeText(child, &storage);
@@ -527,18 +527,18 @@ void ComputeInlineWhitespace(AppNode* node) {
 // (e.g. the sticky-section/list-view structure), so the insert-time flattening
 // in Splice/AppendChild only sees an empty fragment.  Flatten any remaining
 // live fragments in place before layout/widget building.
-bool FlattenFragments(AppNode* node) {
+bool FlattenFragments(DomNode* node) {
   if (node == nullptr) return false;
   bool changed = false;
-  std::vector<AppNode*> flat;
+  std::vector<DomNode*> flat;
   flat.reserve(node->children.size());
-  for (AppNode* child : node->children) {
+  for (DomNode* child : node->children) {
     if (child == nullptr) continue;
     if (child->released) continue;
     if (child->tag == "fragment") {
       changed = true;
       FlattenFragments(child);
-      for (AppNode* grand : child->children) {
+      for (DomNode* grand : child->children) {
         if (grand == nullptr) continue;
         grand->parent = node;
         flat.push_back(grand);
@@ -569,11 +569,11 @@ bool IsRootPortalContentName(const std::string& name) {
 // so the A-Z side index in the address-book sample disappears.  Hoist those
 // detached portals to the page root; their style is fixed/full-viewport (see
 // ResolveStyles), so they behave like the CSS `fixed` overlay they replace.
-bool AttachDetachedPortalContent(AppNode* root) {
+bool AttachDetachedPortalContent(DomNode* root) {
   if (root == nullptr || g_page == nullptr) return false;
   bool changed = false;
   for (auto& entry : g_page->nodes) {
-    AppNode* node = entry.second;
+    DomNode* node = entry.second;
     if (node == nullptr || node == root || node->released ||
         !IsRootPortalContentName(node->name)) {
       continue;
@@ -621,19 +621,19 @@ bool ResolveInset(const AppStyle& style, int index, float content_extent,
 // setAttributes op), and the gaps are `mainAxisGap`/`crossAxisGap`.  The older
 // numeric `0 = masonry, 1 = aligned` form is still accepted for recorded
 // fixtures.
-bool GridIsMasonry(const AppNode* node) {
+bool GridIsMasonry(const DomNode* node) {
   const std::string type = node->attrs.Text("type", "");
   if (type == "masonry") return true;
   if (type == "aligned") return false;
   return node->attrs.Number("type", 1.0) == 0.0;
 }
 
-double GridMainGap(const AppNode* node) {
+double GridMainGap(const DomNode* node) {
   return node->attrs.Number("main-axis-gap",
                             node->attrs.Number("main-axis-spacing", 0.0));
 }
 
-double GridCrossGap(const AppNode* node) {
+double GridCrossGap(const DomNode* node) {
   return node->attrs.Number("cross-axis-gap",
                             node->attrs.Number("cross-axis-spacing", 0.0));
 }
@@ -648,88 +648,91 @@ void DeletePersistent(Dart_PersistentHandle* handle) {
 // Drops all persistent widget handles for a subtree.  Called before a coarse
 // rebuild; `include_layout` also releases the 9-float buffers so new ones can
 // be allocated for the rebuilt widgets.
-void ResetNodeHandlesSelf(AppNode* node, bool include_layout) {
-  DeletePersistent(&node->decorated_box_p);
-  DeletePersistent(&node->opacity_widget_p);
-  DeletePersistent(&node->clip_widget_p);
-  DeletePersistent(&node->text_widget_p);
-  DeletePersistent(&node->text_span_p);
-  if (node->texture_widget_p != nullptr) {
+void ResetNodeHandlesSelf(DomNode* node, bool include_layout) {
+  NodeHandles& handles = HandlesOf(node);
+  DeletePersistent(&handles.decorated_box_p);
+  DeletePersistent(&handles.opacity_widget_p);
+  DeletePersistent(&handles.clip_widget_p);
+  DeletePersistent(&handles.text_widget_p);
+  DeletePersistent(&handles.text_span_p);
+  if (handles.texture_widget_p != nullptr) {
     // Let Dart clear SkylineTextureChannel state before the handle goes away.
     if (g_texture_dispose != nullptr) {
-      Dart_Handle texture = Dart_HandleFromPersistent(node->texture_widget_p);
+      Dart_Handle texture = Dart_HandleFromPersistent(handles.texture_widget_p);
       if (!Dart_IsError(texture)) g_texture_dispose(texture);
     }
-    DeletePersistent(&node->texture_widget_p);
-    node->texture_widget = nullptr;
+    DeletePersistent(&handles.texture_widget_p);
+    handles.texture_widget = nullptr;
   }
-  if (node->texture_view_id >= 0) {
+  if (handles.texture_view_id >= 0) {
     SKY_LOG(kDebug, kLogRuntime, "native view dispose: viewId=%d",
-            node->texture_view_id);
-    g_texture_nodes.erase(node->texture_view_id);
-    node->texture_view_id = -1;
+            handles.texture_view_id);
+    g_texture_nodes.erase(handles.texture_view_id);
+    handles.texture_view_id = -1;
   }
-  DeletePersistent(&node->yoga_node_p);
-  DeletePersistent(&node->scroll_view_p);
-  DeletePersistent(&node->transform_p);
-  DeletePersistent(&node->input_widget_p);
-  DeletePersistent(&node->semantics_p);
-  DeletePersistent(&node->snapshot_p);
-  DeletePersistent(&node->hero_p);
-  node->semantics_widget = nullptr;
-  node->snapshot_widget = nullptr;
-  node->hero_widget = nullptr;
-  node->input_widget = nullptr;
-  if (node->builder_p != nullptr || !node->builder_items.empty()) {
-    g_builders_by_address.erase(node->address);
-    for (auto& entry : node->builder_items) {
+  DeletePersistent(&handles.yoga_node_p);
+  DeletePersistent(&handles.scroll_view_p);
+  DeletePersistent(&handles.transform_p);
+  DeletePersistent(&handles.input_widget_p);
+  DeletePersistent(&handles.semantics_p);
+  DeletePersistent(&handles.snapshot_p);
+  DeletePersistent(&handles.hero_p);
+  handles.semantics_widget = nullptr;
+  handles.snapshot_widget = nullptr;
+  handles.hero_widget = nullptr;
+  handles.input_widget = nullptr;
+  NodeBuilder* builder = FindBuilder(node);
+  if (builder != nullptr &&
+      (builder->builder_p != nullptr || !builder->items.empty())) {
+    g_page->builders.by_address.erase(node->address);
+    for (auto& entry : builder->items) {
       Dart_DeletePersistentHandle(entry.second);
     }
-    node->builder_items.clear();
-    node->builder_item_nodes.clear();
-    node->builder_item_signatures.clear();
-    node->builder_pending.clear();
-    DeletePersistent(&node->builder_p);
+    builder->items.clear();
+    builder->item_nodes.clear();
+    builder->item_signatures.clear();
+    builder->pending.clear();
+    DeletePersistent(&builder->builder_p);
   }
   g_image_nodes.erase(node->address);
-  DeletePersistent(&node->image_widget_p);
+  DeletePersistent(&handles.image_widget_p);
   g_background_image_nodes.erase(node->address);
-  if (include_layout) DeletePersistent(&node->layout_buffer_p);
-  node->decorated_box = nullptr;
-  node->opacity_widget = nullptr;
-  node->text_widget = nullptr;
-  node->connector = nullptr;
+  if (include_layout) DeletePersistent(&handles.layout_buffer_p);
+  handles.decorated_box = nullptr;
+  handles.opacity_widget = nullptr;
+  handles.text_widget = nullptr;
+  handles.connector = nullptr;
 }
 
-void ResetNodeHandles(AppNode* node, bool include_layout) {
+void ResetNodeHandles(DomNode* node, bool include_layout) {
   if (node == nullptr) return;
   ResetNodeHandlesSelf(node, include_layout);
-  for (AppNode* child : node->children) {
+  for (DomNode* child : node->children) {
     ResetNodeHandles(child, include_layout);
   }
 }
 
 // Like `ResetNodeHandles`, but never descends into a covered route's subtree.
-void ResetNodeHandlesSkipping(AppNode* node, bool include_layout,
-                              const std::unordered_set<AppNode*>& covered) {
+void ResetNodeHandlesSkipping(DomNode* node, bool include_layout,
+                              const std::unordered_set<DomNode*>& covered) {
   if (node == nullptr || covered.count(node) != 0) return;
   ResetNodeHandlesSelf(node, include_layout);
-  for (AppNode* child : node->children) {
+  for (DomNode* child : node->children) {
     ResetNodeHandlesSkipping(child, include_layout, covered);
   }
 }
 
 // Mark every node reachable from `node` (used to protect covered routes from
 // the current page's handle reset).
-void CollectSubtreeNodes(AppNode* node, std::unordered_set<AppNode*>* out) {
+void CollectSubtreeNodes(DomNode* node, std::unordered_set<DomNode*>* out) {
   if (node == nullptr || out->count(node) != 0) return;
   out->insert(node);
-  for (AppNode* child : node->children) CollectSubtreeNodes(child, out);
+  for (DomNode* child : node->children) CollectSubtreeNodes(child, out);
 }
 
-void PrepareLayoutBuffers(AppNode* node) {
+void PrepareLayoutBuffers(DomNode* node) {
   if (node == nullptr || node->released || node->style.display_none) return;
-  if (node->layout_buffer_p == nullptr) {
+  if (HandlesOf(node).layout_buffer_p == nullptr) {
     Dart_Handle buffer = Dart_NewTypedData(Dart_TypedData_kFloat32, 9);
     if (!Dart_IsError(buffer)) {
       Dart_TypedData_Type data_type = Dart_TypedData_kInvalid;
@@ -740,19 +743,19 @@ void PrepareLayoutBuffers(AppNode* node) {
       if (!Dart_IsError(status) && data_type == Dart_TypedData_kFloat32 &&
           length == 9 && data != nullptr) {
         Dart_TypedDataReleaseData(buffer);
-        node->layout_buffer = buffer;
-        node->layout_buffer_p = Dart_NewPersistentHandle(buffer);
+        HandlesOf(node).layout_buffer = buffer;
+        HandlesOf(node).layout_buffer_p = Dart_NewPersistentHandle(buffer);
       }
     }
   }
-  for (AppNode* child : node->children) PrepareLayoutBuffers(child);
+  for (DomNode* child : node->children) PrepareLayoutBuffers(child);
 }
 
 // Appends the virtualized item nodes of a list/grid subtree.  Builder elements
 // (`listbuilder`/`gridbuilder`) are transparent containers; their items are the
 // actual children.  Item wrappers (`*builderitem`) are real items.
-void CollectListItems(AppNode* parent, std::vector<AppNode*>* out) {
-  for (AppNode* child : parent->children) {
+void CollectListItems(DomNode* parent, std::vector<DomNode*>* out) {
+  for (DomNode* child : parent->children) {
     if (child->released || child->style.display_none) continue;
     if (child->name == "listbuilder" || child->name == "gridbuilder") {
       CollectListItems(child, out);
@@ -780,8 +783,8 @@ bool IsGridBuilderName(const std::string& name) {
 
 // True when `node` is a list/grid builder or lives inside one.
 bool IsBuilderName(const std::string& name);
-bool IsBuilderSubtree(const AppNode* node) {
-  for (const AppNode* current = node; current != nullptr;
+bool IsBuilderSubtree(const DomNode* node) {
+  for (const DomNode* current = node; current != nullptr;
        current = current->parent) {
     if (IsBuilderName(current->name)) return true;
   }
@@ -800,7 +803,7 @@ bool IsScrollViewName(const std::string& name) {
 // `<view><slot/></view>` that the base stylesheet (WASkylineStyleV2, not served
 // by the DevTools) sizes to `width/height:100%`.  Without it the wrapper stays
 // 0-high and both painting and the mirrored hit test lose the content.
-bool IsShareElementNode(const AppNode* node) {
+bool IsShareElementNode(const DomNode* node) {
   return node != nullptr &&
          (node->tag == "share-element" || node->tag == "shareelement" ||
           node->name == "share-element" || node->name == "shareelement");
@@ -809,14 +812,14 @@ bool IsShareElementNode(const AppNode* node) {
 // `swiper` is a builtin native component: its `swiper-item` children are
 // full-viewport pages laid out horizontally and clipped, with `current`
 // selecting the visible page.
-bool IsSwiperNode(const AppNode* node) {
+bool IsSwiperNode(const DomNode* node) {
   return node != nullptr &&
          (node->tag == "swiper" || node->name == "swiper");
 }
 
 // `picker-view-column` is the native Cupertino wheel; `<picker-view>` itself
 // is a plain box that lays the columns out horizontally.
-bool IsPickerViewColumnNode(const AppNode* node) {
+bool IsPickerViewColumnNode(const DomNode* node) {
   return node != nullptr &&
          (node->tag == "picker-view-column" ||
           node->tag == "pickerviewcolumn" ||
@@ -826,13 +829,13 @@ bool IsPickerViewColumnNode(const AppNode* node) {
 
 // Skyline's `<selection>` wrapper provides long-press text selection over its
 // subtree (and a programmatic range API).
-bool IsSelectionNode(const AppNode* node) {
+bool IsSelectionNode(const DomNode* node) {
   return node != nullptr &&
          (node->tag == "selection" || node->name == "selection");
 }
 
-bool InsideSelectionContext(const AppNode* node) {
-  for (const AppNode* parent = node != nullptr ? node->parent : nullptr;
+bool InsideSelectionContext(const DomNode* node) {
+  for (const DomNode* parent = node != nullptr ? node->parent : nullptr;
        parent != nullptr; parent = parent->parent) {
     if (IsSelectionNode(parent)) return true;
   }
@@ -844,9 +847,9 @@ bool InsideSelectionContext(const AppNode* node) {
 // component host.  Building the scroll view on the wrapper loses those
 // attributes (both axes read as false, so the recognizer disables scrolling);
 // the wrapper must stay a plain box and the inner node becomes the scroll view.
-const AppNode* AdapterScrollViewChild(const AppNode* node) {
+const DomNode* AdapterScrollViewChild(const DomNode* node) {
   if (node == nullptr || node->name != "scroll-view") return nullptr;
-  for (const AppNode* child : node->children) {
+  for (const DomNode* child : node->children) {
     if (child != nullptr && !child->released && child->name == "scrollview") {
       return child;
     }
@@ -854,7 +857,7 @@ const AppNode* AdapterScrollViewChild(const AppNode* node) {
   return nullptr;
 }
 
-bool IsScrollViewComponentWrapper(const AppNode* node) {
+bool IsScrollViewComponentWrapper(const DomNode* node) {
   return AdapterScrollViewChild(node) != nullptr;
 }
 
@@ -862,7 +865,7 @@ bool IsScrollViewComponentWrapper(const AppNode* node) {
 // direct child of the `scroll-view` component host and marks it with
 // `id="refresher"`.  It is the custom refresher header consumed by
 // NewScrollView, not ordinary page content.
-bool IsRefresherHeaderNode(const AppNode* node) {
+bool IsRefresherHeaderNode(const DomNode* node) {
   if (node == nullptr) return false;
   const std::string* slot = node->attrs.Find("slot");
   if (slot != nullptr && *slot == "refresher") return true;
@@ -873,15 +876,15 @@ bool IsRefresherHeaderNode(const AppNode* node) {
 // Sliver containers (sticky sections) sit between a scroll view and the
 // list/grid slivers they host.  A list/grid under one of those is already a
 // sliver and must not be wrapped in its own scroll view.
-bool IsTransparentSliverContainer(const AppNode* node) {
+bool IsTransparentSliverContainer(const DomNode* node) {
   if (node == nullptr) return false;
   return node->tag == "fragment" || node->name == "empty" ||
          node->name == "stickysection" || node->name == "stickyheader" ||
          node->name == "listbuilder" || node->name == "gridbuilder";
 }
 
-bool InsideSliverContext(const AppNode* node) {
-  for (const AppNode* ancestor = node != nullptr ? node->parent : nullptr;
+bool InsideSliverContext(const DomNode* node) {
+  for (const DomNode* ancestor = node != nullptr ? node->parent : nullptr;
        ancestor != nullptr; ancestor = ancestor->parent) {
     if (IsScrollViewName(ancestor->name)) return true;
     if (!IsTransparentSliverContainer(ancestor)) return false;

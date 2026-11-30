@@ -5,9 +5,9 @@
 
 namespace appservice {
 
-AppNode* FindBuilderItemNode(AppNode* builder, int index) {
+DomNode* FindBuilderItemNode(DomNode* builder, int index) {
   int sequential = 0;
-  for (AppNode* child : builder->children) {
+  for (DomNode* child : builder->children) {
     if (child->released || child->style.display_none) continue;
     if (child->name != "listbuilderitem" && child->name != "gridbuilderitem" &&
         child->name != "list-item" && child->name != "grid-item" &&
@@ -42,7 +42,7 @@ uint64_t HashString(uint64_t seed, const std::string& value) {
 // Content signature used to notice builder-item changes without rebuilding the
 // whole page.  Attributes are sorted so unordered_map iteration order does not
 // leak into the result.
-uint64_t NodeContentSignature(const AppNode* node) {
+uint64_t NodeContentSignature(const DomNode* node) {
   if (node == nullptr) return 0;
   uint64_t hash = 1469598103934665603ull;
   hash = HashString(hash, node->tag);
@@ -58,7 +58,7 @@ uint64_t NodeContentSignature(const AppNode* node) {
     hash = HashString(hash, key);
     hash = HashString(hash, *node->attrs.Find(key));
   }
-  for (const AppNode* child : node->children) {
+  for (const DomNode* child : node->children) {
     if (child == nullptr || child->released) continue;
     hash = HashBytes(hash, &child->id, sizeof(child->id));
     const uint64_t child_hash = NodeContentSignature(child);
@@ -69,17 +69,20 @@ uint64_t NodeContentSignature(const AppNode* node) {
 
 void MaterializeBuilderItem(RuntimeHolder* holder, intptr_t address,
                             int index) {
-  auto found = g_builders_by_address.find(address);
-  if (found == g_builders_by_address.end() || found->second == nullptr) return;
-  AppNode* builder = found->second;
-  if (builder->released || builder->builder_p == nullptr) return;
-  if (builder->builder_items.count(index) != 0) return;
-  builder->builder_pending.erase(index);
-  AppNode* item = FindBuilderItemNode(builder, index);
+  if (g_page == nullptr) return;
+  const auto& by_address = g_page->builders.by_address;
+  auto found = by_address.find(address);
+  if (found == by_address.end() || found->second == nullptr) return;
+  DomNode* builder = found->second;
+  NodeBuilder& state = BuilderOf(builder);
+  if (builder->released || state.builder_p == nullptr) return;
+  if (state.items.count(index) != 0) return;
+  state.pending.erase(index);
+  DomNode* item = FindBuilderItemNode(builder, index);
   if (item == nullptr) return;
 
   const RuntimeCallbacks& cb = CallbacksOf(holder);
-  const bool grid = builder->builder_kind == 1;
+  const bool grid = state.kind == 1;
   auto* newItem = grid ? cb.new_grid_builder_item : cb.new_list_builder_item;
   auto* append =
       grid ? cb.grid_builder_append_child : cb.list_builder_append_child;
@@ -94,16 +97,16 @@ void MaterializeBuilderItem(RuntimeHolder* holder, intptr_t address,
                     ? builder->measured_w
                     : static_cast<float>(g_viewport_width);
   if (width <= 0.0f) width = 320.0f;
-  if (builder->builder_kind == 1) {
-    const int columns = std::max(1, builder->builder_cross_axis_count);
-    width = (width - builder->builder_cross_spacing * (columns - 1)) /
+  if (state.kind == 1) {
+    const int columns = std::max(1, state.cross_axis_count);
+    width = (width - state.cross_spacing * (columns - 1)) /
             static_cast<float>(columns);
     if (width < 0.0f) width = 0.0f;
   }
   PrepareLayoutBuffers(item);
   MeasureNode(item, width, true, kInf, false);
-  if (builder->builder_child_height > 0.0f) {
-    item->measured_h = builder->builder_child_height;
+  if (state.child_height > 0.0f) {
+    item->measured_h = state.child_height;
   }
   if (item->measured_w <= 0.0f) item->measured_w = width;
   std::vector<NodeMetric> metrics;
@@ -121,10 +124,10 @@ void MaterializeBuilderItem(RuntimeHolder* holder, intptr_t address,
     ReportDartError("appservice builder item", item_widget);
     return;
   }
-  Dart_Handle builder_widget = Dart_HandleFromPersistent(builder->builder_p);
+  Dart_Handle builder_widget = Dart_HandleFromPersistent(state.builder_p);
   Dart_Handle pivot = nullptr;
   int pivot_index = -1;
-  for (const auto& entry : builder->builder_items) {
+  for (const auto& entry : state.items) {
     if (entry.first <= index) continue;
     if (pivot_index < 0 || entry.first < pivot_index) {
       pivot_index = entry.first;
@@ -135,20 +138,20 @@ void MaterializeBuilderItem(RuntimeHolder* holder, intptr_t address,
       grid ? cb.grid_builder_insert_before : cb.list_builder_insert_before;
   if (pivot != nullptr && insert_before != nullptr) {
     insert_before(builder_widget, item_widget, pivot);
-    SKY_LOG(kDebug, kLogRuntime, "%s: #%u index=%d before=%d",
-            builder->builder_kind == 1 ? "GridBuilderInsertBefore"
-                                       : "ListBuilderInsertBefore",
-            builder->id, index, pivot_index);
+    SKY_LOG(
+        kDebug, kLogRuntime, "%s: #%u index=%d before=%d",
+        state.kind == 1 ? "GridBuilderInsertBefore" : "ListBuilderInsertBefore",
+        builder->id, index, pivot_index);
   } else {
     append(builder_widget, item_widget);
-    SKY_LOG(kDebug, kLogRuntime, "%s: #%u index=%d",
-            builder->builder_kind == 1 ? "GridBuilderAppendChild"
-                                       : "ListBuilderAppendChild",
-            builder->id, index);
+    SKY_LOG(
+        kDebug, kLogRuntime, "%s: #%u index=%d",
+        state.kind == 1 ? "GridBuilderAppendChild" : "ListBuilderAppendChild",
+        builder->id, index);
   }
-  builder->builder_items[index] = Dart_NewPersistentHandle(item_widget);
-  builder->builder_item_nodes[index] = item;
-  builder->builder_item_signatures[index] = NodeContentSignature(item);
+  state.items[index] = Dart_NewPersistentHandle(item_widget);
+  state.item_nodes[index] = item;
+  state.item_signatures[index] = NodeContentSignature(item);
   SKY_LOG(kDebug, kLogRuntime, "builder mount: #%u index=%d (%gx%g)",
           builder->id, index, static_cast<double>(item->measured_w),
           static_cast<double>(item->measured_h));
@@ -156,18 +159,18 @@ void MaterializeBuilderItem(RuntimeHolder* holder, intptr_t address,
 
 void OnBuilderBuildChild(intptr_t address, int32_t index) {
   if (g_page == nullptr || g_page->holder == nullptr) return;
-  AppNode* builder = nullptr;
-  auto found = g_builders_by_address.find(address);
-  if (found != g_builders_by_address.end()) builder = found->second;
-  if (builder == nullptr || builder->builder_items.count(index) != 0 ||
-      builder->builder_pending.count(index) != 0) {
-    return;
-  }
-  builder->builder_pending.insert(index);
+  DomNode* builder = nullptr;
+  const auto& by_address = g_page->builders.by_address;
+  auto found = by_address.find(address);
+  if (found != by_address.end()) builder = found->second;
+  if (builder == nullptr) return;
+  NodeBuilder& state = BuilderOf(builder);
+  if (state.items.count(index) != 0 || state.pending.count(index) != 0) return;
+  state.pending.insert(index);
   RuntimeHolder* holder = g_page->holder;
   auto runner = UiTaskRunner();
   if (!runner) {
-    builder->builder_pending.erase(index);
+    state.pending.erase(index);
     return;
   }
   runner->PostTask([holder, address, index]() {
@@ -183,23 +186,25 @@ void OnBuilderDisposeChild(intptr_t address, int32_t index) {
   if (!runner) return;
   runner->PostTask([holder, address, index]() {
     DartApiScope scope;
-    auto found = g_builders_by_address.find(address);
-    if (found == g_builders_by_address.end() || found->second == nullptr)
-      return;
-    AppNode* builder = found->second;
-    auto item = builder->builder_items.find(index);
-    if (item == builder->builder_items.end()) return;
+    if (g_page == nullptr) return;
+    const auto& by_address = g_page->builders.by_address;
+    auto found = by_address.find(address);
+    if (found == by_address.end() || found->second == nullptr) return;
+    DomNode* builder = found->second;
+    NodeBuilder& state = BuilderOf(builder);
+    auto item = state.items.find(index);
+    if (item == state.items.end()) return;
     const RuntimeCallbacks& cb = CallbacksOf(holder);
-    auto* remove = builder->builder_kind == 1 ? cb.grid_builder_remove_child
-                                              : cb.list_builder_remove_child;
-    if (remove != nullptr && builder->builder_p != nullptr) {
-      remove(Dart_HandleFromPersistent(builder->builder_p),
+    auto* remove = state.kind == 1 ? cb.grid_builder_remove_child
+                                   : cb.list_builder_remove_child;
+    if (remove != nullptr && state.builder_p != nullptr) {
+      remove(Dart_HandleFromPersistent(state.builder_p),
              Dart_HandleFromPersistent(item->second));
     }
     Dart_DeletePersistentHandle(item->second);
-    builder->builder_items.erase(item);
-    builder->builder_item_nodes.erase(index);
-    builder->builder_item_signatures.erase(index);
+    state.items.erase(item);
+    state.item_nodes.erase(index);
+    state.item_signatures.erase(index);
     SKY_LOG(kDebug, kLogRuntime, "builder dispose: #%u index=%d", builder->id,
             index);
   });
@@ -209,28 +214,29 @@ void OnBuilderDisposeChild(intptr_t address, int32_t index) {
 // SkylineListBuilderItem/GridBuilderItem widget.  The caller swaps it into the
 // builder through ListBuilderUpdateChildren; the item-level callback is also
 // invoked for API parity.
-Dart_Handle RebuildBuilderItemContent(RuntimeHolder* holder, AppNode* builder,
-                                      int index, AppNode* item,
+Dart_Handle RebuildBuilderItemContent(RuntimeHolder* holder, DomNode* builder,
+                                      int index, DomNode* item,
                                       Dart_Handle item_widget) {
   if (holder == nullptr || builder == nullptr || item == nullptr ||
       item_widget == nullptr) {
     return nullptr;
   }
   ResetNodeHandles(item, true);
+  NodeBuilder& state = BuilderOf(builder);
   PrepareLayoutBuffers(item);
   float width = builder->measured_w > 0.0f
                     ? builder->measured_w
                     : static_cast<float>(g_viewport_width);
   if (width <= 0.0f) width = 320.0f;
-  if (builder->builder_kind == 1) {
-    const int columns = std::max(1, builder->builder_cross_axis_count);
-    width = (width - builder->builder_cross_spacing * (columns - 1)) /
+  if (state.kind == 1) {
+    const int columns = std::max(1, state.cross_axis_count);
+    width = (width - state.cross_spacing * (columns - 1)) /
             static_cast<float>(columns);
     if (width < 0.0f) width = 0.0f;
   }
   MeasureNode(item, width, true, kInf, false);
-  if (builder->builder_child_height > 0.0f) {
-    item->measured_h = builder->builder_child_height;
+  if (state.child_height > 0.0f) {
+    item->measured_h = state.child_height;
   }
   if (item->measured_w <= 0.0f) item->measured_w = width;
   std::vector<NodeMetric> metrics;
@@ -240,7 +246,7 @@ Dart_Handle RebuildBuilderItemContent(RuntimeHolder* holder, AppNode* builder,
   WriteLayoutMetrics(metrics);
 
   const RuntimeCallbacks& cb = CallbacksOf(holder);
-  const bool grid = builder->builder_kind == 1;
+  const bool grid = state.kind == 1;
   auto* update_children = grid ? cb.grid_builder_item_update_children
                                : cb.list_builder_item_update_children;
   auto* new_item = grid ? cb.new_grid_builder_item : cb.new_list_builder_item;
@@ -258,10 +264,10 @@ Dart_Handle RebuildBuilderItemContent(RuntimeHolder* holder, AppNode* builder,
   // does not wire proxySetState for item-local updates).
   if (update_children != nullptr) update_children(updated, children);
   if (mark_needs_layout != nullptr) mark_needs_layout(updated);
-  builder->builder_item_signatures[index] = NodeContentSignature(item);
+  state.item_signatures[index] = NodeContentSignature(item);
   SKY_LOG(kDebug, kLogRuntime, "%s: #%u index=%d",
-          builder->builder_kind == 1 ? "GridBuilderItemUpdateChildren"
-                                     : "ListBuilderItemUpdateChildren",
+          state.kind == 1 ? "GridBuilderItemUpdateChildren"
+                          : "ListBuilderItemUpdateChildren",
           builder->id, index);
   return updated;
 }
@@ -271,33 +277,31 @@ Dart_Handle RebuildBuilderItemContent(RuntimeHolder* holder, AppNode* builder,
 bool SyncAppServiceBuilders(RuntimeHolder* holder) {
   if (g_page == nullptr || holder == nullptr) return false;
   const RuntimeCallbacks& cb = CallbacksOf(holder);
-  AppNode* root = FindNode(g_page->root_id);
+  DomNode* root = FindNode(g_page->root_id);
   if (root != nullptr) ResolveStyles(root, nullptr);
   if (root != nullptr) ComputeInlineWhitespace(root);
   bool changed = false;
-  std::vector<AppNode*> builders;
-  builders.reserve(g_builders_by_address.size());
-  for (const auto& entry : g_builders_by_address) {
+  std::vector<DomNode*> builders;
+  builders.reserve(g_page->builders.by_address.size());
+  for (const auto& entry : g_page->builders.by_address) {
     if (entry.second != nullptr) builders.push_back(entry.second);
   }
-  for (AppNode* builder : builders) {
-    if (builder == nullptr || builder->released || builder->builder_p == nullptr) {
-      continue;
-    }
-    Dart_Handle builder_widget =
-        Dart_HandleFromPersistent(builder->builder_p);
-    const bool grid = builder->builder_kind == 1;
+  for (DomNode* builder : builders) {
+    if (builder == nullptr || builder->released) continue;
+    NodeBuilder& state = BuilderOf(builder);
+    if (state.builder_p == nullptr) continue;
+    Dart_Handle builder_widget = Dart_HandleFromPersistent(state.builder_p);
+    const bool grid = state.kind == 1;
 
     const int child_count = static_cast<int>(builder->attrs.Number(
-        "child-count",
-        static_cast<double>(builder->builder_synced_child_count)));
-    if (child_count != builder->builder_synced_child_count) {
+        "child-count", static_cast<double>(state.synced_child_count)));
+    if (child_count != state.synced_child_count) {
       auto* update = grid ? cb.grid_builder_update_child_count
                           : cb.list_builder_update_child_count;
       if (update != nullptr) {
         update(builder_widget, child_count);
-        builder->builder_child_count = child_count;
-        builder->builder_synced_child_count = child_count;
+        state.child_count = child_count;
+        state.synced_child_count = child_count;
         changed = true;
         SKY_LOG(kDebug, kLogRuntime, "%s: #%u childCount=%d",
                 grid ? "GridBuilderUpdateChildCount"
@@ -309,12 +313,12 @@ bool SyncAppServiceBuilders(RuntimeHolder* holder) {
     if (grid) {
       const int cross = std::max(
           1, static_cast<int>(builder->attrs.Number("cross-axis-count", 2.0)));
-      if (cross != builder->builder_synced_cross_axis_count) {
+      if (cross != state.synced_cross_axis_count) {
         auto* update = cb.grid_builder_update_cross_axis_count;
         if (update != nullptr) {
           update(builder_widget, cross);
-          builder->builder_cross_axis_count = cross;
-          builder->builder_synced_cross_axis_count = cross;
+          state.cross_axis_count = cross;
+          state.synced_cross_axis_count = cross;
           changed = true;
           SKY_LOG(kDebug, kLogRuntime,
                   "GridBuilderUpdateCrossAxisCount: #%u count=%d", builder->id,
@@ -323,49 +327,46 @@ bool SyncAppServiceBuilders(RuntimeHolder* holder) {
       }
       const float main_spacing =
           static_cast<float>(GridMainGap(builder));
-      if (std::fabs(main_spacing - builder->builder_synced_main_spacing) > 0.01f) {
+      if (std::fabs(main_spacing - state.synced_main_spacing) > 0.01f) {
         auto* update = cb.grid_builder_update_main_axis_spacing;
         if (update != nullptr) {
           update(builder_widget, main_spacing);
-          builder->builder_main_spacing = main_spacing;
-          builder->builder_synced_main_spacing = main_spacing;
+          state.main_spacing = main_spacing;
+          state.synced_main_spacing = main_spacing;
           changed = true;
         }
       }
       const float cross_spacing =
           static_cast<float>(GridCrossGap(builder));
-      if (std::fabs(cross_spacing - builder->builder_synced_cross_spacing) >
-          0.01f) {
+      if (std::fabs(cross_spacing - state.synced_cross_spacing) > 0.01f) {
         auto* update = cb.grid_builder_update_cross_axis_spacing;
         if (update != nullptr) {
           update(builder_widget, cross_spacing);
-          builder->builder_cross_spacing = cross_spacing;
-          builder->builder_synced_cross_spacing = cross_spacing;
+          state.cross_spacing = cross_spacing;
+          state.synced_cross_spacing = cross_spacing;
           changed = true;
         }
       }
       const float max_extent = static_cast<float>(
           builder->attrs.Number("max-cross-axis-extent", 0.0));
-      if (std::fabs(max_extent - builder->builder_synced_max_cross_extent) >
-          0.01f) {
+      if (std::fabs(max_extent - state.synced_max_cross_extent) > 0.01f) {
         auto* update = cb.grid_builder_update_max_cross_axis_extent;
         if (update != nullptr) {
           update(builder_widget, max_extent);
-          builder->builder_max_cross_extent = max_extent;
-          builder->builder_synced_max_cross_extent = max_extent;
+          state.max_cross_extent = max_extent;
+          state.synced_max_cross_extent = max_extent;
           changed = true;
         }
       }
     } else {
       const float child_height =
           static_cast<float>(builder->attrs.Number("child-height", 0.0));
-      if (std::fabs(child_height - builder->builder_synced_child_height) >
-          0.01f) {
+      if (std::fabs(child_height - state.synced_child_height) > 0.01f) {
         auto* update = cb.list_builder_update_child_height;
         if (update != nullptr) {
           update(builder_widget, child_height);
-          builder->builder_child_height = child_height;
-          builder->builder_synced_child_height = child_height;
+          state.child_height = child_height;
+          state.synced_child_height = child_height;
           changed = true;
           SKY_LOG(kDebug, kLogRuntime,
                   "ListBuilderUpdateChildHeight: #%u height=%g", builder->id,
@@ -376,13 +377,13 @@ bool SyncAppServiceBuilders(RuntimeHolder* holder) {
 
     const uint32_t background =
         builder->style.has_background ? builder->style.background : 0u;
-    if (background != builder->builder_synced_background) {
+    if (background != state.synced_background) {
       auto* update = grid ? cb.grid_builder_update_background_color
                           : cb.list_builder_update_background_color;
       if (update != nullptr) {
         update(builder_widget, background);
-        builder->builder_background = background;
-        builder->builder_synced_background = background;
+        state.background = background;
+        state.synced_background = background;
         changed = true;
       }
     }
@@ -390,26 +391,26 @@ bool SyncAppServiceBuilders(RuntimeHolder* holder) {
     // Item content/index changes.  Metadata updates above keep Flutter's
     // sliver window in sync; content updates use the item-level callbacks.
     std::vector<int> indexes;
-    indexes.reserve(builder->builder_items.size());
-    for (const auto& entry : builder->builder_items) {
+    indexes.reserve(state.items.size());
+    for (const auto& entry : state.items) {
       indexes.push_back(entry.first);
     }
     std::sort(indexes.begin(), indexes.end());
     int content_updates = 0;
     std::vector<int> removed;
     for (int index : indexes) {
-      auto item_handle = builder->builder_items.find(index);
-      if (item_handle == builder->builder_items.end()) continue;
-      AppNode* item = nullptr;
-      auto node_entry = builder->builder_item_nodes.find(index);
-      if (node_entry != builder->builder_item_nodes.end()) item = node_entry->second;
+      auto item_handle = state.items.find(index);
+      if (item_handle == state.items.end()) continue;
+      DomNode* item = nullptr;
+      auto node_entry = state.item_nodes.find(index);
+      if (node_entry != state.item_nodes.end()) item = node_entry->second;
       if (item == nullptr || item->released) {
         item = FindBuilderItemNode(builder, index);
         if (item == nullptr) {
           removed.push_back(index);
           continue;
         }
-        builder->builder_item_nodes[index] = item;
+        state.item_nodes[index] = item;
       }
       const int declared_index = static_cast<int>(
           item->attrs.Number("index", static_cast<double>(index)));
@@ -426,32 +427,32 @@ bool SyncAppServiceBuilders(RuntimeHolder* holder) {
         }
       }
       const uint64_t signature = NodeContentSignature(item);
-      auto signature_entry = builder->builder_item_signatures.find(index);
-      if (signature_entry == builder->builder_item_signatures.end() ||
+      auto signature_entry = state.item_signatures.find(index);
+      if (signature_entry == state.item_signatures.end() ||
           signature_entry->second != signature) {
         Dart_Handle updated = RebuildBuilderItemContent(
             holder, builder, index, item,
             Dart_HandleFromPersistent(item_handle->second));
         if (updated != nullptr) {
           Dart_DeletePersistentHandle(item_handle->second);
-          builder->builder_items[index] = Dart_NewPersistentHandle(updated);
+          state.items[index] = Dart_NewPersistentHandle(updated);
           content_updates++;
           changed = true;
         }
       }
     }
     for (int index : removed) {
-      auto item = builder->builder_items.find(index);
-      if (item == builder->builder_items.end()) continue;
+      auto item = state.items.find(index);
+      if (item == state.items.end()) continue;
       auto* remove =
           grid ? cb.grid_builder_remove_child : cb.list_builder_remove_child;
       if (remove != nullptr) {
         remove(builder_widget, Dart_HandleFromPersistent(item->second));
       }
       Dart_DeletePersistentHandle(item->second);
-      builder->builder_items.erase(item);
-      builder->builder_item_nodes.erase(index);
-      builder->builder_item_signatures.erase(index);
+      state.items.erase(item);
+      state.item_nodes.erase(index);
+      state.item_signatures.erase(index);
       changed = true;
       SKY_LOG(kDebug, kLogRuntime, "%s: #%u remove index=%d",
               grid ? "GridBuilderRemoveChild" : "ListBuilderRemoveChild",
@@ -464,10 +465,10 @@ bool SyncAppServiceBuilders(RuntimeHolder* holder) {
                                    : cb.list_builder_update_children;
       if (update_children != nullptr) {
         std::vector<Dart_Handle> handles;
-        handles.reserve(builder->builder_items.size());
+        handles.reserve(state.items.size());
         for (int index : indexes) {
-          auto item = builder->builder_items.find(index);
-          if (item == builder->builder_items.end()) continue;
+          auto item = state.items.find(index);
+          if (item == state.items.end()) continue;
           handles.push_back(Dart_HandleFromPersistent(item->second));
         }
         Dart_Handle list =

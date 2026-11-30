@@ -12,12 +12,12 @@ float MemberNumber(const rapidjson::Value& object, const char* key,
 int Utf8CodepointCount(const std::string& text);
 uint32_t MemberUint(const rapidjson::Value& object, const char* key, uint32_t fallback);
 void ApplyOperation(const rapidjson::Value& op);
-void ClampInputState(AppNode* node);
-void CollapseInputSelection(AppNode* node);
+void ClampInputState(DomNode* node);
+void CollapseInputSelection(DomNode* node);
 void CollectGarbage();
 void DumpTree(bool elements);
 void NotifyAccessibilitySink(int32_t kind, int32_t value);
-void NotifyInputState(AppNode* node);
+void NotifyInputState(DomNode* node);
 void RelaunchApp(uint8_t open_type);
 void SendMessageToRunner(const std::string& message);
 void SetUserGesture(bool in_progress);

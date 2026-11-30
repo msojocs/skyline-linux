@@ -5,7 +5,7 @@
 
 namespace appservice {
 
-void DebugDumpNode(const AppNode* node, int depth) {
+void DebugDumpNode(const DomNode* node, int depth) {
   if (node == nullptr) return;
   std::string dump_text;
   if (node->tag == "text") {
@@ -37,7 +37,7 @@ void DebugDumpNode(const AppNode* node, int depth) {
           static_cast<double>(node->measured_w),
           static_cast<double>(node->measured_h),
           static_cast<long>(node->address), dump_text.c_str());
-  for (const AppNode* child : node->children) {
+  for (const DomNode* child : node->children) {
     if (child->released) continue;
     DebugDumpNode(child, depth + 1);
   }
@@ -107,7 +107,7 @@ bool SameGradient(const AppStyle& a, const AppStyle& b) {
   return true;
 }
 
-bool StyleNeedsRebuild(const AppNode* node, const AppStyle& before,
+bool StyleNeedsRebuild(const NodeHandles& handles, const AppStyle& before,
                        const AppStyle& after) {
   if (before.display_none != after.display_none) return true;
   if (before.clip != after.clip) return true;
@@ -124,39 +124,40 @@ bool StyleNeedsRebuild(const AppNode* node, const AppStyle& before,
   if (before.font_families != after.font_families) return true;
   // Presence changes can be handled in place once the corresponding widget
   // handles already exist (notably during an opacity/background transition).
-  if (node->decorated_box_p == nullptr &&
+  if (handles.decorated_box_p == nullptr &&
       before.has_background != after.has_background) {
     return true;
   }
-  if (node->decorated_box_p == nullptr &&
+  if (handles.decorated_box_p == nullptr &&
       HasBorder(before) != HasBorder(after)) {
     return true;
   }
-  if (node->opacity_widget_p == nullptr &&
+  if (handles.opacity_widget_p == nullptr &&
       (before.opacity < 0.999) != (after.opacity < 0.999)) {
     return true;
   }
-  if (node->decorated_box_p == nullptr && before.has_shadow != after.has_shadow) {
+  if (handles.decorated_box_p == nullptr &&
+      before.has_shadow != after.has_shadow) {
     return true;
   }
-  if (node->decorated_box_p == nullptr &&
+  if (handles.decorated_box_p == nullptr &&
       before.has_gradient != after.has_gradient) {
     return true;
   }
-  if (node->decorated_box_p == nullptr && RadiiChanged(before, after)) {
+  if (handles.decorated_box_p == nullptr && RadiiChanged(before, after)) {
     return true;
   }
   return false;
 }
 
-void SnapshotNode(AppNode* node) {
+void SnapshotNode(DomNode* node) {
   if (node == nullptr) return;
   node->previous_style = node->style;
   node->has_previous_style = true;
   if (node->tag == "text") {
     node->previous_text = NodeNormalizedText(node);
   }
-  for (AppNode* child : node->children) SnapshotNode(child);
+  for (DomNode* child : node->children) SnapshotNode(child);
 }
 
 // True when a style diff can change box metrics.  Paint-only changes (colour,
@@ -237,7 +238,7 @@ struct TextUpdateCallbacks {
 bool ApplyTargetedUpdates(RuntimeHolder* holder) {
   SKY_DCHECK_UI_THREAD();
   if (g_page == nullptr || g_page->root_node == nullptr) return false;
-  AppNode* root = FindNode(g_page->root_id);
+  DomNode* root = FindNode(g_page->root_id);
   if (root == nullptr) return false;
 
   const RuntimeCallbacks& cb = CallbacksOf(holder);
@@ -278,12 +279,13 @@ bool ApplyTargetedUpdates(RuntimeHolder* holder) {
   // closed position and taps/scroll inside it miss.
   bool rects_dirty = false;
 
-  std::vector<AppNode*> pending;
+  std::vector<DomNode*> pending;
   pending.push_back(root);
   while (!pending.empty()) {
-    AppNode* node = pending.back();
+    DomNode* node = pending.back();
     pending.pop_back();
-    for (AppNode* child : node->children) {
+    NodeHandles& handles = HandlesOf(node);
+    for (DomNode* child : node->children) {
       if (!child->released) pending.push_back(child);
     }
     if (!node->has_previous_style) {
@@ -292,7 +294,7 @@ bool ApplyTargetedUpdates(RuntimeHolder* holder) {
       rebuild = true;
       continue;
     }
-    if (StyleNeedsRebuild(node, node->previous_style, node->style)) {
+    if (StyleNeedsRebuild(handles, node->previous_style, node->style)) {
       rebuild = true;
       continue;
     }
@@ -329,8 +331,9 @@ bool ApplyTargetedUpdates(RuntimeHolder* holder) {
         layout_needed = true;
       }
       if (any) {
-        if (node->text_span_p == nullptr || node->text_widget_p == nullptr ||
-            text.text == nullptr || text.apply == nullptr) {
+        if (handles.text_span_p == nullptr ||
+            handles.text_widget_p == nullptr || text.text == nullptr ||
+            text.apply == nullptr) {
           // Update the style baseline even though this node has no text widget
           // (raw text runs are painted by their owning <text>).  Without this
           // every transition tick requests another rebuild and the
@@ -340,8 +343,8 @@ bool ApplyTargetedUpdates(RuntimeHolder* holder) {
           rebuild = true;
           continue;
         }
-        Dart_Handle span = Dart_HandleFromPersistent(node->text_span_p);
-        Dart_Handle widget = Dart_HandleFromPersistent(node->text_widget_p);
+        Dart_Handle span = Dart_HandleFromPersistent(handles.text_span_p);
+        Dart_Handle widget = Dart_HandleFromPersistent(handles.text_widget_p);
         if (text_changed) {
           Dart_Handle value = Dart_NewStringFromCString(text_value.c_str());
           if (!Dart_IsError(value)) text.text(span, value);
@@ -373,9 +376,9 @@ bool ApplyTargetedUpdates(RuntimeHolder* holder) {
         text.apply(widget, 1);
       }
     } else {
-      if (node->decorated_box_p != nullptr) {
+      if (handles.decorated_box_p != nullptr) {
         Dart_Handle decorated =
-            Dart_HandleFromPersistent(node->decorated_box_p);
+            Dart_HandleFromPersistent(handles.decorated_box_p);
         // A removed background (e.g. the old A-Z letter losing `.selected`)
         // must clear the existing decorated box; color 0 is transparent.
         if (before.has_background != after.has_background &&
@@ -449,7 +452,7 @@ bool ApplyTargetedUpdates(RuntimeHolder* holder) {
           if (mark_paint != nullptr) mark_paint(decorated);
         }
       }
-      if (node->clip_widget_p != nullptr && RadiiChanged(before, after)) {
+      if (handles.clip_widget_p != nullptr && RadiiChanged(before, after)) {
         if (update_clip_radius == nullptr) {
           rebuild = true;
           continue;
@@ -462,23 +465,23 @@ bool ApplyTargetedUpdates(RuntimeHolder* holder) {
         const uint8_t tr_pct = CornerRadiusPercent(after, 1) ? 1 : 0;
         const uint8_t br_pct = CornerRadiusPercent(after, 2) ? 1 : 0;
         const uint8_t bl_pct = CornerRadiusPercent(after, 3) ? 1 : 0;
-        update_clip_radius(Dart_HandleFromPersistent(node->clip_widget_p), tl,
+        update_clip_radius(Dart_HandleFromPersistent(handles.clip_widget_p), tl,
                            tl, tr, tr, bl, bl, br, br, tl_pct, tl_pct, tr_pct,
                            tr_pct, bl_pct, bl_pct, br_pct, br_pct);
       }
-      if (node->opacity_widget_p != nullptr && update_opacity != nullptr &&
+      if (handles.opacity_widget_p != nullptr && update_opacity != nullptr &&
           std::fabs(before.opacity - after.opacity) > 0.001) {
         Dart_Handle opacity =
-            Dart_HandleFromPersistent(node->opacity_widget_p);
+            Dart_HandleFromPersistent(handles.opacity_widget_p);
         update_opacity(opacity, after.opacity);
       }
       if (before.pointer_events_none != after.pointer_events_none) {
         rects_dirty = true;
-        if (node->yoga_node_p != nullptr && g_page != nullptr &&
+        if (handles.yoga_node_p != nullptr && g_page != nullptr &&
             g_page->holder != nullptr) {
           auto* update = PageCallbacks().yg_node_update_pointer_events;
           if (update != nullptr) {
-            update(Dart_HandleFromPersistent(node->yoga_node_p),
+            update(Dart_HandleFromPersistent(handles.yoga_node_p),
                    after.pointer_events_none ? 1 : 0);
           }
         }
@@ -505,7 +508,7 @@ bool ApplyTargetedUpdates(RuntimeHolder* holder) {
       if (transform_changed) {
         rects_dirty = true;
       }
-      if (transform_changed && node->yoga_node_p != nullptr &&
+      if (transform_changed && handles.yoga_node_p != nullptr &&
           g_page != nullptr && g_page->holder != nullptr) {
         auto* setup = PageCallbacks().yg_node_setup_transform;
         auto* origin =
@@ -525,8 +528,7 @@ bool ApplyTargetedUpdates(RuntimeHolder* holder) {
                                    values);
             }
             Dart_TypedDataReleaseData(matrix);
-            Dart_Handle yoga =
-                Dart_HandleFromPersistent(node->yoga_node_p);
+            Dart_Handle yoga = Dart_HandleFromPersistent(handles.yoga_node_p);
             setup(yoga, matrix);
             if (origin != nullptr) {
               double origin_x = 0.0;
@@ -535,22 +537,22 @@ bool ApplyTargetedUpdates(RuntimeHolder* holder) {
                                      &origin_x, &origin_y);
               origin(yoga, origin_x, origin_y, -1.0, -1.0);
             }
-            if (node->tag == "text" && node->text_widget_p != nullptr) {
+            if (node->tag == "text" && handles.text_widget_p != nullptr) {
               auto* paragraph_mark =
                   PageCallbacks().render_paragraph_native_mark_needs_layout;
               if (paragraph_mark != nullptr) {
                 paragraph_mark(
-                    Dart_HandleFromPersistent(node->text_widget_p));
+                    Dart_HandleFromPersistent(handles.text_widget_p));
               }
             }
-            DeletePersistent(&node->transform_p);
-            node->transform_p = Dart_NewPersistentHandle(matrix);
+            DeletePersistent(&handles.transform_p);
+            handles.transform_p = Dart_NewPersistentHandle(matrix);
           }
         }
       }
-    if (node->yoga_node_p != nullptr) {
-      yoga_nodes.push_back(Dart_HandleFromPersistent(node->yoga_node_p));
-    }
+      if (handles.yoga_node_p != nullptr) {
+        yoga_nodes.push_back(Dart_HandleFromPersistent(handles.yoga_node_p));
+      }
     node->previous_style = after;
     if (node->tag == "text") {
       node->previous_text = NodeNormalizedText(node);
@@ -645,7 +647,7 @@ void RebuildAppServicePage(RuntimeHolder* holder) {
       g_page->root_connector == nullptr) {
     return;
   }
-  AppNode* root = FindNode(g_page->root_id);
+  DomNode* root = FindNode(g_page->root_id);
   if (root == nullptr) return;
 
   const RuntimeCallbacks& cb = CallbacksOf(holder);
@@ -672,7 +674,7 @@ void RebuildAppServicePage(RuntimeHolder* holder) {
   // widgets would paint empty slots while a non-opaque transition reveals it.
   // Released nodes of this page are already detached from the root, so they
   // are excluded by walking the covered pages instead of the current root.
-  std::unordered_set<AppNode*> covered;
+  std::unordered_set<DomNode*> covered;
   for (const auto& entry : g_page->page_stack) {
     CollectSubtreeNodes(FindNode(entry.root_id), &covered);
   }
@@ -697,14 +699,14 @@ void RebuildAppServicePage(RuntimeHolder* holder) {
   ResetDeferredFixedNodes();
   g_fixed_root_node = root;
   g_collect_fixed_nodes = true;
-  for (AppNode* child : root->children) {
+  for (DomNode* child : root->children) {
     if (child->released || child->style.display_none) continue;
     if (DeferFixedChild(child)) continue;
     Dart_Handle widget = BuildWidget(child, cb, false);
     if (widget != nullptr && !Dart_IsError(widget)) widgets.push_back(widget);
   }
   for (size_t i = 0; i < g_deferred_fixed_nodes.size(); i++) {
-    AppNode* fixed = g_deferred_fixed_nodes[i];
+    DomNode* fixed = g_deferred_fixed_nodes[i];
     if (fixed == nullptr || fixed->released || fixed->style.display_none) {
       continue;
     }
@@ -748,7 +750,7 @@ void RebuildAppServicePage(RuntimeHolder* holder) {
     SKY_LOG(kDebug, kLogRuntime, "flush root=%u children=%zu connector=%p",
             g_page->root_id, root->children.size(),
             static_cast<void*>(g_page->root_connector));
-    for (AppNode* child : root->children) {
+    for (DomNode* child : root->children) {
       SKY_LOG(kDebug, kLogRuntime,
               "  child #%u tag=%s released=%d display_none=%d", child->id,
               child->tag.c_str(), child->released ? 1 : 0,
@@ -809,7 +811,7 @@ void FlushAppServicePage(RuntimeHolder* holder, bool structural) {
 // -- CSS transitions and animated styles ------------------------------------
 
 struct ActiveTransition {
-  AppNode* node = nullptr;
+  DomNode* node = nullptr;
   AppStyle from;
   AppStyle to;
   uint32_t mask = 0;
@@ -959,16 +961,16 @@ void ClearTransitions() {
 
 void StartTransitions(uint32_t root_id) {
   if (g_page == nullptr || root_id == 0) return;
-  AppNode* root = FindNode(root_id);
+  DomNode* root = FindNode(root_id);
   if (root == nullptr) return;
   ResolveStyles(root, nullptr);
 
-  std::vector<AppNode*> pending;
+  std::vector<DomNode*> pending;
   pending.push_back(root);
   while (!pending.empty()) {
-    AppNode* node = pending.back();
+    DomNode* node = pending.back();
     pending.pop_back();
-    for (AppNode* child : node->children) {
+    for (DomNode* child : node->children) {
       if (!child->released) pending.push_back(child);
     }
     if (!node->has_previous_style || node->animation_override_active) continue;
@@ -1020,7 +1022,7 @@ void AdvanceTransitions(RuntimeHolder* holder) {
   const double now = SteadyNowMs();
   bool pending_animation = false;
   bool applied = false;
-  std::vector<AppNode*> finished;
+  std::vector<DomNode*> finished;
   for (ActiveTransition& transition : g_active_transitions) {
     if (transition.node == nullptr || transition.node->released) {
       finished.push_back(transition.node);
@@ -1053,7 +1055,7 @@ void AdvanceTransitions(RuntimeHolder* holder) {
   }
   if (applied) FlushAppServicePage(holder, false);
   if (!finished.empty() && !g_active_transitions.empty()) {
-    for (AppNode* node : finished) {
+    for (DomNode* node : finished) {
       if (node != nullptr) node->animation_override_active = false;
     }
     g_active_transitions.erase(
@@ -1063,7 +1065,7 @@ void AdvanceTransitions(RuntimeHolder* holder) {
                                           transition.node) != finished.end();
                        }),
         g_active_transitions.end());
-    for (AppNode* node : finished) {
+    for (DomNode* node : finished) {
       if (node != nullptr && !node->released) {
         SKY_LOG(kDebug, kLogRuntime, "transition #%u done", node->id);
       }
@@ -1085,7 +1087,7 @@ void SchedulePendingAnimatedStyles(RuntimeHolder* holder) {
           if (g_page == nullptr) return;
           if (Dart_CurrentIsolate() == nullptr && g_isolate == nullptr) return;
           DartApiScope scope;
-          AppNode* node = FindNode(entry.node_id);
+          DomNode* node = FindNode(entry.node_id);
           if (node == nullptr || node->released) return;
           AppStyle style = node->style;
           ApplyDeclarations(&style, ParseDeclarations(entry.declarations));

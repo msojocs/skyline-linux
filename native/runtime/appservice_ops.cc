@@ -45,7 +45,7 @@ float MemberNumber(const rapidjson::Value& object, const char* key,
 
 // `raw_name` comes straight from the op stream; it is stored and compared in
 // its canonical form (CanonicalAttrName).
-void ApplyNodeAttribute(AppNode* node, const char* raw_name,
+void ApplyNodeAttribute(DomNode* node, const char* raw_name,
                         const rapidjson::Value& value) {
   const std::string name =
       CanonicalAttrName(raw_name != nullptr ? raw_name : "");
@@ -90,24 +90,26 @@ void ApplyNodeAttribute(AppNode* node, const char* raw_name,
                            static_cast<uint32_t>(std::max(0.0, number)));
   } else if (node->name == "input" && name == "focus") {
     SetInputFocus(node->id, flag);
-  } else if (node->scroll_view_p != nullptr && name == "refresher-triggered") {
+  } else if (HandlesOf(node).scroll_view_p != nullptr &&
+             name == "refresher-triggered") {
     SetRefresherTriggered(node->id, flag, false);
-  } else if (node->scroll_view_p != nullptr &&
+  } else if (HandlesOf(node).scroll_view_p != nullptr &&
              (name == "refresher-two-level-triggered" ||
               name == "two-level-triggered")) {
     SetRefresherTriggered(node->id, flag, true);
-  } else if (node->snapshot_p != nullptr && g_page != nullptr &&
+  } else if (HandlesOf(node).snapshot_p != nullptr && g_page != nullptr &&
              g_page->holder != nullptr && name == "allow-snapshotting") {
     auto* update = PageCallbacks().snapshot_update_allow_snapshotting;
     if (update != nullptr) {
-      update(Dart_HandleFromPersistent(node->snapshot_p), flag ? 1 : 0);
+      update(Dart_HandleFromPersistent(HandlesOf(node).snapshot_p),
+             flag ? 1 : 0);
     }
-  } else if (IsShareElementNode(node) && node->hero_p != nullptr &&
+  } else if (IsShareElementNode(node) && HandlesOf(node).hero_p != nullptr &&
              g_page != nullptr && g_page->holder != nullptr) {
     // WXML property changes (`key`, `transition-on-gesture`, `rect-tween-type`,
     // `shuttle-on-push/pop`) update the existing SkylineHero in place instead
     // of rebuilding the page.
-    Dart_Handle hero = Dart_HandleFromPersistent(node->hero_p);
+    Dart_Handle hero = Dart_HandleFromPersistent(HandlesOf(node).hero_p);
     if (!Dart_IsError(hero) && !Dart_IsNull(hero)) {
       const RuntimeCallbacks& cb = PageCallbacks();
       // The three string properties share one signature.
@@ -131,8 +133,8 @@ void ApplyNodeAttribute(AppNode* node, const char* raw_name,
       }
     }
   }
-  if (IsShareElementNode(node) && node->hero_p == nullptr && hero_attribute &&
-      g_page != nullptr) {
+  if (IsShareElementNode(node) && HandlesOf(node).hero_p == nullptr &&
+      hero_attribute && g_page != nullptr) {
     // The builtin component forwards its props after the element was built
     // (the glass-easel observers fire before `$$` exists).  Rebuild once so
     // the Hero is materialized with the resolved tag/gesture/shuttle values.
@@ -214,7 +216,7 @@ std::string AnimatedStyleDeclarations(const rapidjson::Value& style) {
   return out;
 }
 
-void CollectAnimatedStyles(const rapidjson::Value& op, AppNode* node) {
+void CollectAnimatedStyles(const rapidjson::Value& op, DomNode* node) {
   if (g_page == nullptr || node == nullptr) return;
   const auto timeline = op.FindMember("timeline");
   if (timeline != op.MemberEnd() && timeline->value.IsArray()) {
@@ -285,71 +287,75 @@ void Utf8Insert(std::string* text, int position, const std::string& value) {
   text->insert(offset, value);
 }
 
-void ClampInputState(AppNode* node) {
+void ClampInputState(DomNode* node) {
   if (node == nullptr) return;
+  NodeInput& state = InputOf(node);
   const int length = Utf8CodepointCount(node->text);
   auto clamp = [length](int value) {
     if (value < 0) return 0;
     if (value > length) return length;
     return value;
   };
-  node->input_cursor = clamp(node->input_cursor);
-  node->input_selection_start = clamp(node->input_selection_start);
-  node->input_selection_end = clamp(node->input_selection_end);
+  state.cursor = clamp(state.cursor);
+  state.selection_start = clamp(state.selection_start);
+  state.selection_end = clamp(state.selection_end);
 }
 
-void CollapseInputSelection(AppNode* node) {
-  node->input_selection_start = node->input_cursor;
-  node->input_selection_end = node->input_cursor;
+void CollapseInputSelection(DomNode* node) {
+  NodeInput& state = InputOf(node);
+  state.selection_start = state.cursor;
+  state.selection_end = state.cursor;
 }
 
 // Replaces the current selection (or inserts at the cursor) and collapses the
 // selection after the inserted text.
-void InsertInputText(AppNode* node, const std::string& value) {
+void InsertInputText(DomNode* node, const std::string& value) {
   if (node == nullptr) return;
+  NodeInput& state = InputOf(node);
   ClampInputState(node);
-  int start = node->input_selection_start;
-  int end = node->input_selection_end;
+  int start = state.selection_start;
+  int end = state.selection_end;
   if (start > end) std::swap(start, end);
   if (start == end) {
-    start = end = node->input_cursor;
+    start = end = state.cursor;
   }
   Utf8Erase(&node->text, start, end);
   Utf8Insert(&node->text, start, value);
-  node->input_cursor = start + Utf8CodepointCount(value);
-  node->composing = false;
-  node->composition_base_text.clear();
+  state.cursor = start + Utf8CodepointCount(value);
+  state.composing = false;
+  state.composition_base_text.clear();
   CollapseInputSelection(node);
 }
 
 // IME composition preview: the uncommitted text replaces the marked range of
 // the original value until compositionEnd commits it.
-void ReplaceComposition(AppNode* node, const std::string& value) {
+void ReplaceComposition(DomNode* node, const std::string& value) {
   if (node == nullptr) return;
-  std::string text = node->composition_base_text;
-  Utf8Erase(&text, node->composition_start, node->composition_end);
-  Utf8Insert(&text, node->composition_start, value);
+  NodeInput& state = InputOf(node);
+  std::string text = state.composition_base_text;
+  Utf8Erase(&text, state.composition_start, state.composition_end);
+  Utf8Insert(&text, state.composition_start, value);
   node->text = text;
-  node->composition_text = value;
-  node->input_cursor =
-      node->composition_start + Utf8CodepointCount(value);
-  node->input_selection_start = node->composition_start;
-  node->input_selection_end = node->input_cursor;
+  state.composition_text = value;
+  state.cursor = state.composition_start + Utf8CodepointCount(value);
+  state.selection_start = state.composition_start;
+  state.selection_end = state.cursor;
 }
 
 // Mirrors the state to a real SkylineInput when one was materialized.
-void NotifyInputState(AppNode* node) {
-  if (node == nullptr || node->input_widget_p == nullptr || g_page == nullptr ||
-      g_page->holder == nullptr) {
+void NotifyInputState(DomNode* node) {
+  if (node == nullptr || HandlesOf(node).input_widget_p == nullptr ||
+      g_page == nullptr || g_page->holder == nullptr) {
     if (node != nullptr) {
       SKY_LOG(kInfo, kLogRuntime,
               "InputHoldKeyboard: id=%u hold=%d (no native input widget)",
-              node->id, node->input_hold_keyboard ? 1 : 0);
+              node->id, InputOf(node).hold_keyboard ? 1 : 0);
     }
     return;
   }
   RuntimeHolder* holder = g_page->holder;
-  Dart_Handle widget = Dart_HandleFromPersistent(node->input_widget_p);
+  Dart_Handle widget =
+      Dart_HandleFromPersistent(HandlesOf(node).input_widget_p);
   auto* value = CallbacksOf(holder).input_value;
   auto* cursor = CallbacksOf(holder).input_cursor;
   auto* selection_start = CallbacksOf(holder).input_selection_start;
@@ -359,18 +365,18 @@ void NotifyInputState(AppNode* node) {
     Dart_Handle text = Dart_NewStringFromCString(node->text.c_str());
     if (!Dart_IsError(text)) value(widget, text);
   }
-  if (cursor != nullptr) cursor(widget, node->input_cursor);
+  if (cursor != nullptr) cursor(widget, InputOf(node).cursor);
   if (selection_start != nullptr) {
-    selection_start(widget, node->input_selection_start);
+    selection_start(widget, InputOf(node).selection_start);
   }
-  if (selection_end != nullptr) selection_end(widget, node->input_selection_end);
+  if (selection_end != nullptr)
+    selection_end(widget, InputOf(node).selection_end);
   if (hold != nullptr) {
-    hold(widget, node->input_hold_keyboard ? 1 : 0);
+    hold(widget, InputOf(node).hold_keyboard ? 1 : 0);
     SKY_LOG(kInfo, kLogRuntime, "InputHoldKeyboard: id=%u hold=%d", node->id,
-            node->input_hold_keyboard ? 1 : 0);
+            InputOf(node).hold_keyboard ? 1 : 0);
   }
 }
-
 
 // ---------------------------------------------------------------------------
 // D10: DevTools automation (tree dumps, GC, snapshots, runner messages)
@@ -531,7 +537,7 @@ void TakeAppSnapshot(uint32_t request_id, double scale, bool compressed) {
 
 void SnapshotNode(uint32_t node_id, uint8_t format, uint32_t request_id) {
   SKY_DCHECK_UI_THREAD();
-  AppNode* node = FindNode(node_id);
+  DomNode* node = FindNode(node_id);
   if (node == nullptr) {
     SKY_LOG(kWarning, kLogRuntime, "node snapshot: node #%u not found",
             node_id);
@@ -539,7 +545,7 @@ void SnapshotNode(uint32_t node_id, uint8_t format, uint32_t request_id) {
   }
   // `<snapshot>` elements carry a SkylineSnapshot widget; SnapshotTakeSnapshot
   // paints it offscreen and calls back through SceneToImage.
-  if (node->snapshot_p != nullptr) {
+  if (HandlesOf(node).snapshot_p != nullptr) {
     auto* take = AutomationCallbacks().snapshot_take_snapshot;
     SKY_LOG(
         kInfo, kLogRuntime,
@@ -548,14 +554,15 @@ void SnapshotNode(uint32_t node_id, uint8_t format, uint32_t request_id) {
         take != nullptr ? "yes" : "no");
     if (take == nullptr) return;
     g_pending_node_snapshot_request.store(static_cast<int32_t>(request_id));
-    const uint8_t ok = take(Dart_HandleFromPersistent(node->snapshot_p), format,
-                            reinterpret_cast<intptr_t>(&OnNodeSnapshotResult));
+    const uint8_t ok =
+        take(Dart_HandleFromPersistent(HandlesOf(node).snapshot_p), format,
+             reinterpret_cast<intptr_t>(&OnNodeSnapshotResult));
     g_pending_node_snapshot_request.store(0);
     SKY_LOG(kInfo, kLogRuntime, "snapshot widget: node=#%u accepted=%u",
             node_id, static_cast<unsigned>(ok));
     return;
   }
-  if (node->yoga_node_p == nullptr) {
+  if (HandlesOf(node).yoga_node_p == nullptr) {
     SKY_LOG(kInfo, kLogRuntime, "node snapshot: node #%u not materialized",
             node_id);
     return;
@@ -569,7 +576,7 @@ void SnapshotNode(uint32_t node_id, uint8_t format, uint32_t request_id) {
   // YGNodeRenderObject.takeSnapshotAsync asserts that the render object is a
   // repaint boundary; DevTools asks for snapshots lazily, so enable it now.
   auto* set_boundary = AutomationCallbacks().yg_node_set_is_repaint_boundary;
-  Dart_Handle yoga = Dart_HandleFromPersistent(node->yoga_node_p);
+  Dart_Handle yoga = Dart_HandleFromPersistent(HandlesOf(node).yoga_node_p);
   if (set_boundary != nullptr) set_boundary(yoga, 1);
   take(yoga, format, static_cast<intptr_t>(request_id),
        reinterpret_cast<void*>(&OnNodeSnapshotResult));
@@ -722,66 +729,67 @@ void ApplyOperation(const rapidjson::Value& op) {
       return fallback;
     };
     const uint32_t id = MemberUint(op, "id", 0);
-    g_page->focused_input_id = id;
-    AppNode* node = FindNode(id);
+    g_page->input.focused_input_id = id;
+    DomNode* node = FindNode(id);
     if (node != nullptr) {
-      node->input_hold_keyboard = op_int("holdKeyboard",
-                                         node->input_hold_keyboard ? 1 : 0) != 0;
+      InputOf(node).hold_keyboard =
+          op_int("holdKeyboard", InputOf(node).hold_keyboard ? 1 : 0) != 0;
       const bool has_cursor = op.FindMember("cursor") != op.MemberEnd();
       const int cursor =
           op_int("cursor", has_cursor ? 0 : Utf8CodepointCount(node->text));
       const int start = op_int("selectionStart", cursor);
       const int end = op_int("selectionEnd", cursor);
-      node->input_cursor = cursor;
-      node->input_selection_start = start;
-      node->input_selection_end = end;
+      InputOf(node).cursor = cursor;
+      InputOf(node).selection_start = start;
+      InputOf(node).selection_end = end;
       ClampInputState(node);
       NotifyInputState(node);
       SetInputFocus(id, true);
     }
-    SKY_LOG(kInfo, kLogRuntime, "focus input: id=%u", g_page->focused_input_id);
+    SKY_LOG(kInfo, kLogRuntime, "focus input: id=%u",
+            g_page->input.focused_input_id);
   } else if (std::strcmp(kind, "blurInput") == 0) {
-    const uint32_t id = MemberUint(op, "id", g_page->focused_input_id);
+    const uint32_t id = MemberUint(op, "id", g_page->input.focused_input_id);
     if (id != 0) {
       SetInputFocus(id, false);
-    } else if (g_page->focused_input_id != 0) {
-      SetInputFocus(g_page->focused_input_id, false);
+    } else if (g_page->input.focused_input_id != 0) {
+      SetInputFocus(g_page->input.focused_input_id, false);
     }
-    g_page->focused_input_id = 0;
+    g_page->input.focused_input_id = 0;
     SKY_LOG(kInfo, kLogRuntime, "blur input: id=%u", id);
   } else if (std::strcmp(kind, "setSelection") == 0) {
-    AppNode* node = FindNode(MemberUint(op, "id", 0));
+    DomNode* node = FindNode(MemberUint(op, "id", 0));
     if (node != nullptr) {
       const int cursor = static_cast<int>(MemberNumber(op, "cursor", -1.0));
-      const int start = static_cast<int>(
-          MemberNumber(op, "start",
-                       cursor >= 0 ? cursor : node->input_selection_start));
-      const int end = static_cast<int>(
-          MemberNumber(op, "end", cursor >= 0 ? cursor : node->input_selection_end));
-      node->input_cursor = cursor >= 0 ? cursor : start;
-      node->input_selection_start = start;
-      node->input_selection_end = end;
+      const int start = static_cast<int>(MemberNumber(
+          op, "start", cursor >= 0 ? cursor : InputOf(node).selection_start));
+      const int end = static_cast<int>(MemberNumber(
+          op, "end", cursor >= 0 ? cursor : InputOf(node).selection_end));
+      InputOf(node).cursor = cursor >= 0 ? cursor : start;
+      InputOf(node).selection_start = start;
+      InputOf(node).selection_end = end;
       ClampInputState(node);
       NotifyInputState(node);
       SKY_LOG(kDebug, kLogRuntime,
               "setSelection: id=%u selection=[%d,%d] cursor=%d", node->id,
-              node->input_selection_start, node->input_selection_end,
-              node->input_cursor);
+              InputOf(node).selection_start, InputOf(node).selection_end,
+              InputOf(node).cursor);
     }
   } else if (std::strcmp(kind, "compositionStart") == 0 ||
              std::strcmp(kind, "compositionUpdate") == 0 ||
              std::strcmp(kind, "compositionEnd") == 0) {
-    AppNode* node = FindNode(MemberUint(op, "id", 0));
+    DomNode* node = FindNode(MemberUint(op, "id", 0));
     if (node != nullptr) {
       const bool start = std::strcmp(kind, "compositionStart") == 0;
       const bool end = std::strcmp(kind, "compositionEnd") == 0;
       if (start) {
-        node->composing = true;
-        node->composition_base_text = node->text;
-        int range_start = node->input_selection_start;
-        int range_end = node->input_selection_end;
+        InputOf(node).composing = true;
+        InputOf(node).composition_base_text = node->text;
+        int range_start = InputOf(node).selection_start;
+        int range_end = InputOf(node).selection_end;
         if (range_start > range_end) std::swap(range_start, range_end);
-        if (range_start == range_end) range_start = range_end = node->input_cursor;
+        if (range_start == range_end)
+          range_start = range_end = InputOf(node).cursor;
         const auto start_member = op.FindMember("start");
         const auto end_member = op.FindMember("end");
         if (start_member != op.MemberEnd() && start_member->value.IsInt()) {
@@ -790,17 +798,18 @@ void ApplyOperation(const rapidjson::Value& op) {
         if (end_member != op.MemberEnd() && end_member->value.IsInt()) {
           range_end = end_member->value.GetInt();
         }
-        node->composition_start = range_start;
-        node->composition_end = range_end;
+        InputOf(node).composition_start = range_start;
+        InputOf(node).composition_end = range_end;
       }
-      if (start || node->composing) {
+      if (start || InputOf(node).composing) {
         const std::string value = MemberText(op, "text");
         ReplaceComposition(node, value);
         if (end) {
-          node->composing = false;
-          node->composition_base_text.clear();
-          node->input_cursor = node->composition_start +
-                               Utf8CodepointCount(node->composition_text);
+          InputOf(node).composing = false;
+          InputOf(node).composition_base_text.clear();
+          InputOf(node).cursor =
+              InputOf(node).composition_start +
+              Utf8CodepointCount(InputOf(node).composition_text);
           CollapseInputSelection(node);
         }
         NotifyInputState(node);
@@ -809,39 +818,39 @@ void ApplyOperation(const rapidjson::Value& op) {
             "%s: id=%u text=\"%s\" cursor=%d selection=[%d,%d] value=\"%s\"",
             start ? "composition start"
                   : (end ? "composition end" : "composition update"),
-            node->id, value.c_str(), node->input_cursor,
-            node->input_selection_start, node->input_selection_end,
+            node->id, value.c_str(), InputOf(node).cursor,
+            InputOf(node).selection_start, InputOf(node).selection_end,
             node->text.c_str());
       }
     }
   } else if (std::strcmp(kind, "dispatchKey") == 0) {
-    AppNode* input = FindNode(g_page->focused_input_id);
+    DomNode* input = FindNode(g_page->input.focused_input_id);
     const char* text = MemberText(op, "text");
     if (input != nullptr && text[0] != '\0') {
       InsertInputText(input, text);
       NotifyInputState(input);
       SKY_LOG(kDebug, kLogRuntime, "dispatchKey: id=%u text=%s cursor=%d",
-              input->id, input->text.c_str(), input->input_cursor);
+              input->id, input->text.c_str(), InputOf(input).cursor);
     }
   } else if (std::strcmp(kind, "keyboardStatus") == 0) {
-    g_page->keyboard_height = MemberNumber(op, "height", 0.0);
+    g_page->input.keyboard_height = MemberNumber(op, "height", 0.0);
     const int32_t input_key = static_cast<int32_t>(MemberUint(op, "inputKey", 0));
     auto* callback = PageCallbacks().update_keyboard_status;
     if (callback != nullptr) {
-      callback(input_key, g_page->keyboard_height);
+      callback(input_key, g_page->input.keyboard_height);
       SKY_LOG(kInfo, kLogRuntime, "UpdateKeyboardStatus: key=%d height=%g",
-              input_key, g_page->keyboard_height);
+              input_key, g_page->input.keyboard_height);
     }
   } else if (std::strcmp(kind, "setScrollTop") == 0) {
-    AppNode* node = FindNode(MemberUint(op, "id", 0));
+    DomNode* node = FindNode(MemberUint(op, "id", 0));
     auto* callback = PageCallbacks().scroll_view_update_scroll_top;
     if (node != nullptr && callback != nullptr &&
-        node->scroll_view_p != nullptr) {
+        HandlesOf(node).scroll_view_p != nullptr) {
       const double value = MemberNumber(op, "value", 0.0);
       char buffer[64];
       std::snprintf(buffer, sizeof(buffer), "%g", value);
       node->attrs.Set("scroll-top", buffer);
-      callback(Dart_HandleFromPersistent(node->scroll_view_p), value);
+      callback(Dart_HandleFromPersistent(HandlesOf(node).scroll_view_p), value);
       SKY_LOG(kDebug, kLogRuntime, "appservice setScrollTop: id=%u value=%g",
               node->id, value);
     }
@@ -959,7 +968,7 @@ void ApplyOperation(const rapidjson::Value& op) {
       while (delta-- > 0 && !g_page->page_stack.empty()) {
         DeletePersistent(&g_page->root_node);
         DeletePersistent(&g_page->root_connector);
-        OpPage::PageEntry entry = g_page->page_stack.back();
+        PageState::PageEntry entry = g_page->page_stack.back();
         g_page->page_stack.pop_back();
         g_page->root_id = entry.root_id;
         g_page->root_node = entry.root_node;
@@ -1020,11 +1029,11 @@ void ApplyOperation(const rapidjson::Value& op) {
   } else if (std::strcmp(kind, "createElementDone") == 0) {
     // Reserved.
   } else if (std::strcmp(kind, "setText") == 0) {
-    AppNode* node = FindNode(MemberUint(op, "id", 0));
+    DomNode* node = FindNode(MemberUint(op, "id", 0));
     if (node != nullptr) node->text = MemberText(op, "text");
   } else if (std::strcmp(kind, "setAttribute") == 0 ||
              std::strcmp(kind, "setAttributeValue") == 0) {
-    AppNode* node = FindNode(MemberUint(op, "id", 0));
+    DomNode* node = FindNode(MemberUint(op, "id", 0));
     const auto value = op.FindMember("value");
     if (node != nullptr && value != op.MemberEnd()) {
       const char* attr = MemberText(op, "name");
@@ -1034,7 +1043,7 @@ void ApplyOperation(const rapidjson::Value& op) {
       }
     }
   } else if (std::strcmp(kind, "setAttributes") == 0) {
-    AppNode* node = FindNode(MemberUint(op, "id", 0));
+    DomNode* node = FindNode(MemberUint(op, "id", 0));
     const auto attrs = op.FindMember("attrs");
     if (node != nullptr && attrs != op.MemberEnd() &&
         attrs->value.IsObject()) {
@@ -1048,17 +1057,17 @@ void ApplyOperation(const rapidjson::Value& op) {
       }
     }
   } else if (std::strcmp(kind, "removeAttribute") == 0) {
-    AppNode* node = FindNode(MemberUint(op, "id", 0));
+    DomNode* node = FindNode(MemberUint(op, "id", 0));
     if (node != nullptr) {
       const std::string attr = CanonicalAttrName(MemberText(op, "name"));
       node->attrs.Erase(attr);
       if (IsSemanticsAttribute(attr)) UpdateNodeSemantics(node);
     }
   } else if (std::strcmp(kind, "setStyle") == 0) {
-    AppNode* node = FindNode(MemberUint(op, "id", 0));
+    DomNode* node = FindNode(MemberUint(op, "id", 0));
     if (node != nullptr) ApplyAttribute(node, "style", MemberText(op, "value"));
   } else if (std::strcmp(kind, "addClass") == 0) {
-    AppNode* node = FindNode(MemberUint(op, "id", 0));
+    DomNode* node = FindNode(MemberUint(op, "id", 0));
     if (node != nullptr) {
       const std::string klass = MemberText(op, "prefix");
       const int style_scope = static_cast<int>(MemberUint(op, "name", 0));
@@ -1078,7 +1087,7 @@ void ApplyOperation(const rapidjson::Value& op) {
       }
     }
   } else if (std::strcmp(kind, "removeClass") == 0) {
-    AppNode* node = FindNode(MemberUint(op, "id", 0));
+    DomNode* node = FindNode(MemberUint(op, "id", 0));
     if (node != nullptr) {
       const std::string klass = MemberText(op, "prefix");
       const int style_scope = static_cast<int>(MemberUint(op, "name", 0));
@@ -1099,44 +1108,44 @@ void ApplyOperation(const rapidjson::Value& op) {
       }
     }
   } else if (std::strcmp(kind, "setStyleScope") == 0) {
-    AppNode* node = FindNode(MemberUint(op, "id", 0));
+    DomNode* node = FindNode(MemberUint(op, "id", 0));
     if (node != nullptr) {
       node->style_scope = std::atoi(MemberText(op, "scope", "0"));
     }
   } else if (std::strcmp(kind, "setClass") == 0) {
-    AppNode* node = FindNode(MemberUint(op, "id", 0));
+    DomNode* node = FindNode(MemberUint(op, "id", 0));
     if (node != nullptr) {
       SetClasses(node, SplitClasses(MemberText(op, "names")));
     }
   } else if (std::strcmp(kind, "setId") == 0) {
-    AppNode* node = FindNode(MemberUint(op, "id", 0));
+    DomNode* node = FindNode(MemberUint(op, "id", 0));
     if (node != nullptr) node->attrs.Set("id", MemberText(op, "value"));
   } else if (std::strcmp(kind, "appendChild") == 0) {
-    AppNode* parent = FindNode(MemberUint(op, "id", 0));
-    AppNode* child = FindNode(MemberUint(op, "child", 0));
+    DomNode* parent = FindNode(MemberUint(op, "id", 0));
+    DomNode* child = FindNode(MemberUint(op, "child", 0));
     if (parent != nullptr && child != nullptr) {
       if (child->tag == "fragment") {
-        std::vector<AppNode*> nested = child->children;
+        std::vector<DomNode*> nested = child->children;
         child->children.clear();
-        for (AppNode* item : nested) AppendChild(parent, item);
+        for (DomNode* item : nested) AppendChild(parent, item);
       } else {
         AppendChild(parent, child);
       }
     }
   } else if (std::strcmp(kind, "insertBefore") == 0) {
-    AppNode* parent = FindNode(MemberUint(op, "id", 0));
-    AppNode* child = FindNode(MemberUint(op, "child", 0));
-    AppNode* before = FindNode(MemberUint(op, "before", 0));
+    DomNode* parent = FindNode(MemberUint(op, "id", 0));
+    DomNode* child = FindNode(MemberUint(op, "child", 0));
+    DomNode* before = FindNode(MemberUint(op, "before", 0));
     if (parent != nullptr && child != nullptr) {
       InsertBefore(parent, child, before);
     }
   } else if (std::strcmp(kind, "removeChild") == 0) {
-    AppNode* parent = FindNode(MemberUint(op, "id", 0));
-    AppNode* child = FindNode(MemberUint(op, "child", 0));
+    DomNode* parent = FindNode(MemberUint(op, "id", 0));
+    DomNode* child = FindNode(MemberUint(op, "child", 0));
     RemoveChild(parent, child);
   } else if (std::strcmp(kind, "replaceChild") == 0) {
-    AppNode* parent = FindNode(MemberUint(op, "id", 0));
-    AppNode* child = FindNode(MemberUint(op, "child", 0));
+    DomNode* parent = FindNode(MemberUint(op, "id", 0));
+    DomNode* child = FindNode(MemberUint(op, "child", 0));
     const auto index_member = op.FindMember("index");
     if (parent != nullptr && child != nullptr) {
       DetachFromParent(child);
@@ -1153,9 +1162,9 @@ void ApplyOperation(const rapidjson::Value& op) {
       child->parent = parent;
     }
   } else if (std::strcmp(kind, "splice") == 0) {
-    AppNode* parent = FindNode(MemberUint(op, "id", 0));
+    DomNode* parent = FindNode(MemberUint(op, "id", 0));
     const auto items_member = op.FindMember("items");
-    std::vector<AppNode*> items;
+    std::vector<DomNode*> items;
     if (items_member != op.MemberEnd() && items_member->value.IsArray()) {
       for (const rapidjson::Value& item : items_member->value.GetArray()) {
         if (item.IsUint()) items.push_back(FindNode(item.GetUint()));
@@ -1172,7 +1181,7 @@ void ApplyOperation(const rapidjson::Value& op) {
             : 0;
     Splice(parent, pos, count, items);
   } else if (std::strcmp(kind, "release") == 0) {
-    AppNode* node = FindNode(MemberUint(op, "id", 0));
+    DomNode* node = FindNode(MemberUint(op, "id", 0));
     if (node != nullptr) {
       CancelPendingImage(node);
       DetachFromParent(node);

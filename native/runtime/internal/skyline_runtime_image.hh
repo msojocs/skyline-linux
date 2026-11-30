@@ -4,9 +4,9 @@
 #include "skyline_runtime_appservice.hh"
 
 namespace appservice {
-bool LoadBackgroundImageForNode(AppNode* node);
-bool LoadImageForNode(AppNode* node);
-void CancelPendingImage(AppNode* node);
+bool LoadBackgroundImageForNode(DomNode* node);
+bool LoadImageForNode(DomNode* node);
+void CancelPendingImage(DomNode* node);
 void DeliverImagePayload(uint32_t request_id, std::vector<uint8_t> bytes);
 }  // namespace appservice
 

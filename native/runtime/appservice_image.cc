@@ -9,7 +9,7 @@ void DirectRenderImageDispose(intptr_t /*ptr*/) {}
 void DirectRenderImageCreate(intptr_t /*ptr*/) {}
 void DirectRenderImageLayout(intptr_t /*ptr*/, double /*w*/, double /*h*/) {}
 
-int ImageRepeatMode(const AppNode* node) {
+int ImageRepeatMode(const DomNode* node) {
   static const char* kKeys[] = {"repeat", "background-repeat"};
   for (const char* key : kKeys) {
     const std::string* value = node->attrs.Find(key);
@@ -124,15 +124,16 @@ void DirectRenderImagePaint(intptr_t ptr, Dart_Handle canvas_handle,
                             double offset_y) {
   auto found = g_image_nodes.find(ptr);
   if (found == g_image_nodes.end() || found->second == nullptr) return;
-  AppNode* node = found->second;
-  if (!node->image_dl) return;
+  DomNode* node = found->second;
+  NodeImage& state = ImageOf(node);
+  if (!state.image) return;
 
   auto* canvas = tonic::DartConverter<flutter::Canvas*>::FromDart(canvas_handle);
   SKY_LOG(kDebug, kLogRuntime,
           "image paint: ptr=0x%lx canvas=%p %dx%d size=%gx%g at (%g,%g)",
           static_cast<long>(ptr), static_cast<void*>(canvas),
-          node->image_dl->width(), node->image_dl->height(), width, height,
-          offset_x, offset_y);
+          state.image->width(), state.image->height(), width, height, offset_x,
+          offset_y);
   if (canvas == nullptr || canvas->builder() == nullptr) {
     return;
   }
@@ -169,8 +170,8 @@ void DirectRenderImagePaint(intptr_t ptr, Dart_Handle canvas_handle,
   if (const std::string* position = node->attrs.Find("object-position")) {
     if (!position->empty()) ParsePositionPair(*position, &pos_x, &pos_y);
   }
-  DrawImageInBox(canvas, node->image_dl, width, height, fit, repeat,
-                 offset_x, offset_y, pos_x, pos_y);
+  DrawImageInBox(canvas, state.image, width, height, fit, repeat, offset_x,
+                 offset_y, pos_x, pos_y);
 }
 
 // CSS background-image painting through NewDecoratedBox's onPaint callback.
@@ -215,8 +216,9 @@ void BackgroundImagePaint(intptr_t ptr, Dart_Handle canvas_handle, double left,
                           Dart_Handle /*path*/) {
   auto found = g_background_image_nodes.find(ptr);
   if (found == g_background_image_nodes.end() || found->second == nullptr) return;
-  AppNode* node = found->second;
-  if (!node->background_image_dl) return;
+  DomNode* node = found->second;
+  NodeImage& state = ImageOf(node);
+  if (!state.background_image) return;
   auto* canvas = tonic::DartConverter<flutter::Canvas*>::FromDart(canvas_handle);
   if (canvas == nullptr || canvas->builder() == nullptr) return;
   const double width = std::max(0.0, right - left);
@@ -224,11 +226,11 @@ void BackgroundImagePaint(intptr_t ptr, Dart_Handle canvas_handle, double left,
   double dest_w = 0.0;
   double dest_h = 0.0;
   const bool size_override = ResolveBackgroundSize(
-      node->style, node->background_image_dl->width(),
-      node->background_image_dl->height(), width, height, &dest_w, &dest_h);
-  DrawImageInBox(canvas, node->background_image_dl, width, height,
-                 node->style.background_fit, node->style.background_repeat, left,
-                 top, node->style.background_position_x,
+      node->style, state.background_image->width(),
+      state.background_image->height(), width, height, &dest_w, &dest_h);
+  DrawImageInBox(canvas, state.background_image, width, height,
+                 node->style.background_fit, node->style.background_repeat,
+                 left, top, node->style.background_position_x,
                  node->style.background_position_y, size_override, dest_w,
                  dest_h);
 }
@@ -281,16 +283,17 @@ bool SourceLooksLikeSvg(const std::string& source, const uint8_t* data,
   return index + 4 <= size && std::memcmp(data + index, "<svg", 4) == 0;
 }
 
-void AssignNodeImage(AppNode* node, const sk_sp<flutter::DlImage>& image,
+void AssignNodeImage(DomNode* node, const sk_sp<flutter::DlImage>& image,
                      bool background) {
+  NodeImage& state = ImageOf(node);
   sk_sp<flutter::DlImage>& target =
-      background ? node->background_image_dl : node->image_dl;
+      background ? state.background_image : state.image;
   if (target && target != image) {
     RetiredImages().push_back(std::move(target));
   }
   target = image;
-  node->image_loaded = true;
-  node->image_pending = false;
+  state.loaded = true;
+  state.pending = false;
   SKY_LOG(kDebug, kLogRuntime, "image #%u: %s (%dx%d)", node->id,
           background ? "background image" : "image", image ? image->width() : 0,
           image ? image->height() : 0);
@@ -328,7 +331,7 @@ void MarkNodeImageDirty(intptr_t address, RuntimeHolder* holder) {
     DartApiScope scope;
     auto found = g_image_nodes.find(address);
     if (found == g_image_nodes.end() || found->second == nullptr) return;
-    Dart_PersistentHandle widget = found->second->image_widget_p;
+    Dart_PersistentHandle widget = HandlesOf(found->second).image_widget_p;
     if (widget == nullptr) return;
     auto* mark = CallbacksOf(holder).image_mark_need_paint;
     if (mark != nullptr) mark(Dart_HandleFromPersistent(widget));
@@ -338,13 +341,13 @@ void MarkNodeImageDirty(intptr_t address, RuntimeHolder* holder) {
 struct PendingImageRequest {
   RuntimeHolder* holder = nullptr;
   std::string source;
-  std::vector<AppNode*> nodes;
+  std::vector<DomNode*> nodes;
   // True while the request is proxied through the DevTools pageframe fetch.
   bool via_shell = false;
 };
 
 struct PendingSvgRequest {
-  AppNode* node = nullptr;
+  DomNode* node = nullptr;
   RuntimeHolder* holder = nullptr;
   bool background = false;
 };
@@ -357,36 +360,39 @@ int32_t g_next_svg_request_id = kSvgRequestIdBase;
 
 void RebuildAppServicePage(RuntimeHolder* holder);
 
-void CancelNetworkImage(AppNode* node) {
-  if (!node->image_pending || node->image_request_id == 0) return;
-  auto found = g_pending_image_requests.find(node->image_request_id);
+void CancelNetworkImage(DomNode* node) {
+  NodeImage& state = ImageOf(node);
+  if (!state.pending || state.request_id == 0) return;
+  auto found = g_pending_image_requests.find(state.request_id);
   if (found != g_pending_image_requests.end()) {
     auto& nodes = found->second.nodes;
     nodes.erase(std::remove(nodes.begin(), nodes.end(), node), nodes.end());
     if (nodes.empty()) {
       SKY_LOG(kDebug, kLogRuntime, "image request %u cancelled (%s)",
-              node->image_request_id, found->second.source.c_str());
+              state.request_id, found->second.source.c_str());
       g_pending_image_by_source.erase(found->second.source);
       RuntimeHolder* holder = found->second.holder;
       if (holder != nullptr) {
         auto* cancel = CallbacksOf(holder).cancel_request_http_resource;
-        if (cancel != nullptr) cancel(node->image_request_id);
+        if (cancel != nullptr) cancel(state.request_id);
       }
       g_pending_image_requests.erase(found);
     }
   }
-  node->image_pending = false;
-  node->image_request_id = 0;
+  state.pending = false;
+  state.request_id = 0;
 }
 
-void CancelPendingImage(AppNode* node) {
-  if (node == nullptr) return;
+void CancelPendingImage(DomNode* node) {
+  // A node that never loaded an image has nothing to cancel.
+  if (node == nullptr || FindImage(node) == nullptr) return;
+  NodeImage& state = ImageOf(node);
   CancelNetworkImage(node);
-  node->image_source.clear();
-  node->image_loaded = false;
-  node->image_failed = false;
-  node->image_pending = false;
-  if (node->image_dl) RetiredImages().push_back(std::move(node->image_dl));
+  state.source.clear();
+  state.loaded = false;
+  state.failed = false;
+  state.pending = false;
+  if (state.image) RetiredImages().push_back(std::move(state.image));
 }
 
 void OnSvgToRgbaResponse(intptr_t /*runtime_ptr*/, intptr_t /*ptr*/, int32_t id,
@@ -395,7 +401,7 @@ void OnSvgToRgbaResponse(intptr_t /*runtime_ptr*/, intptr_t /*ptr*/, int32_t id,
   if (found == g_pending_svg_requests.end()) return;
   PendingSvgRequest pending = found->second;
   g_pending_svg_requests.erase(found);
-  AppNode* node = pending.node;
+  DomNode* node = pending.node;
   if (node == nullptr || node->released) return;
 
   std::vector<uint8_t> bytes;
@@ -416,19 +422,20 @@ void OnSvgToRgbaResponse(intptr_t /*runtime_ptr*/, intptr_t /*ptr*/, int32_t id,
     SKY_LOG(kInfo, kLogRuntime,
             "image #%u: SVG payload unusable (%dx%d, %zu bytes)", node->id,
             width, height, bytes.size());
-    node->image_failed = true;
-    node->image_pending = false;
+    ImageOf(node).failed = true;
+    ImageOf(node).pending = false;
     return;
   }
-  CacheImage(node->image_source, image);
+  CacheImage(ImageOf(node).source, image);
   AssignNodeImage(node, image, pending.background);
   if (!pending.background) MarkNodeImageDirty(node->address, pending.holder);
-  RepaintAfterImage(pending.holder, pending.background,
-                    pending.background ? node->decorated_box_p : nullptr);
+  RepaintAfterImage(
+      pending.holder, pending.background,
+      pending.background ? HandlesOf(node).decorated_box_p : nullptr);
 }
 
 // Hands an SVG payload to package:skyline's `SvgToRgba` callback.
-bool StartSvgDecode(AppNode* node, const std::string& source,
+bool StartSvgDecode(DomNode* node, const std::string& source,
                     const std::vector<uint8_t>& bytes, bool background,
                     RuntimeHolder* holder) {
   if (holder == nullptr || node == nullptr) return false;
@@ -454,9 +461,9 @@ bool StartSvgDecode(AppNode* node, const std::string& source,
   if (Dart_IsError(url)) return false;
   const int32_t id = ++g_next_svg_request_id;
   g_pending_svg_requests[id] = PendingSvgRequest{node, holder, background};
-  node->image_pending = true;
-  node->image_source = source;
-  node->image_target_background = background;
+  ImageOf(node).pending = true;
+  ImageOf(node).source = source;
+  ImageOf(node).target_background = background;
   SKY_LOG(kDebug, kLogRuntime, "image #%u: SVG %s (request=%d)", node->id,
           source.c_str(), id);
   svg(node->address, 1.0, id, url, raw, 0.0, 0.0,
@@ -541,10 +548,11 @@ void DeliverImagePayload(uint32_t request_id, std::vector<uint8_t> bytes) {
   g_pending_image_by_source.erase(pending.source);
 
   if (bytes.empty()) {
-    for (AppNode* node : pending.nodes) {
-      if (node != nullptr && !node->released && node->image_source == pending.source) {
-        node->image_failed = true;
-        node->image_pending = false;
+    for (DomNode* node : pending.nodes) {
+      if (node != nullptr && !node->released &&
+          ImageOf(node).source == pending.source) {
+        ImageOf(node).failed = true;
+        ImageOf(node).pending = false;
       }
     }
     return;
@@ -552,25 +560,26 @@ void DeliverImagePayload(uint32_t request_id, std::vector<uint8_t> bytes) {
   if (SourceLooksLikeSvg(pending.source, bytes.data(), bytes.size())) {
     // SVG rasterization is per-node (it needs a Dart isolate scope), but the
     // payload is fetched only once.
-    for (AppNode* node : pending.nodes) {
+    for (DomNode* node : pending.nodes) {
       if (node == nullptr || node->released ||
-          node->image_source != pending.source) {
+          ImageOf(node).source != pending.source) {
         continue;
       }
-      node->image_pending = false;
+      ImageOf(node).pending = false;
       DartApiScope scope;
-      StartSvgDecode(node, pending.source, bytes, node->image_target_background,
-                     pending.holder);
+      StartSvgDecode(node, pending.source, bytes,
+                     ImageOf(node).target_background, pending.holder);
     }
     return;
   }
 
   sk_sp<flutter::DlImage> image = DecodeEncodedImage(bytes.data(), bytes.size());
   if (!image) {
-    for (AppNode* node : pending.nodes) {
-      if (node != nullptr && !node->released && node->image_source == pending.source) {
-        node->image_failed = true;
-        node->image_pending = false;
+    for (DomNode* node : pending.nodes) {
+      if (node != nullptr && !node->released &&
+          ImageOf(node).source == pending.source) {
+        ImageOf(node).failed = true;
+        ImageOf(node).pending = false;
       }
     }
     SKY_LOG(kInfo, kLogRuntime, "network payload unusable (%zu bytes)",
@@ -581,16 +590,16 @@ void DeliverImagePayload(uint32_t request_id, std::vector<uint8_t> bytes) {
   bool any_background = false;
   Dart_PersistentHandle decorated = nullptr;
   bool any = false;
-  for (AppNode* node : pending.nodes) {
+  for (DomNode* node : pending.nodes) {
     if (node == nullptr || node->released ||
-        node->image_source != pending.source) {
+        ImageOf(node).source != pending.source) {
       continue;
     }
-    AssignNodeImage(node, image, node->image_target_background);
+    AssignNodeImage(node, image, ImageOf(node).target_background);
     any = true;
-    if (node->image_target_background) {
+    if (ImageOf(node).target_background) {
       any_background = true;
-      decorated = node->decorated_box_p;
+      decorated = HandlesOf(node).decorated_box_p;
     } else {
       // Also refresh the widget on routes covered by the current page (the
       // list under a non-opaque custom route); a page rebuild would not.
@@ -603,19 +612,20 @@ void DeliverImagePayload(uint32_t request_id, std::vector<uint8_t> bytes) {
   if (any) RepaintAfterImage(pending.holder, any_background, decorated);
 }
 
-bool StartNetworkImage(AppNode* node, const std::string& source,
+bool StartNetworkImage(DomNode* node, const std::string& source,
                        bool background, RuntimeHolder* holder) {
-  if (node->image_pending) return false;
+  NodeImage& state = ImageOf(node);
+  if (state.pending) return false;
   const bool via_shell = ShellHttpAvailable();
   if (!via_shell && CallbacksOf(holder).request_http_resource == nullptr) {
     SKY_LOG(kWarning, kLogRuntime, "image #%u: RequestHttpResource missing",
             node->id);
-    node->image_failed = true;
+    state.failed = true;
     return false;
   }
-  node->image_source = source;
-  node->image_target_background = background;
-  node->image_pending = true;
+  state.source = source;
+  state.target_background = background;
+  state.pending = true;
 
   auto pending = g_pending_image_by_source.find(source);
   if (pending != g_pending_image_by_source.end()) {
@@ -624,7 +634,7 @@ bool StartNetworkImage(AppNode* node, const std::string& source,
         entry.nodes.end()) {
       entry.nodes.push_back(node);
     }
-    node->image_request_id = pending->second;
+    state.request_id = pending->second;
     SKY_LOG(kDebug, kLogRuntime,
             "image #%u: join pending fetch %s (request=%u)", node->id,
             source.c_str(), pending->second);
@@ -632,7 +642,7 @@ bool StartNetworkImage(AppNode* node, const std::string& source,
   }
 
   const uint32_t request_id = ++g_next_image_request_id;
-  node->image_request_id = request_id;
+  state.request_id = request_id;
   PendingImageRequest entry;
   entry.holder = holder;
   entry.source = source;
@@ -737,11 +747,11 @@ bool DecodeDataUri(const std::string& uri, std::vector<uint8_t>* out) {
   return !out->empty();
 }
 
-bool LoadImageSource(AppNode* node, const std::string& source, bool background,
+bool LoadImageSource(DomNode* node, const std::string& source, bool background,
                      RuntimeHolder* holder) {
   if (source.empty()) {
     SKY_LOG(kInfo, kLogRuntime, "image #%u: no source", node->id);
-    node->image_failed = true;
+    ImageOf(node).failed = true;
     return false;
   }
   auto cached = ImageCache().find(source);
@@ -760,7 +770,7 @@ bool LoadImageSource(AppNode* node, const std::string& source, bool background,
     std::vector<uint8_t> bytes;
     if (!DecodeDataUri(source, &bytes)) {
       SKY_LOG(kInfo, kLogRuntime, "image #%u: bad data URI", node->id);
-      node->image_failed = true;
+      ImageOf(node).failed = true;
       return false;
     }
     if (SourceLooksLikeSvg(source, bytes.data(), bytes.size())) {
@@ -771,7 +781,7 @@ bool LoadImageSource(AppNode* node, const std::string& source, bool background,
     if (!image) {
       SKY_LOG(kWarning, kLogRuntime, "image #%u: cannot decode data URI",
               node->id);
-      node->image_failed = true;
+      ImageOf(node).failed = true;
       return false;
     }
     CacheImage(source, image);
@@ -794,7 +804,7 @@ bool LoadImageSource(AppNode* node, const std::string& source, bool background,
     }
     SKY_LOG(kWarning, kLogRuntime, "image #%u: cannot read %s", node->id,
             resolved.c_str());
-    node->image_failed = true;
+    ImageOf(node).failed = true;
     return false;
   }
   if (SourceLooksLikeSvg(source, bytes.data(), bytes.size())) {
@@ -804,7 +814,7 @@ bool LoadImageSource(AppNode* node, const std::string& source, bool background,
   if (!image) {
     SKY_LOG(kWarning, kLogRuntime, "image #%u: cannot decode %s", node->id,
             source.c_str());
-    node->image_failed = true;
+    ImageOf(node).failed = true;
     return false;
   }
   CacheImage(source, image);
@@ -822,25 +832,26 @@ bool LoadImageSource(AppNode* node, const std::string& source, bool background,
   return true;
 }
 
-bool LoadImageForNode(AppNode* node) {
-  if (node->image_loaded) return true;
-  if (node->image_failed || node->image_pending) return false;
+bool LoadImageForNode(DomNode* node) {
+  NodeImage& state = ImageOf(node);
+  if (state.loaded) return true;
+  if (state.failed || state.pending) return false;
   // `url`, `imageUrl`, `image` and `path` arrive as `src`.
   const std::string source = node->attrs.Text("src", "");
   if (source.empty()) {
     SKY_LOG(kInfo, kLogRuntime, "image #%u: no src attribute", node->id);
-    node->image_failed = true;
+    state.failed = true;
     return false;
   }
   RuntimeHolder* holder = g_page != nullptr ? g_page->holder : nullptr;
   return LoadImageSource(node, source, false, holder);
 }
 
-bool LoadBackgroundImageForNode(AppNode* node) {
+bool LoadBackgroundImageForNode(DomNode* node) {
   if (node == nullptr || node->style.background_image.empty()) return false;
-  if (node->background_image_dl != nullptr || node->image_failed ||
-      node->image_pending) {
-    return node->background_image_dl != nullptr;
+  NodeImage& state = ImageOf(node);
+  if (state.background_image != nullptr || state.failed || state.pending) {
+    return state.background_image != nullptr;
   }
   RuntimeHolder* holder = g_page != nullptr ? g_page->holder : nullptr;
   return LoadImageSource(node, node->style.background_image, true, holder);

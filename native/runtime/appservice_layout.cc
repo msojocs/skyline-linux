@@ -9,14 +9,14 @@ bool IsImageName(const std::string& name);
 bool IsListBuilderName(const std::string& name);
 bool IsGridBuilderName(const std::string& name);
 bool IsScrollViewName(const std::string& name);
-bool IsShareElementNode(const AppNode* node);
-bool IsSwiperNode(const AppNode* node);
-bool LoadImageForNode(AppNode* node);
-bool LoadBackgroundImageForNode(AppNode* node);
-void CancelPendingImage(AppNode* node);
+bool IsShareElementNode(const DomNode* node);
+bool IsSwiperNode(const DomNode* node);
+bool LoadImageForNode(DomNode* node);
+bool LoadBackgroundImageForNode(DomNode* node);
+void CancelPendingImage(DomNode* node);
 void ClearTransitions();
 
-bool ImageUsesWidthFix(const AppNode* node) {
+bool ImageUsesWidthFix(const DomNode* node) {
   static const char* kKeys[] = {"mode", "object-fit"};
   for (const char* key : kKeys) {
     const std::string* value = node->attrs.Find(key);
@@ -83,7 +83,7 @@ void ResolveBoxEdges(AppStyle* style, float containing_width) {
   }
 }
 
-SizeF MeasureNode(AppNode* node, float avail_w, bool stretch_w, float avail_h,
+SizeF MeasureNode(DomNode* node, float avail_w, bool stretch_w, float avail_h,
                   bool stretch_h, float containing_w) {
   SizeF size{0.0f, 0.0f};
   if (node->released || node->style.display_none) {
@@ -166,10 +166,10 @@ SizeF MeasureNode(AppNode* node, float avail_w, bool stretch_w, float avail_h,
   // derived from the decoded bitmap rather than the CSS box.
   if (IsImageName(node->name)) {
     LoadImageForNode(node);
-    if (width >= 0.0f && ImageUsesWidthFix(node) && node->image_dl != nullptr &&
-        node->image_dl->width() > 0) {
-      const double ratio = static_cast<double>(node->image_dl->height()) /
-                           static_cast<double>(node->image_dl->width());
+    if (width >= 0.0f && ImageUsesWidthFix(node) &&
+        ImageOf(node).image != nullptr && ImageOf(node).image->width() > 0) {
+      const double ratio = static_cast<double>(ImageOf(node).image->height()) /
+                           static_cast<double>(ImageOf(node).image->width());
       const float content_width =
           std::max(0.0f, width - BorderBoxExtra(style, true));
       float height = static_cast<float>(content_width * ratio) +
@@ -208,7 +208,7 @@ SizeF MeasureNode(AppNode* node, float avail_w, bool stretch_w, float avail_h,
       float line_cross = 0.0f;
       float max_line_main = 0.0f;
       float total_cross = 0.0f;
-      for (AppNode* child : OrderedFlowChildren(node)) {
+      for (DomNode* child : OrderedFlowChildren(node)) {
         if (child == nullptr) continue;
         const SizeF measured = MeasureNode(child, content_avail_w, false, kInf, false);
         const float outer_main =
@@ -264,14 +264,14 @@ SizeF MeasureNode(AppNode* node, float avail_w, bool stretch_w, float avail_h,
       line_main = 0.0f;
       line_cross = 0.0f;
     };
-    for (AppNode* child : node->children) {
+    for (DomNode* child : node->children) {
       if (child != nullptr &&
           (child->released || child->style.display_none)) {
         child->measured_w = 0.0f;
         child->measured_h = 0.0f;
       }
     }
-    for (AppNode* child : OrderedFlowChildren(node)) {
+    for (DomNode* child : OrderedFlowChildren(node)) {
       ++flow_children;
       const int child_align = EffectiveAlign(style, child->style);
       // Block-flow text stretches to the parent's content box only when that
@@ -406,7 +406,6 @@ SizeF MeasureNode(AppNode* node, float avail_w, bool stretch_w, float avail_h,
   return SizeF{width, height};
 }
 
-
 // Resolves the item's flex base size along the main axis.  `measured_main` is
 // the intrinsic border-box size used when flex-basis is `auto`.
 float ResolveFlexBasis(const AppStyle& style,
@@ -443,14 +442,14 @@ float EffectiveFlexShrink(const AppStyle& style, bool in_scroll_view,
 
 // Defined with the widget builders below; the page-wide layout pass needs the
 // same grid packing Flutter applies so published rects match the painted cards.
-bool GridIsMasonry(const AppNode* node);
-double GridMainGap(const AppNode* node);
-double GridCrossGap(const AppNode* node);
+bool GridIsMasonry(const DomNode* node);
+double GridMainGap(const DomNode* node);
+double GridCrossGap(const DomNode* node);
 bool IsGridViewName(const std::string& name);
-void CollectListItems(AppNode* parent, std::vector<AppNode*>* out);
+void CollectListItems(DomNode* parent, std::vector<DomNode*>* out);
 
 // Available width inside a node's border box (padding included in the box).
-float ContentBoxWidth(const AppNode* node) {
+float ContentBoxWidth(const DomNode* node) {
   return std::max(0.0f, node->measured_w - BorderBoxExtra(node->style, true));
 }
 
@@ -458,7 +457,7 @@ float ContentBoxWidth(const AppNode* node) {
 // `crossAxisCount` unless `maxCrossAxisExtent` is set, in which case
 // SliverSimpleGridDelegateWithMaxCrossAxisExtent selects
 // `ceil(crossExtent / (maxExtent + spacing))`.
-int GridColumnCount(const AppNode* node, float cross_extent) {
+int GridColumnCount(const DomNode* node, float cross_extent) {
   const double max_extent = node->attrs.Number("max-cross-axis-extent", 0.0);
   if (max_extent > 0.0 && cross_extent > 0.0f) {
     const double stride = max_extent + GridCrossGap(node);
@@ -472,7 +471,7 @@ int GridColumnCount(const AppNode* node, float cross_extent) {
       1, static_cast<int>(node->attrs.Number("cross-axis-count", 2.0)));
 }
 
-float GridSlotWidth(const AppNode* node, int columns) {
+float GridSlotWidth(const DomNode* node, int columns) {
   const float content_w = ContentBoxWidth(node);
   if (columns <= 0 || content_w <= 0.0f) {
     return std::max(0.0f, node->measured_w);
@@ -496,11 +495,9 @@ float GridSlotWidth(const AppNode* node, int columns) {
 // positioned descendants (the padding box of the nearest positioned ancestor,
 // CSS 2.1 §10.1).  A negative width means "not established yet": the starting
 // node becomes the containing block.
-void LayoutNode(AppNode* node, float x, float y, float w, float h,
-                std::vector<NodeMetric>* metrics, float abs_x,
-                float abs_y, float cb_abs_x,
-                float cb_abs_y, float cb_w,
-                float cb_h) {
+void LayoutNode(DomNode* node, float x, float y, float w, float h,
+                std::vector<NodeMetric>* metrics, float abs_x, float abs_y,
+                float cb_abs_x, float cb_abs_y, float cb_w, float cb_h) {
   node->abs_x = abs_x;
   node->abs_y = abs_y;
   static const uint32_t debug_node_id = [] {
@@ -558,7 +555,7 @@ void LayoutNode(AppNode* node, float x, float y, float w, float h,
     }
     if (current < 0) current = 0;
     int index = 0;
-    for (AppNode* child : node->children) {
+    for (DomNode* child : node->children) {
       if (child == nullptr || child->released || child->style.display_none) {
         continue;
       }
@@ -579,7 +576,7 @@ void LayoutNode(AppNode* node, float x, float y, float w, float h,
   // card is stacked in a single column at x≈0 and the mirrored hit test never
   // reaches the right-hand column.
   if (IsGridViewName(node->name)) {
-    std::vector<AppNode*> items;
+    std::vector<DomNode*> items;
     CollectListItems(node, &items);
     if (!items.empty()) {
       const bool masonry = GridIsMasonry(node);
@@ -628,7 +625,7 @@ void LayoutNode(AppNode* node, float x, float y, float w, float h,
         }
       }
       for (size_t i = 0; i < items.size(); i++) {
-        AppNode* item = items[i];
+        DomNode* item = items[i];
         const float item_x =
             content_x + static_cast<float>(item_column[i]) *
                             (slot_w + cross_gap);
@@ -645,7 +642,7 @@ void LayoutNode(AppNode* node, float x, float y, float w, float h,
 
   if (IsInlineFlowContainer(node)) {
     struct InlineItem {
-      AppNode* node = nullptr;
+      DomNode* node = nullptr;
       float x = 0.0f;
       float w = 0.0f;
       float h = 0.0f;
@@ -683,7 +680,7 @@ void LayoutNode(AppNode* node, float x, float y, float w, float h,
       cursor_x = content_x;
       line.clear();
     };
-    for (AppNode* child : OrderedFlowChildren(node)) {
+    for (DomNode* child : OrderedFlowChildren(node)) {
       const SizeF measured = MeasureNode(child, content_w, false, kInf, false);
       const float margin_left = child->style.margin[3];
       const float margin_right = child->style.margin[1];
@@ -703,7 +700,7 @@ void LayoutNode(AppNode* node, float x, float y, float w, float h,
     flush_line();
   } else {
   struct ChildLayout {
-    AppNode* node = nullptr;
+    DomNode* node = nullptr;
     float w = 0.0f;
     float h = 0.0f;
     float margin_main_start = 0.0f;
@@ -725,7 +722,7 @@ void LayoutNode(AppNode* node, float x, float y, float w, float h,
   float total_outer_base = 0.0f;
   float grow_sum = 0.0f;
   float shrink_weight_sum = 0.0f;
-  for (AppNode* child : OrderedFlowChildren(node)) {
+  for (DomNode* child : OrderedFlowChildren(node)) {
     ChildLayout layout;
     layout.node = child;
     // Re-measure with the final parent content box so percentages resolve.
@@ -1066,7 +1063,7 @@ void LayoutNode(AppNode* node, float x, float y, float w, float h,
   // Absolute/fixed children: absolute boxes resolve against the nearest
   // positioned ancestor's padding box (`cb_*`), fixed boxes against the
   // viewport.  Both are excluded from flex sizing above.
-  for (AppNode* child : node->children) {
+  for (DomNode* child : node->children) {
     if (child->released || child->style.display_none ||
         (child->style.position != CssPosition::kAbsolute &&
          child->style.position != CssPosition::kFixed)) {
@@ -1173,11 +1170,12 @@ void LayoutNode(AppNode* node, float x, float y, float w, float h,
 
 void WriteLayoutMetrics(const std::vector<NodeMetric>& metrics) {
   for (const NodeMetric& metric : metrics) {
-    if (metric.node == nullptr || metric.node->layout_buffer_p == nullptr) {
+    if (metric.node == nullptr ||
+        HandlesOf(metric.node).layout_buffer_p == nullptr) {
       continue;
     }
     Dart_Handle buffer =
-        Dart_HandleFromPersistent(metric.node->layout_buffer_p);
+        Dart_HandleFromPersistent(HandlesOf(metric.node).layout_buffer_p);
     Dart_TypedData_Type type = Dart_TypedData_kInvalid;
     void* data = nullptr;
     intptr_t length = 0;
@@ -1203,7 +1201,7 @@ void WriteLayoutMetrics(const std::vector<NodeMetric>& metrics) {
 // YGNodeRenderObject.paint add the offset a second time (a header after a
 // 166 px block painted at 332 px).  Re-run the subtree's layout at the origin
 // before handing it to NewStickySection / NewScrollView.
-void ResetNodeLayoutToOrigin(AppNode* node) {
+void ResetNodeLayoutToOrigin(DomNode* node) {
   if (node == nullptr) return;
   node->sliver_layout = true;
   std::vector<NodeMetric> metrics;
@@ -1221,8 +1219,8 @@ void ResetNodeLayoutToOrigin(AppNode* node) {
 // the root YGNode's layout buffer so each child reserves `margin-top` above and
 // `margin-bottom` below its content (otherwise the list extent is short and the
 // last rows cannot scroll fully into view).
-void ApplySliverMargins(AppNode* node) {
-  if (node == nullptr || node->layout_buffer_p == nullptr) return;
+void ApplySliverMargins(DomNode* node) {
+  if (node == nullptr || HandlesOf(node).layout_buffer_p == nullptr) return;
   const AppStyle& style = node->style;
   const float margin_top = style.margin[0];
   const float margin_bottom = style.margin[2];
@@ -1232,7 +1230,8 @@ void ApplySliverMargins(AppNode* node) {
       margin_right == 0.0f) {
     return;
   }
-  Dart_Handle buffer = Dart_HandleFromPersistent(node->layout_buffer_p);
+  Dart_Handle buffer =
+      Dart_HandleFromPersistent(HandlesOf(node).layout_buffer_p);
   if (buffer == nullptr || Dart_IsError(buffer) || Dart_IsNull(buffer)) return;
   Dart_TypedData_Type type = Dart_TypedData_kInvalid;
   void* data = nullptr;
@@ -1253,7 +1252,7 @@ void ApplySliverMargins(AppNode* node) {
 void RestoreSliverLayoutMetrics() {
   if (g_page == nullptr) return;
   for (auto& entry : g_page->nodes) {
-    AppNode* node = entry.second;
+    DomNode* node = entry.second;
     if (node == nullptr || node->released || !node->sliver_layout) continue;
     if (node->parent != nullptr && node->parent->sliver_layout) continue;
     std::vector<NodeMetric> metrics;

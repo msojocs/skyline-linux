@@ -21,10 +21,10 @@ float ResolvePercentExtent(float available, float percent) {
 
 // Nodes with a live native image, keyed by their YGNode address.  The paint
 // callback only receives that address.
-std::unordered_map<intptr_t, AppNode*> g_image_nodes;
+std::unordered_map<intptr_t, DomNode*> g_image_nodes;
 
 // Nodes whose decorated box paints a CSS background-image.
-std::unordered_map<intptr_t, AppNode*> g_background_image_nodes;
+std::unordered_map<intptr_t, DomNode*> g_background_image_nodes;
 
 // In-memory font state.  `g_pending_fonts` tracks families registered by the
 // Dart FontFace loader while their @font-face request is in flight; the other
@@ -36,7 +36,7 @@ std::unordered_map<std::string, int> g_font_status;
 
 // Native views (`<texture>`) keyed by the JS-visible `viewId`.  Pointer events
 // arriving from Dart via `HandleNativeViewPointerEvent` carry that id.
-std::unordered_map<int, AppNode*> g_texture_nodes;
+std::unordered_map<int, DomNode*> g_texture_nodes;
 
 // Set while materialising a texture node; `ResetNodeHandles` uses it to let
 // Dart release the texture channel state.
@@ -63,17 +63,13 @@ void CacheImage(const std::string& key, const sk_sp<flutter::DlImage>& image) {
   if (image && cache.find(key) == cache.end()) cache.emplace(key, image);
 }
 
-// Builder nodes, keyed by YGNode address (the Dart callback only receives the
-// address).  Declared here because teardown clears the entry.
-std::unordered_map<intptr_t, AppNode*> g_builders_by_address;
-
 // `position: fixed` nodes are collected during the page build and appended to
 // the page root connector, so an ancestor scroll does not move them.
-std::vector<AppNode*> g_deferred_fixed_nodes;
-std::unordered_set<AppNode*> g_deferred_fixed_set;
+std::vector<DomNode*> g_deferred_fixed_nodes;
+std::unordered_set<DomNode*> g_deferred_fixed_set;
 bool g_collect_fixed_nodes = false;
 // The attach-root node whose connector receives promoted fixed nodes.
-AppNode* g_fixed_root_node = nullptr;
+DomNode* g_fixed_root_node = nullptr;
 
 void ResetDeferredFixedNodes() {
   g_deferred_fixed_nodes.clear();
@@ -82,7 +78,7 @@ void ResetDeferredFixedNodes() {
 }
 
 // Returns true when the child was promoted out of its parent's connector.
-bool DeferFixedChild(AppNode* child) {
+bool DeferFixedChild(DomNode* child) {
   if (!g_collect_fixed_nodes || child == nullptr ||
       child->style.position != CssPosition::kFixed) {
     return false;
@@ -93,12 +89,53 @@ bool DeferFixedChild(AppNode* child) {
   return true;
 }
 
+PageState* g_page = nullptr;
 
+NodeHandles::~NodeHandles() {
+  if (Dart_CurrentIsolate() == nullptr) return;
+  for (Dart_PersistentHandle* handle :
+       {&layout_buffer_p, &decorated_box_p, &opacity_widget_p, &clip_widget_p,
+        &text_widget_p, &text_span_p, &texture_widget_p, &yoga_node_p,
+        &scroll_view_p, &swiper_p, &picker_column_p, &selection_p, &semantics_p,
+        &snapshot_p, &hero_p, &transform_p, &image_widget_p, &input_widget_p}) {
+    DeletePersistent(handle);
+  }
+}
 
-OpPage* g_page = nullptr;
+NodeHandles& HandlesOf(const DomNode* node) {
+  return g_page->handles[node->id];
+}
+
+NodeHandles* FindHandles(const DomNode* node) {
+  if (g_page == nullptr) return nullptr;
+  const auto found = g_page->handles.find(node->id);
+  return found == g_page->handles.end() ? nullptr : &found->second;
+}
+
+NodeImage& ImageOf(const DomNode* node) { return g_page->images[node->id]; }
+
+NodeImage* FindImage(const DomNode* node) {
+  if (g_page == nullptr) return nullptr;
+  const auto found = g_page->images.find(node->id);
+  return found == g_page->images.end() ? nullptr : &found->second;
+}
+
+NodeInput& InputOf(const DomNode* node) {
+  return g_page->input.nodes[node->id];
+}
+
+NodeBuilder& BuilderOf(const DomNode* node) {
+  return g_page->builders.nodes[node->id];
+}
+
+NodeBuilder* FindBuilder(const DomNode* node) {
+  if (g_page == nullptr) return nullptr;
+  const auto found = g_page->builders.nodes.find(node->id);
+  return found == g_page->builders.nodes.end() ? nullptr : &found->second;
+}
 
 // Scroll views report native callbacks with `SkylineScrollView.ptr` (the
-// AppNode address) as their first argument.  Keep the reverse mapping so the
+// DomNode address) as their first argument.  Keep the reverse mapping so the
 // appservice mirror can be told which view tag scrolled.
 std::unordered_map<intptr_t, uint32_t> g_scroll_view_ids;
 
@@ -166,8 +203,8 @@ std::unordered_map<uint32_t, NodeRectSnapshot> g_rect_snapshot;
 // coordinates, so subtract every scrolling ancestor's persisted offset (kept
 // current by the native scroll callbacks).  `position: fixed` boxes and sticky
 // headers are anchored differently, so leave them in their laid-out frame.
-bool IsScrollAnchored(const AppNode* node) {
-  for (const AppNode* current = node; current != nullptr;
+bool IsScrollAnchored(const DomNode* node) {
+  for (const DomNode* current = node; current != nullptr;
        current = current->parent) {
     if (current->style.position == CssPosition::kFixed ||
         current->style.position == CssPosition::kSticky) {
@@ -177,15 +214,16 @@ bool IsScrollAnchored(const AppNode* node) {
   return false;
 }
 
-void ScrollAncestorOffset(const AppNode* node, float* dx, float* dy) {
+void ScrollAncestorOffset(const DomNode* node, float* dx, float* dy) {
   *dx = 0.0f;
   *dy = 0.0f;
-  for (const AppNode* ancestor = node->parent; ancestor != nullptr;
+  for (const DomNode* ancestor = node->parent; ancestor != nullptr;
        ancestor = ancestor->parent) {
     // Only real scroll widgets translate their content.  A `<scroll-view>`
     // component wrapper can mirror the same `scrollTop` attribute without
     // owning a scrollable; counting it would shift the rect twice.
-    if (ancestor->scroll_view_p == nullptr) continue;
+    const NodeHandles* handles = FindHandles(ancestor);
+    if (handles == nullptr || handles->scroll_view_p == nullptr) continue;
     if (const std::string* top = ancestor->attrs.Find("scroll-top")) {
       *dy += static_cast<float>(std::atof(top->c_str()));
     }
@@ -218,7 +256,7 @@ std::string SnapshotColor(uint32_t argb) {
 // One node of a layout snapshot: identity, laid-out border box (content
 // coordinates, before transforms and scrolling), a summary of the resolved
 // style (defaults omitted) and the widgets BuildWidget materialized for it.
-void AppendSnapshotNode(std::string& out, const AppNode* node) {
+void AppendSnapshotNode(std::string& out, const DomNode* node) {
   const AppStyle& s = node->style;
   out += "{\"id\":" + std::to_string(node->id);
   out += ",\"parent\":" + std::to_string(node->parent ? node->parent->id : 0);
@@ -276,20 +314,24 @@ void AppendSnapshotNode(std::string& out, const AppNode* node) {
     widgets += name;
     widgets += '"';
   };
-  widget(node->decorated_box_p != nullptr, "box");
-  widget(node->opacity_widget_p != nullptr, "opacity");
-  widget(node->clip_widget_p != nullptr, "clip");
-  widget(node->text_span_p != nullptr, "text");
-  widget(node->image_widget_p != nullptr, "image");
-  widget(node->texture_widget_p != nullptr, "texture");
-  widget(node->scroll_view_p != nullptr, "scroll");
-  widget(node->swiper_p != nullptr, "swiper");
-  widget(node->picker_column_p != nullptr, "picker");
-  widget(node->selection_p != nullptr, "selection");
-  widget(node->input_widget_p != nullptr, "input");
-  widget(node->builder_p != nullptr, "builder");
-  widget(node->semantics_p != nullptr, "semantics");
-  widget(node->hero_p != nullptr, "hero");
+  static const NodeHandles kNoHandles;
+  const NodeHandles* found = FindHandles(node);
+  const NodeHandles& handles = found != nullptr ? *found : kNoHandles;
+  const NodeBuilder* builder = FindBuilder(node);
+  widget(handles.decorated_box_p != nullptr, "box");
+  widget(handles.opacity_widget_p != nullptr, "opacity");
+  widget(handles.clip_widget_p != nullptr, "clip");
+  widget(handles.text_span_p != nullptr, "text");
+  widget(handles.image_widget_p != nullptr, "image");
+  widget(handles.texture_widget_p != nullptr, "texture");
+  widget(handles.scroll_view_p != nullptr, "scroll");
+  widget(handles.swiper_p != nullptr, "swiper");
+  widget(handles.picker_column_p != nullptr, "picker");
+  widget(handles.selection_p != nullptr, "selection");
+  widget(handles.input_widget_p != nullptr, "input");
+  widget(builder != nullptr && builder->builder_p != nullptr, "builder");
+  widget(handles.semantics_p != nullptr, "semantics");
+  widget(handles.hero_p != nullptr, "hero");
   if (!widgets.empty()) out += ",\"widgets\":[" + widgets + "]";
   out += '}';
 }
@@ -303,14 +345,14 @@ void AppendSnapshotNode(std::string& out, const AppNode* node) {
 void DumpLayoutSnapshot() {
   const std::string& path = config::String(config::kLayoutDump);
   if (path.empty() || g_page == nullptr) return;
-  std::vector<const AppNode*> nodes;
+  std::vector<const DomNode*> nodes;
   for (const auto& entry : g_page->nodes) {
     if (entry.second != nullptr && !entry.second->released) nodes.push_back(entry.second);
   }
   std::sort(nodes.begin(), nodes.end(),
-            [](const AppNode* a, const AppNode* b) { return a->id < b->id; });
+            [](const DomNode* a, const DomNode* b) { return a->id < b->id; });
   std::string body;
-  for (const AppNode* node : nodes) {
+  for (const DomNode* node : nodes) {
     if (!body.empty()) body += ',';
     AppendSnapshotNode(body, node);
   }
@@ -331,7 +373,7 @@ void PublishNodeRects() {
   if (g_page == nullptr) return;
   const bool debug = SKY_LOG_ENABLED(kDebug);
   for (auto& entry : g_page->nodes) {
-    const AppNode* node = entry.second;
+    const DomNode* node = entry.second;
     if (node == nullptr || node->released) continue;
     // Publish the painted position: translation transforms move the box, and
     // the appservice hit test / selector queries must see the same geometry a

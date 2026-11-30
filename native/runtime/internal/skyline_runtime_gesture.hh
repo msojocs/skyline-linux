@@ -5,10 +5,10 @@
 
 namespace appservice {
 void AnimateSwiperTo(uint32_t node_id, uint32_t page, bool animated);
-void InstallPickerColumnCallbacks(AppNode* node);
-void InstallScrollCallbacks(AppNode* node);
-void InstallSelectionCallbacks(AppNode* node);
-void InstallSwiperCallbacks(AppNode* node);
+void InstallPickerColumnCallbacks(DomNode* node);
+void InstallScrollCallbacks(DomNode* node);
+void InstallSelectionCallbacks(DomNode* node);
+void InstallSwiperCallbacks(DomNode* node);
 void RegisterIntersectionObserver(uint32_t node_id, uint32_t unique_id, uint32_t root_node_id, double top, double right, double bottom, double left, std::vector<double> thresholds);
 void SetInputFocus(uint32_t node_id, bool focus);
 void SetPageNavigateBackInterception(int32_t page_id, bool enabled);

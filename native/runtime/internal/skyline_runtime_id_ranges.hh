@@ -4,7 +4,7 @@
 // must not overlap.
 #include <cstdint>
 
-// Page nodes: `AppNode::address` (the YGNode/widget `ptr`).  Each node gets a
+// Page nodes: `DomNode::address` (the YGNode/widget `ptr`).  Each node gets a
 // fresh stride so the address never collides with a recycled id.
 inline constexpr intptr_t kNodeAddressBase = 0x5000;
 inline constexpr intptr_t kNodeAddressStride = 0x100;

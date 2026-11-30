@@ -8,10 +8,10 @@ namespace appservice {
 void SetSwiperGestureActive(bool active);
 bool IsStructuralOpKind(const char* kind);
 void ClearTransitions();
-void DebugDumpNode(const AppNode* node, int depth);
+void DebugDumpNode(const DomNode* node, int depth);
 void FlushAppServicePage(RuntimeHolder* holder, bool structural);
 void RebuildAppServicePage(RuntimeHolder* holder);
 void SchedulePendingAnimatedStyles(RuntimeHolder* holder);
-void SnapshotNode(AppNode* node);
+void SnapshotNode(DomNode* node);
 void StartTransitions(uint32_t root_id);
 }  // namespace appservice

@@ -243,7 +243,7 @@ struct AppStyle {
   CssPositionAxis object_position_y = {50.0f, true, false};
   bool has_object_position = false;
 };
-struct AppNode {
+struct DomNode {
   uint32_t id = 0;
   std::string tag;
   std::string name;
@@ -260,8 +260,8 @@ struct AppNode {
   uint64_t context_id = 0;
   std::string inline_style;
   AttributeMap attrs;
-  std::vector<AppNode*> children;
-  AppNode* parent = nullptr;
+  std::vector<DomNode*> children;
+  DomNode* parent = nullptr;
   bool released = false;
   // CSS inline-flow whitespace collapsing: a raw text run between two inline
   // boxes keeps one collapsed space on the side that has adjacent content.
@@ -279,16 +279,43 @@ struct AppNode {
   // Absolute border-box origin relative to the viewport (set by LayoutNode).
   float abs_x = 0.0f;
   float abs_y = 0.0f;
+  // Stable FFI identity: the `ptr` handed to the node's YGNode and widgets.
   intptr_t address = 0;
+
+  // CSS transition override.  When active, ResolveStyles keeps the animated
+  // style instead of the cascade target until the transition completes.
+  bool animation_override_active = false;
+  AppStyle animation_override;
+
+  AppStyle previous_style;
+  bool has_previous_style = false;
+  std::string previous_text;
+};
+// Per-node runtime state lives in side tables next to the DOM (keyed by node
+// id, owned by PageState), so DomNode stays plain data.
+
+// Dart objects materialized for a node.
+struct NodeHandles {
+  NodeHandles() = default;
+  NodeHandles(const NodeHandles&) = delete;
+  NodeHandles& operator=(const NodeHandles&) = delete;
+  // Deletes the persistent handles (when an isolate is current; the page
+  // state normally lives for the whole process).
+  ~NodeHandles();
+
+  // Widget handles produced during the current materialization (local scope).
   Dart_Handle widget = nullptr;
   Dart_Handle layout_buffer = nullptr;
-  // Widget handles produced during the current materialization (local scope).
   Dart_Handle connector = nullptr;
   Dart_Handle decorated_box = nullptr;
   Dart_Handle text_widget = nullptr;
   Dart_Handle texture_widget = nullptr;
   Dart_Handle opacity_widget = nullptr;
   Dart_Handle clip_widget = nullptr;
+  Dart_Handle semantics_widget = nullptr;
+  Dart_Handle snapshot_widget = nullptr;
+  Dart_Handle hero_widget = nullptr;
+  Dart_Handle input_widget = nullptr;
 
   // Native view (`tag == "texture"`) identity and pointer-event routing.
   int texture_view_id = -1;
@@ -308,82 +335,93 @@ struct AppNode {
   Dart_PersistentHandle picker_column_p = nullptr;
   Dart_PersistentHandle selection_p = nullptr;
   // D10: accessibility wrapper (`<view aria-label=...>`) and snapshot widgets.
-  Dart_Handle semantics_widget = nullptr;
   Dart_PersistentHandle semantics_p = nullptr;
-  Dart_Handle snapshot_widget = nullptr;
   Dart_PersistentHandle snapshot_p = nullptr;
   // `<share-element>` Hero widget (SkylineHero).  The frame callback drives
   // the `onFrame-<viewTag>` worklet while a route transition animates.
-  Dart_Handle hero_widget = nullptr;
   Dart_PersistentHandle hero_p = nullptr;
   // Float64List(16) backing YGNodeSetupTransform while the Matrix4 reads it.
   Dart_PersistentHandle transform_p = nullptr;
-  // Decoded image backing a `<image>` node's direct-render paint callback.
-  sk_sp<flutter::DlImage> image_dl;
   // Direct-render widget currently materialized for this node.  Kept so a
   // late image response can mark the *existing* widget dirty; a page rebuild
   // only refreshes the current route, so covered pages would keep their white
   // placeholders (visible while a non-opaque route transitions).
   Dart_PersistentHandle image_widget_p = nullptr;
-  // Decoded CSS background-image (painted by the decorated box).
-  sk_sp<flutter::DlImage> background_image_dl;
-  std::string image_source;
-  uint32_t image_request_id = 0;
-  bool image_target_background = false;
-  bool image_loaded = false;
-  bool image_failed = false;
-  bool image_pending = false;
+  Dart_PersistentHandle input_widget_p = nullptr;
+};
 
-  // Synthetic input state for `name == "input"` nodes.  Indices are UTF-8
-  // codepoint offsets (the replay text model, not Dart UTF-16 offsets).
-  int input_cursor = 0;
-  int input_selection_start = 0;
-  int input_selection_end = 0;
-  bool input_hold_keyboard = false;
+// The decoded images of an `<image>` (or a CSS background-image) and where
+// their load stands.
+struct NodeImage {
+  // Backs the direct-render paint callback.
+  sk_sp<flutter::DlImage> image;
+  // Painted by the decorated box.
+  sk_sp<flutter::DlImage> background_image;
+  std::string source;
+  uint32_t request_id = 0;
+  bool target_background = false;
+  bool loaded = false;
+  bool failed = false;
+  bool pending = false;
+};
+
+// Synthetic edit state of an `input` node.  Indices are UTF-8 codepoint
+// offsets (the replay text model, not Dart UTF-16 offsets).
+struct NodeInput {
+  int cursor = 0;
+  int selection_start = 0;
+  int selection_end = 0;
+  bool hold_keyboard = false;
   std::string composition_text;
   int composition_start = 0;
   int composition_end = 0;
   bool composing = false;
   std::string composition_base_text;
-  Dart_Handle input_widget = nullptr;
-  Dart_PersistentHandle input_widget_p = nullptr;
-
-  // CSS transition override.  When active, ResolveStyles keeps the animated
-  // style instead of the cascade target until the transition completes.
-  bool animation_override_active = false;
-  AppStyle animation_override;
-
-  // List/grid builder state (NewListBuilder/NewGridBuilder).  Items are
-  // materialized on demand from the captured node table when Flutter's sliver
-  // asks for an index via the onBuildChild callback.
-  Dart_PersistentHandle builder_p = nullptr;
-  uint8_t builder_kind = 0;  // 0 = list, 1 = grid
-  int builder_child_count = 0;
-  int builder_cross_axis_count = 1;
-  float builder_child_height = 0.0f;
-  float builder_main_spacing = 0.0f;
-  float builder_cross_spacing = 0.0f;
-  float builder_max_cross_extent = 0.0f;
-  uint32_t builder_background = 0u;
-  // index -> materialized SkylineListBuilderItem/SkylineGridBuilderItem.
-  std::unordered_map<int, Dart_PersistentHandle> builder_items;
-  std::unordered_map<int, AppNode*> builder_item_nodes;
-  std::unordered_set<int> builder_pending;
-  // Last synced metadata and content signature, used for fine-grained updates.
-  int builder_synced_child_count = 0;
-  float builder_synced_child_height = 0.0f;
-  int builder_synced_cross_axis_count = 1;
-  float builder_synced_main_spacing = 0.0f;
-  float builder_synced_cross_spacing = 0.0f;
-  float builder_synced_max_cross_extent = 0.0f;
-  uint32_t builder_synced_background = 0u;
-  std::unordered_map<int, uint64_t> builder_item_signatures;
-
-
-  AppStyle previous_style;
-  bool has_previous_style = false;
-  std::string previous_text;
 };
+
+// List/grid builder state (NewListBuilder/NewGridBuilder).  Items are
+// materialized on demand from the captured node table when Flutter's sliver
+// asks for an index via the onBuildChild callback.
+struct NodeBuilder {
+  Dart_PersistentHandle builder_p = nullptr;
+  uint8_t kind = 0;  // 0 = list, 1 = grid
+  int child_count = 0;
+  int cross_axis_count = 1;
+  float child_height = 0.0f;
+  float main_spacing = 0.0f;
+  float cross_spacing = 0.0f;
+  float max_cross_extent = 0.0f;
+  uint32_t background = 0u;
+  // index -> materialized SkylineListBuilderItem/SkylineGridBuilderItem.
+  std::unordered_map<int, Dart_PersistentHandle> items;
+  std::unordered_map<int, DomNode*> item_nodes;
+  std::unordered_set<int> pending;
+  // Last synced metadata and content signature, used for fine-grained updates.
+  int synced_child_count = 0;
+  float synced_child_height = 0.0f;
+  int synced_cross_axis_count = 1;
+  float synced_main_spacing = 0.0f;
+  float synced_cross_spacing = 0.0f;
+  float synced_max_cross_extent = 0.0f;
+  uint32_t synced_background = 0u;
+  std::unordered_map<int, uint64_t> item_signatures;
+};
+
+// Keyboard focus and the edit state of every input node.
+struct InputState {
+  // Synthetic input focus used by the host keyboard channel.
+  uint32_t focused_input_id = 0;
+  double keyboard_height = 0.0;
+  std::unordered_map<uint32_t, NodeInput> nodes;
+};
+
+// Materialized list/grid builders.
+struct BuilderState {
+  std::unordered_map<uint32_t, NodeBuilder> nodes;
+  // Builder nodes by YGNode address: the Dart item callbacks only pass that.
+  std::unordered_map<intptr_t, DomNode*> by_address;
+};
+
 // Parsed once per rule when the stylesheet is loaded; `ResolveStyles` runs for
 // every node, so re-parsing here was the dominant cost of a full restyle.
 struct Selector;
@@ -397,7 +435,7 @@ struct CssRule {
   // Component stylesheet scope (`appendStyleSheet.index`).  Rules only match
   // elements/classes tagged with the same scope (glass-easel style isolation).
   int style_scope = 0;
-  // Renderer context that appended the sheet (see AppNode::context_id).
+  // Renderer context that appended the sheet (see DomNode::context_id).
   uint64_t context_id = 0;
 };
 
@@ -413,8 +451,8 @@ struct PendingAnimatedStyle {
   int at_ms = 0;
   std::string declarations;
 };
-struct OpPage {
-  std::unordered_map<uint32_t, AppNode*> nodes;
+struct PageState {
+  std::unordered_map<uint32_t, DomNode*> nodes;
   std::vector<CssRule> rules;
   std::vector<FontFaceRequest> fonts;
   std::vector<PendingAnimatedStyle> animated_styles;
@@ -473,9 +511,6 @@ struct OpPage {
   // Page id of the route currently materialized (used to ignore a second
   // didPop for the same gesture).
   int32_t current_page_id = 0;
-  // Synthetic input focus used by the host keyboard channel.
-  uint32_t focused_input_id = 0;
-  double keyboard_height = 0.0;
 
   // Attached page identity, used to push incremental updates.
   Dart_PersistentHandle root_node = nullptr;
@@ -493,7 +528,23 @@ struct OpPage {
   };
   std::vector<PageEntry> page_stack;
   RuntimeHolder* holder = nullptr;
+
+  // Side tables (see NodeHandles).
+  std::unordered_map<uint32_t, NodeHandles> handles;
+  std::unordered_map<uint32_t, NodeImage> images;
+  InputState input;
+  BuilderState builders;
 };
+
+// The side-table entries of `node` (created on first use) and lookups that
+// never create one.  `node` belongs to g_page.
+NodeHandles& HandlesOf(const DomNode* node);
+NodeHandles* FindHandles(const DomNode* node);
+NodeImage& ImageOf(const DomNode* node);
+NodeImage* FindImage(const DomNode* node);
+NodeInput& InputOf(const DomNode* node);
+NodeBuilder& BuilderOf(const DomNode* node);
+NodeBuilder* FindBuilder(const DomNode* node);
 // The DevTools addon installs sinks (skyline/runtime_api.h) that forward
 // scroll, widget and JSON events to the appservice JS.  The standalone host
 // leaves them null and only writes diagnostics.
@@ -535,7 +586,7 @@ struct NodeRectSnapshot {
   float pointer_events = 0.0f;
 };
 struct NodeMetric {
-  AppNode* node = nullptr;
+  DomNode* node = nullptr;
   float x = 0.0f;
   float y = 0.0f;
   float w = 0.0f;
@@ -550,20 +601,19 @@ struct SizeF {
 
 // Shared process-global state.  Definitions live in appservice_model.cc; a
 // module owns state that only it uses instead of listing it here.
-extern std::unordered_map<intptr_t, AppNode*> g_image_nodes;
-extern std::unordered_map<intptr_t, AppNode*> g_background_image_nodes;
+extern std::unordered_map<intptr_t, DomNode*> g_image_nodes;
+extern std::unordered_map<intptr_t, DomNode*> g_background_image_nodes;
 extern std::unordered_set<std::string> g_pending_fonts;
 extern std::unordered_map<uint32_t, std::string> g_font_callback_families;
 extern std::unordered_map<std::string, int> g_font_status;
-extern std::unordered_map<int, AppNode*> g_texture_nodes;
+extern std::unordered_map<int, DomNode*> g_texture_nodes;
 extern TextureDisposeFn g_texture_dispose;
-extern std::unordered_map<intptr_t, AppNode*> g_builders_by_address;
-extern std::vector<AppNode*> g_deferred_fixed_nodes;
-extern std::unordered_set<AppNode*> g_deferred_fixed_set;
+extern std::vector<DomNode*> g_deferred_fixed_nodes;
+extern std::unordered_set<DomNode*> g_deferred_fixed_set;
 extern bool g_collect_fixed_nodes;
-extern AppNode* g_fixed_root_node;
+extern DomNode* g_fixed_root_node;
 
-extern OpPage* g_page;
+extern PageState* g_page;
 // Callbacks registered by the page's runtime holder (none before a page
 // exists).
 inline const RuntimeCallbacks& PageCallbacks() {
@@ -595,7 +645,7 @@ extern intptr_t g_next_address;
 
 
 // -- shared state helpers (defined in appservice_model.cc) -------------------
-bool DeferFixedChild(AppNode* child);
+bool DeferFixedChild(DomNode* child);
 bool EndsWith(const std::string& value, const std::string& suffix);
 bool StartsWith(const std::string& value, const std::string& prefix);
 float ResolvePercentExtent(float available, float percent);
