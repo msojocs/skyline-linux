@@ -274,6 +274,216 @@ Dart_Handle RebuildBuilderItemContent(RuntimeHolder* holder, DomNode* builder,
   return updated;
 }
 
+namespace {
+
+// Pushes the builder's changed child count, grid/list geometry and
+// background color to its widget; true when a callback was issued.
+bool SyncBuilderMetadata(const RuntimeCallbacks& cb, DomNode* builder,
+                         NodeBuilder& state, Dart_Handle builder_widget) {
+  const bool grid = state.kind == 1;
+  bool changed = false;
+
+  const int child_count = static_cast<int>(builder->attrs.Number(
+      "child-count", static_cast<double>(state.synced_child_count)));
+  if (child_count != state.synced_child_count) {
+    auto* update = grid ? cb.grid_builder_update_child_count
+                        : cb.list_builder_update_child_count;
+    if (update != nullptr) {
+      update(builder_widget, child_count);
+      state.child_count = child_count;
+      state.synced_child_count = child_count;
+      changed = true;
+      SKY_LOG(
+          kDebug, kLogRuntime, "%s: #%u childCount=%d",
+          grid ? "GridBuilderUpdateChildCount" : "ListBuilderUpdateChildCount",
+          builder->id, child_count);
+    }
+  }
+
+  if (grid) {
+    const int cross = std::max(
+        1, static_cast<int>(builder->attrs.Number("cross-axis-count", 2.0)));
+    if (cross != state.synced_cross_axis_count) {
+      auto* update = cb.grid_builder_update_cross_axis_count;
+      if (update != nullptr) {
+        update(builder_widget, cross);
+        state.cross_axis_count = cross;
+        state.synced_cross_axis_count = cross;
+        changed = true;
+        SKY_LOG(kDebug, kLogRuntime,
+                "GridBuilderUpdateCrossAxisCount: #%u count=%d", builder->id,
+                cross);
+      }
+    }
+    const float main_spacing = static_cast<float>(GridMainGap(builder));
+    if (std::fabs(main_spacing - state.synced_main_spacing) > 0.01f) {
+      auto* update = cb.grid_builder_update_main_axis_spacing;
+      if (update != nullptr) {
+        update(builder_widget, main_spacing);
+        state.main_spacing = main_spacing;
+        state.synced_main_spacing = main_spacing;
+        changed = true;
+      }
+    }
+    const float cross_spacing = static_cast<float>(GridCrossGap(builder));
+    if (std::fabs(cross_spacing - state.synced_cross_spacing) > 0.01f) {
+      auto* update = cb.grid_builder_update_cross_axis_spacing;
+      if (update != nullptr) {
+        update(builder_widget, cross_spacing);
+        state.cross_spacing = cross_spacing;
+        state.synced_cross_spacing = cross_spacing;
+        changed = true;
+      }
+    }
+    const float max_extent =
+        static_cast<float>(builder->attrs.Number("max-cross-axis-extent", 0.0));
+    if (std::fabs(max_extent - state.synced_max_cross_extent) > 0.01f) {
+      auto* update = cb.grid_builder_update_max_cross_axis_extent;
+      if (update != nullptr) {
+        update(builder_widget, max_extent);
+        state.max_cross_extent = max_extent;
+        state.synced_max_cross_extent = max_extent;
+        changed = true;
+      }
+    }
+  } else {
+    const float child_height =
+        static_cast<float>(builder->attrs.Number("child-height", 0.0));
+    if (std::fabs(child_height - state.synced_child_height) > 0.01f) {
+      auto* update = cb.list_builder_update_child_height;
+      if (update != nullptr) {
+        update(builder_widget, child_height);
+        state.child_height = child_height;
+        state.synced_child_height = child_height;
+        changed = true;
+        SKY_LOG(kDebug, kLogRuntime,
+                "ListBuilderUpdateChildHeight: #%u height=%g", builder->id,
+                child_height);
+      }
+    }
+  }
+
+  const uint32_t background =
+      builder->style.has_background ? builder->style.background : 0u;
+  if (background != state.synced_background) {
+    auto* update = grid ? cb.grid_builder_update_background_color
+                        : cb.list_builder_update_background_color;
+    if (update != nullptr) {
+      update(builder_widget, background);
+      state.background = background;
+      state.synced_background = background;
+      changed = true;
+    }
+  }
+  return changed;
+}
+
+// Re-indexes, rebuilds (item-level callbacks) and removes the builder's
+// materialized items, then hands Flutter the updated item list; true when a
+// callback was issued.
+bool SyncBuilderItems(RuntimeHolder* holder, const RuntimeCallbacks& cb,
+                      DomNode* builder, NodeBuilder& state,
+                      Dart_Handle builder_widget) {
+  const bool grid = state.kind == 1;
+  bool changed = false;
+
+  std::vector<int> indexes;
+  indexes.reserve(state.items.size());
+  for (const auto& entry : state.items) {
+    indexes.push_back(entry.first);
+  }
+  std::sort(indexes.begin(), indexes.end());
+  int content_updates = 0;
+  std::vector<int> removed;
+  for (int index : indexes) {
+    auto item_handle = state.items.find(index);
+    if (item_handle == state.items.end()) continue;
+    DomNode* item = nullptr;
+    auto node_entry = state.item_nodes.find(index);
+    if (node_entry != state.item_nodes.end()) item = node_entry->second;
+    if (item == nullptr || item->released) {
+      item = FindBuilderItemNode(builder, index);
+      if (item == nullptr) {
+        removed.push_back(index);
+        continue;
+      }
+      state.item_nodes[index] = item;
+    }
+    const int declared_index = static_cast<int>(
+        item->attrs.Number("index", static_cast<double>(index)));
+    if (declared_index != index) {
+      auto* update_index = grid ? cb.grid_builder_item_update_index
+                                : cb.list_builder_item_update_index;
+      if (update_index != nullptr) {
+        update_index(Dart_HandleFromPersistent(item_handle->second),
+                     declared_index);
+        SKY_LOG(
+            kDebug, kLogRuntime, "%s: #%u index %d -> %d",
+            grid ? "GridBuilderItemUpdateIndex" : "ListBuilderItemUpdateIndex",
+            builder->id, index, declared_index);
+      }
+    }
+    const uint64_t signature = NodeContentSignature(item);
+    auto signature_entry = state.item_signatures.find(index);
+    if (signature_entry == state.item_signatures.end() ||
+        signature_entry->second != signature) {
+      Dart_Handle updated = RebuildBuilderItemContent(
+          holder, builder, index, item,
+          Dart_HandleFromPersistent(item_handle->second));
+      if (updated != nullptr) {
+        Dart_DeletePersistentHandle(item_handle->second);
+        state.items[index] = Dart_NewPersistentHandle(updated);
+        content_updates++;
+        changed = true;
+      }
+    }
+  }
+  for (int index : removed) {
+    auto item = state.items.find(index);
+    if (item == state.items.end()) continue;
+    auto* remove =
+        grid ? cb.grid_builder_remove_child : cb.list_builder_remove_child;
+    if (remove != nullptr) {
+      remove(builder_widget, Dart_HandleFromPersistent(item->second));
+    }
+    Dart_DeletePersistentHandle(item->second);
+    state.items.erase(item);
+    state.item_nodes.erase(index);
+    state.item_signatures.erase(index);
+    changed = true;
+    SKY_LOG(kDebug, kLogRuntime, "%s: #%u remove index=%d",
+            grid ? "GridBuilderRemoveChild" : "ListBuilderRemoveChild",
+            builder->id, index);
+  }
+  if (content_updates > 0) {
+    // Hand Flutter one consistent item list; this is the callback that makes
+    // the rebuilt item widgets visible to the sliver.
+    auto* update_children = grid ? cb.grid_builder_update_children
+                                 : cb.list_builder_update_children;
+    if (update_children != nullptr) {
+      std::vector<Dart_Handle> handles;
+      handles.reserve(state.items.size());
+      for (int index : indexes) {
+        auto item = state.items.find(index);
+        if (item == state.items.end()) continue;
+        handles.push_back(Dart_HandleFromPersistent(item->second));
+      }
+      Dart_Handle list = Dart_NewList(static_cast<intptr_t>(handles.size()));
+      for (size_t i = 0; i < handles.size(); i++) {
+        Dart_ListSetAt(list, static_cast<intptr_t>(i), handles[i]);
+      }
+      update_children(builder_widget, list);
+      SKY_LOG(kDebug, kLogRuntime, "%s: #%u (%d item(s), %zu updated)",
+              grid ? "GridBuilderUpdateChildren" : "ListBuilderUpdateChildren",
+              builder->id, static_cast<int>(handles.size()),
+              static_cast<size_t>(content_updates));
+    }
+  }
+  return changed;
+}
+
+}  // namespace
+
 // Applies post-attach builder metadata/item changes without rebuilding the
 // whole attached subtree.  Returns true when at least one callback was issued.
 bool SyncAppServiceBuilders(RuntimeHolder* holder) {
@@ -293,204 +503,11 @@ bool SyncAppServiceBuilders(RuntimeHolder* holder) {
     NodeBuilder& state = BuilderOf(builder);
     if (state.builder_p == nullptr) continue;
     Dart_Handle builder_widget = Dart_HandleFromPersistent(state.builder_p);
-    const bool grid = state.kind == 1;
-
-    const int child_count = static_cast<int>(builder->attrs.Number(
-        "child-count", static_cast<double>(state.synced_child_count)));
-    if (child_count != state.synced_child_count) {
-      auto* update = grid ? cb.grid_builder_update_child_count
-                          : cb.list_builder_update_child_count;
-      if (update != nullptr) {
-        update(builder_widget, child_count);
-        state.child_count = child_count;
-        state.synced_child_count = child_count;
-        changed = true;
-        SKY_LOG(kDebug, kLogRuntime, "%s: #%u childCount=%d",
-                grid ? "GridBuilderUpdateChildCount"
-                     : "ListBuilderUpdateChildCount",
-                builder->id, child_count);
-      }
-    }
-
-    if (grid) {
-      const int cross = std::max(
-          1, static_cast<int>(builder->attrs.Number("cross-axis-count", 2.0)));
-      if (cross != state.synced_cross_axis_count) {
-        auto* update = cb.grid_builder_update_cross_axis_count;
-        if (update != nullptr) {
-          update(builder_widget, cross);
-          state.cross_axis_count = cross;
-          state.synced_cross_axis_count = cross;
-          changed = true;
-          SKY_LOG(kDebug, kLogRuntime,
-                  "GridBuilderUpdateCrossAxisCount: #%u count=%d", builder->id,
-                  cross);
-        }
-      }
-      const float main_spacing =
-          static_cast<float>(GridMainGap(builder));
-      if (std::fabs(main_spacing - state.synced_main_spacing) > 0.01f) {
-        auto* update = cb.grid_builder_update_main_axis_spacing;
-        if (update != nullptr) {
-          update(builder_widget, main_spacing);
-          state.main_spacing = main_spacing;
-          state.synced_main_spacing = main_spacing;
-          changed = true;
-        }
-      }
-      const float cross_spacing =
-          static_cast<float>(GridCrossGap(builder));
-      if (std::fabs(cross_spacing - state.synced_cross_spacing) > 0.01f) {
-        auto* update = cb.grid_builder_update_cross_axis_spacing;
-        if (update != nullptr) {
-          update(builder_widget, cross_spacing);
-          state.cross_spacing = cross_spacing;
-          state.synced_cross_spacing = cross_spacing;
-          changed = true;
-        }
-      }
-      const float max_extent = static_cast<float>(
-          builder->attrs.Number("max-cross-axis-extent", 0.0));
-      if (std::fabs(max_extent - state.synced_max_cross_extent) > 0.01f) {
-        auto* update = cb.grid_builder_update_max_cross_axis_extent;
-        if (update != nullptr) {
-          update(builder_widget, max_extent);
-          state.max_cross_extent = max_extent;
-          state.synced_max_cross_extent = max_extent;
-          changed = true;
-        }
-      }
-    } else {
-      const float child_height =
-          static_cast<float>(builder->attrs.Number("child-height", 0.0));
-      if (std::fabs(child_height - state.synced_child_height) > 0.01f) {
-        auto* update = cb.list_builder_update_child_height;
-        if (update != nullptr) {
-          update(builder_widget, child_height);
-          state.child_height = child_height;
-          state.synced_child_height = child_height;
-          changed = true;
-          SKY_LOG(kDebug, kLogRuntime,
-                  "ListBuilderUpdateChildHeight: #%u height=%g", builder->id,
-                  child_height);
-        }
-      }
-    }
-
-    const uint32_t background =
-        builder->style.has_background ? builder->style.background : 0u;
-    if (background != state.synced_background) {
-      auto* update = grid ? cb.grid_builder_update_background_color
-                          : cb.list_builder_update_background_color;
-      if (update != nullptr) {
-        update(builder_widget, background);
-        state.background = background;
-        state.synced_background = background;
-        changed = true;
-      }
-    }
-
-    // Item content/index changes.  Metadata updates above keep Flutter's
-    // sliver window in sync; content updates use the item-level callbacks.
-    std::vector<int> indexes;
-    indexes.reserve(state.items.size());
-    for (const auto& entry : state.items) {
-      indexes.push_back(entry.first);
-    }
-    std::sort(indexes.begin(), indexes.end());
-    int content_updates = 0;
-    std::vector<int> removed;
-    for (int index : indexes) {
-      auto item_handle = state.items.find(index);
-      if (item_handle == state.items.end()) continue;
-      DomNode* item = nullptr;
-      auto node_entry = state.item_nodes.find(index);
-      if (node_entry != state.item_nodes.end()) item = node_entry->second;
-      if (item == nullptr || item->released) {
-        item = FindBuilderItemNode(builder, index);
-        if (item == nullptr) {
-          removed.push_back(index);
-          continue;
-        }
-        state.item_nodes[index] = item;
-      }
-      const int declared_index = static_cast<int>(
-          item->attrs.Number("index", static_cast<double>(index)));
-      if (declared_index != index) {
-        auto* update_index = grid ? cb.grid_builder_item_update_index
-                                  : cb.list_builder_item_update_index;
-        if (update_index != nullptr) {
-          update_index(Dart_HandleFromPersistent(item_handle->second),
-                       declared_index);
-          SKY_LOG(kDebug, kLogRuntime, "%s: #%u index %d -> %d",
-                  grid ? "GridBuilderItemUpdateIndex"
-                       : "ListBuilderItemUpdateIndex",
-                  builder->id, index, declared_index);
-        }
-      }
-      const uint64_t signature = NodeContentSignature(item);
-      auto signature_entry = state.item_signatures.find(index);
-      if (signature_entry == state.item_signatures.end() ||
-          signature_entry->second != signature) {
-        Dart_Handle updated = RebuildBuilderItemContent(
-            holder, builder, index, item,
-            Dart_HandleFromPersistent(item_handle->second));
-        if (updated != nullptr) {
-          Dart_DeletePersistentHandle(item_handle->second);
-          state.items[index] = Dart_NewPersistentHandle(updated);
-          content_updates++;
-          changed = true;
-        }
-      }
-    }
-    for (int index : removed) {
-      auto item = state.items.find(index);
-      if (item == state.items.end()) continue;
-      auto* remove =
-          grid ? cb.grid_builder_remove_child : cb.list_builder_remove_child;
-      if (remove != nullptr) {
-        remove(builder_widget, Dart_HandleFromPersistent(item->second));
-      }
-      Dart_DeletePersistentHandle(item->second);
-      state.items.erase(item);
-      state.item_nodes.erase(index);
-      state.item_signatures.erase(index);
-      changed = true;
-      SKY_LOG(kDebug, kLogRuntime, "%s: #%u remove index=%d",
-              grid ? "GridBuilderRemoveChild" : "ListBuilderRemoveChild",
-              builder->id, index);
-    }
-    if (content_updates > 0) {
-      // Hand Flutter one consistent item list; this is the callback that makes
-      // the rebuilt item widgets visible to the sliver.
-      auto* update_children = grid ? cb.grid_builder_update_children
-                                   : cb.list_builder_update_children;
-      if (update_children != nullptr) {
-        std::vector<Dart_Handle> handles;
-        handles.reserve(state.items.size());
-        for (int index : indexes) {
-          auto item = state.items.find(index);
-          if (item == state.items.end()) continue;
-          handles.push_back(Dart_HandleFromPersistent(item->second));
-        }
-        Dart_Handle list =
-            Dart_NewList(static_cast<intptr_t>(handles.size()));
-        for (size_t i = 0; i < handles.size(); i++) {
-          Dart_ListSetAt(list, static_cast<intptr_t>(i), handles[i]);
-        }
-        update_children(builder_widget, list);
-        SKY_LOG(
-            kDebug, kLogRuntime, "%s: #%u (%d item(s), %zu updated)",
-            grid ? "GridBuilderUpdateChildren" : "ListBuilderUpdateChildren",
-            builder->id, static_cast<int>(handles.size()),
-            static_cast<size_t>(content_updates));
-      }
-    }
+    changed |= SyncBuilderMetadata(cb, builder, state, builder_widget);
+    changed |= SyncBuilderItems(holder, cb, builder, state, builder_widget);
   }
   return changed;
 }
-
-
 
 }  // namespace appservice
 
