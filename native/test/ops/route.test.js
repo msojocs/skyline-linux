@@ -340,20 +340,22 @@ test('appservice ops: left-edge swipe pops a plain navigateTo route', {
     ],
   }));
   // Pass the 50% dismiss threshold (or fling faster than one screen width
-  // per second) so the Cupertino back controller commits the pop.
+  // per second) so the Cupertino back controller commits the pop.  The
+  // gesture starts after the 400 ms push transition: a route still animating
+  // in ignores the back swipe.
   fs.writeFileSync(script, [
-    '1300 add 5 120 1',
-    '1400 down 5 120 1',
-    '1450 move 60 120 1',
-    '1500 move 120 120 1',
-    '1550 move 180 120 1',
-    '1600 move 240 120 1',
-    '1700 up 260 120 1',
+    '2100 add 5 120 1',
+    '2200 down 5 120 1',
+    '2250 move 60 120 1',
+    '2300 move 120 120 1',
+    '2350 move 180 120 1',
+    '2400 move 240 120 1',
+    '2500 up 260 120 1',
     '',
   ].join('\n'));
   try {
     const { result, logs, pixels } = runOps(ops, {
-      timeoutMs: 2600,
+      timeoutMs: 3400,
       frames: 0,
       env: { SKYLINE_APP_SERVICE_DEBUG: '1' },
       args: ['--pointer-script', script],

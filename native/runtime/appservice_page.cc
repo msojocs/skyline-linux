@@ -5,6 +5,16 @@
 
 namespace appservice {
 
+namespace {
+
+// Transition of a route without `attachCustomRoute`: the base library's
+// default route config and Dart `CustomPageRouteConfig` both use 400 ms.  The
+// Dart page stack drops it for appLaunch / reLaunch / switchTab / redirectTo
+// and the home page, so only navigateTo / navigateBack animate.
+constexpr uint32_t kDefaultRouteTransitionMs = 400;
+
+}  // namespace
+
 // The page element is the `wx-x name=page` node under the attach host.  Its
 // resolved CSS background is the route's content background (WeChat applies
 // the window default there).  `page { background-color: transparent }` has to
@@ -143,8 +153,10 @@ bool MaterializeAttachedPage(RuntimeHolder* holder, const RuntimeCallbacks& cb,
       open_type == RouteOpenType::kSwitchTab ? 1 : 0, page_id,
       is_custom ? (custom.opaque ? 1 : 0) : 1,
       is_custom ? (custom.maintain_state ? 1 : 0) : 1,
-      is_custom ? static_cast<uint32_t>(custom.transition_ms) : 0u,
-      is_custom ? static_cast<uint32_t>(custom.reverse_transition_ms) : 0u,
+      is_custom ? static_cast<uint32_t>(custom.transition_ms)
+                : kDefaultRouteTransitionMs,
+      is_custom ? static_cast<uint32_t>(custom.reverse_transition_ms)
+                : kDefaultRouteTransitionMs,
       barrier_color, has_barrier_color,
       is_custom && custom.barrier_dismissible ? 1 : 0, barrier_label,
       is_custom ? (custom.can_transition_to ? 1 : 0) : 1,
