@@ -214,7 +214,8 @@ C1 原先按“需要完整官方 DevTools 环境”阻塞。实际验证表明�
 640x480 设备像素；Linux 侧用同一夹具在 `--dpr 2` 下重放，比较时仅排除 Linux debug
 构建右上角的 “DEBUG” 横幅（`ignoreRects`，release Windows 引擎没有该横幅）。
 
-25 个夹具的实测结果（`npm run test:l5`，容差 12/通道）：
+当时 25 个夹具的实测结果（`npm run test:l5`，容差 12/通道；历史数据，当前逐夹具结果见
+[conformance-gaps.md](conformance-gaps.md)）：
 
 | 夹具 | 结果 |
 | --- | --- |
@@ -257,7 +258,7 @@ D6 后 `aspect-ratio`、`display:inline-block` 行盒、`white-space` 模式和
 
 结果：60 个用例中 50 个可观测，10 个官方进程崩溃（FATAL/访问违例；快照只记录
 归一化 `reason`，完整日志留在 `tmp/results/`）；新增 14 个 Linux/Windows 可直接
-对比的用例。`test:native` 现在为 53 通过 / 10 跳过 / 0 失败。崩溃用例（如
+对比的用例（当时 `test:native` 为 53 通过 / 10 跳过 / 0 失败）。崩溃用例（如
 `dpr=0/1/3`、无效 descriptor）仍由契约测试跳过，因为官方进程无法生成稳定基准。
 
 ## 4. 原生移植的可行性

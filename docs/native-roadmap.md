@@ -1,5 +1,9 @@
 # 原生引擎复刻路线（阶段 2–4）
 
+> **历史记录**：本文按日期记录阶段 2–4 的实施过程，不再更新，文中的路径与类名
+> 可能已改名。当前结构见 [architecture.md](architecture.md)，待办见
+> [roadmap.md](roadmap.md)，进展见 [CHANGELOG.md](CHANGELOG.md)。
+
 阶段 1（Native N-API API 层）已完成，见 `native/`。本文记录后续阶段的实施顺序、
 可验证产物与风险，避免把“复刻引擎”当成一次性任务。
 
@@ -39,13 +43,14 @@
   `vsyncCount=1, presentCount=1`，共享内存外层头 `dataSize=196616`。
 - **宿主形态（2026-11-20 更新）**：阶段 2 早期采用独立可执行文件
   `skyline_host` 验证引擎生命周期与帧输出；现已选择**进程内接入**：
-  `native/host/host_engine.cc` 编译进 `skyline.node`（引擎存在时），为每个窗口
+  `native/host/host_engine.cc`（现为 `flutter_window_backend.cc`）编译进
+  `skyline.node`（引擎存在时），为每个窗口
   启动独立 platform thread，直接写调用方共享内存并回调
   `onWindowRasterized`。不链接 Node 的 V8/NodePlatform，因此不触碰
   `node::NodePlatform::ForIsolate`；`skyline_host` 仍保留为离线/回放工具。
-- **N-API 引擎后端（2026-11-20）**：`skyline.node` 在
-  `native/engine/out/linux-x64-debug` 存在时链接 `libflutter_engine.so`
-  （否则回退 `StubEngine`）。`createWindow` 解析 bundle/icu、校验
+- **N-API 引擎后端（2026-11-20）**：`skyline.node` 在 `SKYLINE_ENGINE_ROOT`（默认
+  `native/engine/out/linux-x64-debug`）存在引擎时链接 `libflutter_engine.so`
+  （否则回退 `StubEngine`，现为 `StubWindowBackend`）。`createWindow` 解析 bundle/icu、校验
   width/height/dpr、启动引擎并发送 implicit view metrics；present 回调把
   BGRA 转 RGBA 写入 6 号参数（ArrayBuffer/typed array）或 9 号参数
   （16 字节 ptr+size 描述符）指向的数据区，再经 N-API threadsafe function
@@ -66,7 +71,8 @@
   `out/host_release/gen_snapshot`。
 - **Skyline appservice AOT（2026-11-20）**：
   `patch-skyline-runtime.sh --runtime-mode release` 把嵌入式运行时装入 release
-  引擎（73 个导出 + `libskyline.so`）；`build-aot.sh --patched-sdk` 生成
+  引擎（73 个导出；当时另需 `libskyline.so`，2026-11-26 起 DevTools 版本直接打开
+  `skyline.node`，引擎依赖导出全部符号）；`build-aot.sh --patched-sdk` 生成
   `package:skyline` 的 `libapp.so`（9.4 MB）。`npm run test:skyline:aot` 在
   release 引擎上以 AOT 启动 appservice，回放 stripes 操作流并校验三条色带
   （[255,51,102] / [51,204,102] / [51,102,255]）。
@@ -84,7 +90,7 @@
   128×96 → 64×64 后最终帧为 16384 字节红帧。N-API 契约没有 resize 方法，暂不
   对外暴露。
 
-待执行：
+当时的待执行项（已移入 [roadmap.md](roadmap.md)）：
 
 - **N-API 多 view / 运行时 resize**：契约没有对应 JS 方法；目前每个窗口仍固定
   一个 implicit view，standalone host 的 resize 路径已验证。
@@ -119,7 +125,8 @@
    - AOT：用同版本 `gen_snapshot` 对 kernel 生成 Linux `libapp.so`；需要先解析
      `dart:ui` skyline_ext 的符号，否则链接阶段会被裁剪/报错。
 4. **宿主接入**
-   - 在 `native/src/` 增加 `FlutterEngine` 实现 `skyline::Engine`：
+   - 在 `native/src/` 增加 `FlutterEngine` 实现 `skyline::Engine`（现为
+     `native/host/flutter_window_backend.cc` 实现 `skyline::WindowBackend`）：
      `FlutterEngineRun` + 自定义 `FlutterProjectArgs`（assets、AOT）。
      - headless：EGL surfaceless 或 Flutter software renderer；
      - 每帧 RGBA 拷贝到共享内存（数据区 8 字节帧头 + 像素）。
@@ -132,7 +139,8 @@
 
 ## 阶段 3：Skyline 运行时复刻
 
-> 任务清单与 x/y 进度见 [phase-3-tasks.md](phase-3-tasks.md)。
+> 任务清单见 [phase-3-tasks.md](phase-3-tasks.md)（已冻结），之后的待办见
+> [roadmap.md](roadmap.md)。
 
 ### 进度（2026-11-19）：阶段 3 第一项已落地
 
@@ -161,7 +169,9 @@
   `InitDartAPIDLSkyline`、`AllocateFfiTable`/`Register`、
   `ShareRuntimeFromRuntimeShell`、`CreateWindow` 等引导路径。宿主新增
   `--entrypoint-arg`/`--no-shutdown`；`npm run test:appservice` 已跑通
-  `initSkylineForDevtools` → `runApp`，输出 320×240 第一帧。
+  `initSkylineForDevtools` → `runApp`，输出 320×240 第一帧。（独立
+  `libskyline.so` 现在只供 `test:appservice` 经 `skyline_host` 使用，DevTools
+  部署不需要它。）
 - **嵌入式运行时与第一张 Skyline 页面（2026-11-19）**：
   `npm run runtime:embed` 将同一份运行时以完整 Dart API 编译进
   `libflutter_engine.so`，导出 73 个符号；在 UI task runner 上通过官方
@@ -295,8 +305,9 @@
   `transform-origin` 的 z 分量折叠进变换矩阵形成 3D 枢轴；`AddPendingFont`/
   `RemovePendingFont` 维护内存 pending 字体，加载完成后定位重排引用该 family 的
   文本，CSS `font-family` 作为 `fontFamilyFallback` 首选参与渲染。
-- **下一步**：`transform3d` 保真对齐、native view 真实内容接入（当前 Linux
-  为占位 slot），以及继续补全 yoga 属性。
+- **下一步**（当时）：`transform3d` 保真对齐、native view 真实内容接入（当前
+  Linux 为占位 slot），以及继续补全 yoga 属性；现在的待办见
+  [roadmap.md](roadmap.md)。
 
 按依赖顺序推进，每一块都以 Windows 官方输出为基准：
 
@@ -354,5 +365,6 @@
    `lineHeight` 仍受引擎文本编码限制）；
 10. ~~`transition` 动画、builder item 二次变更回调、输入法选区/光标~~（已完成，
     见阶段 3 进度）；~~L5 Linux 基线/harness~~（已完成）；~~Windows 官方引擎的
-    真实 L5 采集~~（已完成，见 `docs/feasibility.md` §3.1）。剩余：滚动祖先内的
-    fixed、私有 `dart:ui` 文本编码标志、JS worklet 动态采样。
+    真实 L5 采集~~（已完成，见 `docs/feasibility.md` §3.1）；~~滚动祖先内的
+    fixed、私有 `dart:ui` 文本编码标志、JS worklet 动态采样~~（已完成，见阶段 3
+    进度）。

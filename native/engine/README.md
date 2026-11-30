@@ -1,4 +1,4 @@
-# Linux Flutter Engine (phase 2)
+# Linux Flutter Engine
 
 This directory pins the public Flutter engine used as the buildable baseline for the
 native Skyline port, and contains the scripts that fetch/build it.
@@ -43,9 +43,14 @@ npm run test:kernel && npm run smoke:build && npm run test:ui-compat
 `SKYLINE_PROXY` is a convenience for `http_proxy`/`https_proxy`; standard environment
 variables work too. The scripts never run a remote build (RBE/goma are disabled).
 
-## Status (2026-11-19)
+The full pipeline used for the DevTools addon (`runtime:embed` in both modes,
+`devtools:aot`, `devtools:stage`) and the rebuild matrix are in
+[`docs/dev-workflow.md`](../../docs/dev-workflow.md).
 
-The pinned debug engine has been fetched and built on this host:
+## Initial bring-up (2026-11-19)
+
+Historical record of the first engine build; later progress is in
+[`docs/CHANGELOG.md`](../../docs/CHANGELOG.md).
 
 - checkout `ddf47dd3ff96dbde6d9c614db0d7f019d7c7a2b7`, clang 18 / gn 2221 from the
   synced buildtools;
@@ -64,7 +69,7 @@ The two transient `git fetch` retry warnings during `gclient sync`
 (`third_party/pkg/flutter_packages`, `third_party/ocmock`) did not affect the
 headless engine build.
 
-## Phase 2: AOT / release engine
+## AOT / release engine
 
 The debug engine only executes JIT `kernel_blob.bin`.  For release, compile an
 AOT ELF snapshot and build the release engine:
@@ -111,24 +116,22 @@ verifies `createWindow` on an AOT-only bundle (no `kernel_blob.bin`).
 # Release engine with the embedded runtime exports (73 symbols).
 npm run runtime:embed -- --runtime-mode release
 
-# AOT for the recompiled appservice (patched SDK).
-bash native/engine/build-aot.sh \
-  --app-dir native/engine/work/skyline-app \
-  --entry native/engine/work/skyline-app/packages/sample/lib/devtools.dart \
-  --patched-sdk
+# AOT for the recompiled appservice (build-aot.sh --patched-sdk on
+# work/skyline-app's package:sample/devtools.dart).
+npm run devtools:aot
 
 npm run test:skyline:aot   # stripes page on the release engine
 ```
 
 `test:skyline:aot` starts the AOT appservice with `SKYLINE_APP_SERVICE_OPS`
 pointing at `test/fixtures/appservice-stripes.ops.json` and verifies the three
-stripe colors in the final frame (9.4 MB `libapp.so` on 2026-11-20).
+stripe colors in the final frame.
 
-## Phase 3: Skyline `dart:ui` compatibility layer
+## Skyline `dart:ui` compatibility layer
 
 The official kernel and `isolate_snapshot_data` embed the private engine's
 `dart:ui` sources (`Application`, `mmtrace`, `WindowStatus`, ...).  Phase 3
-recovers them, installs an additive compat layer into the pinned engine, and
+recovered them, installs an additive compat layer into the pinned engine, and
 recompiles the official application against the public SDK:
 
 ```bash
@@ -141,7 +144,7 @@ npm run test:kernel       # static + compile-level assertions
 npm run engine:build      # core snapshot now contains Application etc.
 npm run smoke:build       # apps/dart-ui-compat-smoke against the patched SDK
 npm run test:ui-compat    # runtime: Application + green frame
-npm run test:appservice   # stub libskyline.so + appservice first frame
+npm run test:appservice   # standalone libskyline.so + appservice first frame
 npm run runtime:embed     # embed the runtime (full Dart API) into the engine
 npm run test:page         # real CreatePageRoute -> YGNode -> DecoratedBox page
 ```
@@ -152,7 +155,9 @@ loads it without `Invalid SDK hash` and reaches
 (`native/runtime/`, 73 exports) lets the real
 `initSkylineForDevtools` path run to `runApp` and present a 320×240 frame,
 including the native→Dart `RunApplication` callback triggered by
-`NotifyFlutterReady`:
+`NotifyFlutterReady`.  The standalone `native/build/libskyline.so` is only used by
+this `skyline_host` test; the DevTools build opens `skyline.node` itself, whose
+engine dependency exports all 73 symbols:
 
 ```bash
 npm run native:build
@@ -205,6 +210,7 @@ refuse stale artifacts.  `SKYLINE_ALLOW_STALE_BUILD=1` (tests),
 | `build-empty-page.sh` | compiles an app to `kernel_blob.bin` (`--patched-sdk`, `SKYLINE_APP_DIR`) | yes |
 | `fetch-engine.sh` | depot_tools + `gclient sync` for the pinned engine | yes |
 | `build-engine.sh` | `gn gen` + `ninja flutter_engine`, stages the host artifacts | yes |
+| `build-aot.sh` | `frontend_server --aot --tfa` + `gen_snapshot` → `libapp.so` | yes |
 | `dart_ui_compat/` | recovered private `dart:ui` sources | yes |
 | `patches/` | unified diff patches applied to the pinned engine sources | yes |
 | `patch-dart-ui.sh` | installs the compat layer, rebuilds/stages the patched SDK | yes |
@@ -216,12 +222,16 @@ refuse stale artifacts.  `SKYLINE_ALLOW_STALE_BUILD=1` (tests),
 | `checkout/` | flutter/flutter monorepo checkout | **no** |
 | `depot_tools/` | depot_tools checkout | **no** |
 | `toolchain/` | downloaded SDKs, header, `icudtl.dat`, `gen_snapshot` | **no** |
-| `out/linux-x64-debug/` | engine, header, `icudtl.dat`, `patched_sdk/` | **no** |
+| `out/linux-x64-debug/` | debug engine, header, `icudtl.dat`, `patched_sdk/`, build stamp | **no** |
+| `out/linux-x64-release/` | release engine, header, `icudtl.dat`, build stamp | **no** |
 | `work/skyline-app/` | reconstructed official sources + recompiled kernel | **no** |
 
-The engine build is a host debug/unoptimized build (`out/host_debug_unopt`), because
-only a debug engine can execute `kernel_blob.bin` (JIT). `build-engine.sh
---runtime-mode release` is reserved for a later AOT step.
+`build-engine.sh` builds two variants.  The default debug build
+(`out/host_debug_unopt`, staged to `out/linux-x64-debug/`) executes the JIT
+`kernel_blob.bin` and includes the `[demo]` runtime pages; the tests use it.
+`--runtime-mode release` (`out/host_release`, staged to `out/linux-x64-release/`)
+runs an AOT `libapp.so` built by the matching `out/host_release/gen_snapshot`;
+DevTools staging and CI use it.
 
 ## Why not the prebuilt Linux engine?
 
@@ -254,16 +264,17 @@ npm run spec:symbols:check
 ```
 
 The official kernel's SDK hash is `294a28fe17`, while the public 3.35.3 patched SDK
-uses `a29e08c72e`. That difference confirms the official Dart SDK is a private fork;
-running the official kernel on the public engine will require stubbing the patched
-`dart:ui` surface (phase 3), which is why this phase uses a separately compiled
-pure-dart:ui page.
+uses `a29e08c72e`. That difference confirms the official Dart SDK is a private fork, so the official
+kernel cannot run on the public engine as is: `npm run ui:patch` adds the private
+`dart:ui` surface and `npm run kernel:skyline` recompiles the application against
+it (see above).  The pure-dart:ui page in `apps/empty-page` exercises the engine
+without either step.
 
 ## Host contract
 
-`native/host` builds `native/build/skyline_host` when
-`out/linux-x64-debug/libflutter_engine.so` exists; otherwise a stable stub returning
-exit 77 is built so `npm run native:build` keeps working.
+`native/host` builds `native/build/skyline_host` when `libflutter_engine.so` exists
+under `SKYLINE_ENGINE_ROOT` (default `out/linux-x64-debug`); otherwise a stable stub
+returning exit 77 is built so `npm run native:build` keeps working.
 
 The host uses the software renderer (`FlutterSoftwareRendererConfig`) so no EGL,
 display server or GTK is needed. It sends implicit-view metrics, services

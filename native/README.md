@@ -1,4 +1,4 @@
-# Skyline Node 模块（Linux 原生骨架）
+# Skyline Node 模块（`native/`）
 
 本目录实现 `skyline.node` 的 **Native N-API API 层**：
 
@@ -14,7 +14,7 @@
   `libflutter_engine.so`（`SKYLINE_HAVE_ENGINE`），`createWindow` 为每个窗口启动
   独立 platform thread；未构建引擎时回退到 `StubWindowBackend`，契约测试不受影响。
 
-## 引擎后端（阶段 2）
+## 引擎后端
 
 `native/host/flutter_window_backend.cc` 实现 `skyline::WindowBackend`：
 
@@ -44,21 +44,24 @@
   （环境变量在 `tools/env-vars.json` 登记，参考见 `docs/env.md`）。skyline.node
   另把 info 及以上写入 `SKYLINE_ADDON_LOG`（默认 `/tmp/skyline-addon.log`，
   超过 1 MiB 轮转）。
-- CMake 会自动设置 `rpath` 指向 `native/engine/out/linux-x64-debug`；引擎缺失时
-  仍生成 StubWindowBackend 版本。
+- CMake 把 `rpath` 设为 `SKYLINE_ENGINE_ROOT`（`npm run native:build` 默认用
+  `native/engine/out/linux-x64-debug`，`npm run native:build:release` 用
+  `out/linux-x64-release`）；引擎缺失时仍生成 StubWindowBackend 版本。
 - `createWindow` 运行 bundle 的默认 `main`（官方契约没有 entrypoint 参数）；需要
   `--entrypoint-arg` 的 appservice 调试路径仍使用独立 `skyline_host`。
 
-验证：`npm run test:host-engine`（5 个用例：单窗口出帧、窗口重建、双窗口、
-dpr=2 物理像素、缺失 kernel）。
+验证：`npm run test:host-engine`（单窗口出帧、窗口重建、双窗口、dpr=2 物理像素、
+缺失 kernel）。
 
 ## 构建
 
 ```bash
-cmake -S native -B native/build
-cmake --build native/build
-# 产物：native/build/skyline.node
+npm run native:build           # native/build/：skyline.node、sharedMemory.node、skyline_host 等
+npm run native:build:release   # native/build-release/：链接 release 引擎
 ```
+
+各目录改动后需要重建什么见 [../docs/dev-workflow.md](../docs/dev-workflow.md) §2，
+组件关系见 [../docs/architecture.md](../docs/architecture.md)。
 
 ## 验证
 
@@ -68,7 +71,7 @@ SKYLINE_LINUX_SKYLINE_ADDON=native/build/skyline.node npm run test:contract
 
 契约用例（L1/L2）应与 `reference/skyline-node.js` 完全一致。
 
-## 阶段 2：Linux Flutter Engine
+## Linux Flutter Engine 与 headless 宿主
 
 - `engine/` 固定 Flutter 3.35.3 公开引擎（`REVISION`、`ARTIFACTS.json`）并提供
   fetch/build 脚本；详见 [engine/README.md](engine/README.md)。
@@ -80,7 +83,7 @@ SKYLINE_LINUX_SKYLINE_ADDON=native/build/skyline.node npm run test:contract
 ```bash
 npm run toolchain:fetch   # Dart SDK + patched SDK + icudtl.dat (~250 MB)
 npm run app:build         # apps/empty-page -> kernel_blob.bin
-npm run engine:fetch      # 20-30 GB gclient checkout（本轮未执行）
+npm run engine:fetch      # 20-30 GB gclient checkout
 npm run engine:build      # libflutter_engine.so + header
 npm run native:build      # 用真实 host / N-API 后端替换 stub
 npm run test:engine       # 校验一帧共享内存
@@ -91,6 +94,6 @@ npm run test:shm-frame    # 与内置 sharedMemory setMemory/getMemory 的帧桥
 npm run test:shared-memory  # 内置 native/shared-memory 的 API 回归
 ```
 
-符号清单：`node tools/extract-kernel-symbols.js --write`，产物为
+符号清单：`npm run spec:symbols`（`tools/extract-kernel-symbols.js --write`），产物为
 `spec/kernel-symbols.json` 与 `docs/engine-symbols.md`。
 

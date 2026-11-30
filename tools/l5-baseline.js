@@ -5,11 +5,12 @@
 //   node tools/l5-baseline.js --write
 //   node tools/l5-baseline.js            # compare current frames to the file
 //
-// The official Windows appservice guest is still unavailable (see
-// docs/feasibility.md section 3).  This tool produces the Linux half of the
-// comparison and defines the schema consumed by
-// native/test/l5-pixel-compare.test.js when a Windows baseline is supplied
-// (`spec/l5-baseline.win32.json`).
+// This tool produces the Linux half of the comparison and owns the fixture
+// lists: every test/fixtures/*.ops.json is either in FIXTURES or in
+// EXCLUDED_FIXTURES (with a reason).  tools/l5-windows.js captures the Windows
+// half with the official engine under Wine (`spec/l5-baseline.win32.json` +
+// `spec/l5/win32/*.png`); native/test/l5-pixel-compare.test.js checks that the
+// sets agree and compares the frames.
 
 const crypto = require('node:crypto');
 const fs = require('node:fs');
