@@ -21,8 +21,11 @@ P0–P6 已于 2026-11-27 至 2026-11-30 在分支 `refactor/stabilize` 上完�
         实时路径原先紧接着的一次结构重建是多余的；该批次只调度 animated style；
       - 录制首批的 attach 重试删除：物化失败的原因（缺根节点、缺回调、构建出错）在同一
         批次内不会变化，重试必然失败。
-- [ ] **sticky 子算法**：sticky 仍在流布局中处理，没有和 flex / inline / grid /
-      positioned 一样的独立子算法。
+- [x] **sticky 子算法**：不需要单独拆出。core 中 sticky 与 relative 一样留在流内并
+      作为绝对定位子节点的包含块（`layout_test.cc` 的 “sticky boxes stay in the flow”
+      用例），没有自己的布局算法；吸顶偏移由 `appservice_widget_scroll.cc` 构建的
+      StickySection / StickyHeader sliver 在滚动时计算，`IsScrollAnchored` 只在选择器
+      查询与命中测试换算视口坐标时区分它。
 - [ ] **装饰链表驱动**：装饰链是函数 `DecorateContent`（`appservice_widget.cc`，
       WrapVisualStyle → Hero → Snapshot → Semantics），没有做成表。
 - [x] **`SkylinePageConfig`**：`appservice_page.cc` 中每个路由的 `SkylinePageConfig`

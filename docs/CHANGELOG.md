@@ -38,6 +38,8 @@
 - 录制与实时批次统一处理，删除 `BatchPolicy`：所有批次原地同步 list/grid builder；
   创建路由的批次不再紧接着重建页面（实时导航少一次整页重建）；删除必然失败的
   attach 重试。
+- 关闭重构清单的 sticky 子算法一项：core 中 sticky 按流内盒子布局，吸顶偏移由
+  sticky sliver 计算，没有可拆出的算法。
 
 ## 2026-11-28
 
