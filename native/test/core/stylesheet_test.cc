@@ -182,6 +182,34 @@ TEST_SUITE("style scope") {
     CHECK(host->style.color == kRed);
   }
 
+  TEST_CASE("rules nested in @media and @supports keep the sheet's scope") {
+    Page page;
+    page.doc.active_context_id = 7;
+    page.Sheet(
+        "@media screen { .a { color: red } } "
+        "@supports (display: flex) { .b { color: blue } }",
+        2);
+    REQUIRE(page.doc.rules.size() == 2);
+    DomNode* own = page.View();
+    Page::AddClass(own, "a", 2);
+    DomNode* foreign = page.View();
+    Page::AddClass(foreign, "a", 3);
+    DomNode* own_b = page.View();
+    Page::AddClass(own_b, "b", 2);
+    DomNode* foreign_b = page.View();
+    Page::AddClass(foreign_b, "b", 3);
+    page.doc.active_context_id = 8;
+    DomNode* other_context = page.View();
+    Page::AddClass(other_context, "a", 2);
+    page.Resolve();
+
+    CHECK(own->style.color == kRed);
+    CHECK(foreign->style.color == kBlack);
+    CHECK(own_b->style.color == kBlue);
+    CHECK(foreign_b->style.color == kBlack);
+    CHECK(other_context->style.color == kBlack);
+  }
+
   TEST_CASE("renderer contexts keep re-used scopes apart") {
     Page page;
     page.doc.active_context_id = 7;

@@ -373,9 +373,12 @@ void ParseStyleSheet(DomDocument& doc, const std::string& css, int style_scope,
     if (!selectors.empty() && selectors.front() == '@') {
       const std::string at_rule = LowerAscii(selectors);
       if (at_rule.rfind("@media", 0) == 0) {
-        if (MediaQueryMatches(at_rule)) ParseStyleSheet(doc, body);
+        // Nested rules keep the sheet's component scope and renderer context.
+        if (MediaQueryMatches(at_rule)) {
+          ParseStyleSheet(doc, body, style_scope, context_id);
+        }
       } else if (at_rule.rfind("@supports", 0) == 0) {
-        ParseStyleSheet(doc, body);
+        ParseStyleSheet(doc, body, style_scope, context_id);
       } else if (at_rule.rfind("@font-face", 0) == 0) {
         const auto declarations = ParseDeclarations(body);
         FontFaceRequest font;
