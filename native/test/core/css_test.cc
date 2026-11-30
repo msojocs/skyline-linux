@@ -4,7 +4,10 @@
 #include "core/css.hh"
 
 #include <cmath>
+#include <map>
+#include <set>
 
+#include "core/css_internal.hh"
 #include "core_test_support.hh"
 
 namespace coretest {
@@ -354,6 +357,151 @@ TEST_SUITE("css declarations") {
     CHECK(declarations[2].first == "width");
     // Later declarations win, keys are case-insensitive.
     CHECK(StyleOf("WIDTH: 5px; width: 6px").width == 6.0f);
+  }
+}
+
+TEST_SUITE("css property table") {
+  TEST_CASE("every supported property belongs to exactly one family") {
+    const std::set<std::string> supported = {
+        "-webkit-line-clamp",
+        "align-content",
+        "align-items",
+        "align-self",
+        "aspect-ratio",
+        "background",
+        "background-color",
+        "background-image",
+        "background-position",
+        "background-position-x",
+        "background-position-y",
+        "background-repeat",
+        "background-size",
+        "border",
+        "border-bottom",
+        "border-bottom-color",
+        "border-bottom-left-radius",
+        "border-bottom-right-radius",
+        "border-bottom-width",
+        "border-color",
+        "border-left",
+        "border-left-color",
+        "border-left-width",
+        "border-radius",
+        "border-right",
+        "border-right-color",
+        "border-right-width",
+        "border-top",
+        "border-top-color",
+        "border-top-left-radius",
+        "border-top-right-radius",
+        "border-top-width",
+        "border-width",
+        "bottom",
+        "box-shadow",
+        "box-sizing",
+        "color",
+        "column-gap",
+        "display",
+        "flex",
+        "flex-basis",
+        "flex-direction",
+        "flex-grow",
+        "flex-shrink",
+        "flex-wrap",
+        "font-family",
+        "font-size",
+        "font-style",
+        "font-weight",
+        "gap",
+        "height",
+        "justify-content",
+        "left",
+        "letter-spacing",
+        "line-height",
+        "margin",
+        "margin-bottom",
+        "margin-left",
+        "margin-right",
+        "margin-top",
+        "max-height",
+        "max-width",
+        "min-height",
+        "min-width",
+        "object-fit",
+        "object-position",
+        "object-position-x",
+        "object-position-y",
+        "opacity",
+        "order",
+        "overflow",
+        "overflow-x",
+        "overflow-y",
+        "padding",
+        "padding-bottom",
+        "padding-left",
+        "padding-right",
+        "padding-top",
+        "pointer-events",
+        "position",
+        "right",
+        "row-gap",
+        "text-align",
+        "text-overflow",
+        "top",
+        "transform",
+        "transform-origin",
+        "transition",
+        "transition-delay",
+        "transition-duration",
+        "transition-property",
+        "transition-timing-function",
+        "white-space",
+        "width",
+        "z-index",
+    };
+    std::map<std::string, int> families;
+    for (const CssPropertyFamily& family : CssPropertyFamilies()) {
+      for (size_t i = 0; i < family.count; i++) {
+        families[family.properties[i].name]++;
+      }
+    }
+    std::set<std::string> registered;
+    for (const auto& entry : families) {
+      INFO(entry.first);
+      CHECK(entry.second == 1);
+      registered.insert(entry.first);
+    }
+    CHECK(registered == supported);
+  }
+
+  TEST_CASE("background is the shorthand, background-color only a colour") {
+    const AppStyle shorthand =
+        StyleOf("background: #ff0000 url(a.png) left 10px / 50px no-repeat");
+    CHECK(shorthand.has_background);
+    CHECK(shorthand.background == 0xFFFF0000u);
+    CHECK(shorthand.background_image == "a.png");
+    CHECK(shorthand.background_repeat == 0);
+    CHECK(shorthand.background_position_x.value == 0.0f);
+    CHECK(shorthand.background_position_y.value == 10.0f);
+    CHECK(shorthand.background_size_width == 50.0f);
+
+    const AppStyle image = StyleOf("background-image: url(a.png) #ff0000");
+    CHECK(image.background_image == "a.png");
+    CHECK_FALSE(image.has_background);
+
+    const AppStyle color = StyleOf("background-color: url(a.png)");
+    CHECK_FALSE(color.has_background);
+    CHECK(color.background_image.empty());
+    CHECK(StyleOf("background-color: #00ff00").background == 0xFF00FF00u);
+  }
+
+  TEST_CASE("unknown properties and empty values are ignored") {
+    const AppStyle before;
+    const AppStyle after =
+        StyleOf("grid-template: 1fr / 1fr; width: ; color:; : red");
+    CHECK(after.width == before.width);
+    CHECK(after.color == before.color);
+    CHECK_FALSE(after.width_declared);
   }
 }
 

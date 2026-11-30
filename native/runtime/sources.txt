@@ -37,6 +37,7 @@ core/id_ranges.hh
 core/style.hh
 core/dom.hh
 core/css.hh
+core/css_internal.hh
 core/stylesheet.hh
 core/text.hh
 core/box.hh
@@ -49,6 +50,12 @@ core/environment.cc
 core/attrs.cc
 core/dom.cc
 core/css.cc
+core/css_box.cc
+core/css_flex.cc
+core/css_text.cc
+core/css_visual.cc
+core/css_transform.cc
+core/css_animation.cc
 core/stylesheet.cc
 core/text.cc
 core/box.cc
