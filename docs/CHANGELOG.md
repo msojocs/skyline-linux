@@ -25,6 +25,11 @@
 - 缺口报告 `docs/conformance-gaps.md` 入库并进入 CI（D5）。
 - 重构方案 P6：新增 [architecture.md](architecture.md)、[dev-workflow.md](dev-workflow.md)、
   [roadmap.md](roadmap.md) 与本文件，README 精简为入口页。
+- 按本分支重新发布 `build-deps`（附 `.sha256` 与构建 stamp）。
+- 真实 DevTools 冒烟验证 P3–P5：app-bar、卡片转场、tab 指示条、通讯录示例的滚动、
+  手势返回、Hero、swiper、sticky、A-Z 与 Network 面板正常；`sdk-compat` 能从
+  render frame 读到 `__libVersionInfo__`，基础库 3.16.2 / 3.17.6 / 3.18.1 的钩子
+  齐全，加入已验证列表。
 
 ## 2026-11-28
 

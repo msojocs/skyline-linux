@@ -198,3 +198,6 @@ bash native/engine/pack-build-deps.sh      # 拒绝过期产物；写入 dist/
 gh release upload build-deps dist/skyline-linux-deps-linux-x64.tar.gz \
   dist/skyline-linux-deps-linux-x64.tar.gz.sha256 --clobber
 ```
+
+`--clobber` 之后，按文件名的下载地址（`releases/download/build-deps/...`）可能在一段
+时间内仍返回旧文件；触发 CI 之前先从该地址下载并用 `sha256sum -c` 核对。

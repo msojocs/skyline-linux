@@ -7,14 +7,8 @@
 
 ## 合入 master 之前
 
-- [ ] 重新发布 `build-deps`：运行时源码在 P3、P4 中变化，现有 release 也没有
-      `.sha256` 与 stamp，CI 的校验步骤会失败。步骤见
-      [dev-workflow.md](dev-workflow.md) §9。
-- [ ] 在真实 DevTools 中验证 P3–P5（`npm run devtools:stage` 后打开通讯录、相册、
-      卡片转场等示例，确认滚动、手势返回、Hero、swiper 与 Network 面板）。
-- [ ] 确认 `sdk-compat` 在真实 DevTools 中能否从 frame window 读到
-      `__libVersionInfo__`；把实际使用的基础库版本（本地项目请求 2.32.3 / 3.13.0）
-      验证后加入已验证列表。
+- [ ] master 的 CI 同样从 `build-deps` 下载引擎与 AOT，而该 release 已按本分支
+      重新发布，master 源码与新产物的组合没有验证：合入前不要单独推送 master。
 
 ## 一致性
 
@@ -53,6 +47,11 @@
 - [ ] N-API 多 view 与运行时 resize：契约没有对应 JS 方法，每个窗口固定一个
       implicit view（独立宿主的 `--resize-script` 已验证）。
 - [ ] 引擎崩溃转储与性能指标接口（契约没有对应 JS 方法）。
+- [ ] DevTools shell 图片请求的 2 s 超时（`appservice_image.cc`）偏短：卡片转场
+      列表的网络图片全部超时回退 dart:io，晚到的 shell 响应被记为 unknown
+      request 丢弃，每张图片请求两次。
+- [ ] 卡片转场 push 方向的 Hero 飞行只呈现约 2 帧（pop 方向约 12 帧），原因未
+      确认，疑似目标页首次绘制图片时的解码停顿。
 
 ### 评估项
 
