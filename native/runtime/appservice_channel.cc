@@ -249,7 +249,7 @@ struct PendingHttpGet {
 };
 
 std::unordered_map<uint32_t, PendingHttpGet> g_pending_http_gets;
-uint32_t g_next_http_get_id = 0x80000000u;
+uint32_t g_next_http_get_id = kHttpGetRequestIdBase;
 
 void DeliverPendingHttpGet(uint32_t request_id, std::vector<uint8_t> bytes);
 
@@ -367,7 +367,7 @@ SKYLINE_EXPORT extern "C" void SkylineNotifyHttpRequestComplete(
   }
   // Called from the addon JS thread: hop onto the engine UI task runner.
   PostToUiIfReady([request_id, bytes = std::move(bytes)]() {
-    if (request_id >= 0x80000000u) {
+    if (request_id >= kHttpGetRequestIdBase) {
       DeliverPendingHttpGet(request_id, bytes);
     } else {
       appservice::DeliverImagePayload(request_id, std::move(bytes));

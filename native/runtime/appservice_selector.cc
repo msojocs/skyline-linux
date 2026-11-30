@@ -518,7 +518,7 @@ void ResolveStyles(AppNode* node, const AppStyle* parent) {
       node->name == "root-portal-content" ||
       node->name == "rootportalcontent" || node->tag == "root-portal" ||
       node->tag == "rootportal") {
-    style.position = 2;  // fixed
+    style.position = CssPosition::kFixed;
     for (int side = 0; side < 4; side++) {
       style.inset[side] = 0.0f;
       style.inset_percent[side] = std::nanf("");

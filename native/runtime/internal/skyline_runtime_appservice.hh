@@ -1,7 +1,9 @@
 #pragma once
 // Replay data model shared by the appservice modules.
 #include "skyline_runtime_abi.hh"
+#include "skyline_runtime_dart_enums.hh"
 #include "skyline_runtime_ffi.hh"
+#include "skyline_runtime_id_ranges.hh"
 
 // Page-route configuration passed to CreatePageRoute.  Used by the synthetic
 // demo pages (global scope) and the appservice route materializer.
@@ -30,6 +32,26 @@ enum CssGradientKind {
   kGradientLinear = 1,
   kGradientRadial = 2,
   kGradientConic = 3,
+};
+
+// CSS `position`.  Static boxes and sticky/relative ones stay in the flex
+// flow; absolute and fixed boxes are taken out of it.  Every non-static value
+// establishes a containing block for absolutely positioned descendants.
+enum class CssPosition : uint8_t {
+  kStatic = 0,
+  kAbsolute = 1,
+  kFixed = 2,
+  kSticky = 3,
+  kRelative = 4,
+};
+
+// CSS `white-space`: whether whitespace runs collapse and lines soft-wrap.
+enum class WhiteSpace : uint8_t {
+  kNormal = 0,
+  kNowrap = 1,
+  kPre = 2,
+  kPreWrap = 3,
+  kPreLine = 4,
 };
 
 // One axis of a CSS <position> value (`background-position`, `object-position`).
@@ -63,10 +85,10 @@ struct AppStyle {
   float row_gap = 0.0f;
   float column_gap = 0.0f;
 
-  // CSS position/insets.  position == 1 absolute, 2 fixed: the node is removed
-  // from flex flow; absolute/fixed insets resolve against the parent content box
-  // or the viewport respectively.
-  int position = 0;
+  // CSS position/insets.  Absolute and fixed nodes are removed from flex
+  // flow; their insets resolve against the containing block or the viewport
+  // respectively.
+  CssPosition position = CssPosition::kStatic;
   float inset[4] = {std::nanf(""), std::nanf(""), std::nanf(""),
                     std::nanf("")};  // top, right, bottom, left (px)
   float inset_percent[4] = {std::nanf(""), std::nanf(""), std::nanf(""),
@@ -193,8 +215,7 @@ struct AppStyle {
   double letter_spacing = std::nan("");
   int text_align = 0;
   uint32_t max_lines = 0;
-  // CSS white-space: 0 normal, 1 nowrap, 2 pre, 3 pre-wrap, 4 pre-line.
-  int white_space = 0;
+  WhiteSpace white_space = WhiteSpace::kNormal;
   // Flutter TextOverflow index (0 clip, 1 fade, 2 ellipsis, 3 visible).
   // Skyline does not clip glyph ink to the text box: the native runtime sizes
   // the node from the real paragraph, and text that overflows the declared box
@@ -417,7 +438,7 @@ struct OpPage {
 
   // Route stack replay: `notifyNavigateTo`/`notifySwitchTab` record the open
   // type used by the next `attach`; each attach materializes one page route.
-  uint8_t pending_open_type = 0;
+  std::optional<RouteOpenType> pending_open_type;
   int32_t pending_page_id = 0;
   int32_t pending_callback_id = 0;
   // Root id that was active before the current `attach` op replaced root_id.

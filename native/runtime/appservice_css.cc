@@ -1652,11 +1652,11 @@ void ApplyDeclaration(AppStyle* style,
     style->clip = value == "hidden" || value == "clip" || value == "scroll" ||
                   value == "auto";
   } else if (key == "position") {
-    style->position = value == "fixed"      ? 2
-                      : value == "absolute" ? 1
-                      : value == "sticky"   ? 3
-                      : value == "relative" ? 4
-                                            : 0;
+    style->position = value == "fixed"      ? CssPosition::kFixed
+                      : value == "absolute" ? CssPosition::kAbsolute
+                      : value == "sticky"   ? CssPosition::kSticky
+                      : value == "relative" ? CssPosition::kRelative
+                                            : CssPosition::kStatic;
   } else if (key == "top" || key == "right" || key == "bottom" ||
              key == "left") {
     int index = key == "top" ? 0 : key == "right" ? 1 : key == "bottom" ? 2 : 3;
@@ -1777,11 +1777,11 @@ void ApplyDeclaration(AppStyle* style,
     style->align_self = value == "auto" ? -1 : ParseAlign(value);
   } else if (key == "white-space") {
     const std::string white_space = LowerAscii(value);
-    style->white_space = white_space == "nowrap"  ? 1
-                         : white_space == "pre"   ? 2
-                         : white_space == "pre-wrap" ? 3
-                         : white_space == "pre-line" ? 4
-                                                     : 0;
+    style->white_space = white_space == "nowrap"     ? WhiteSpace::kNowrap
+                         : white_space == "pre"      ? WhiteSpace::kPre
+                         : white_space == "pre-wrap" ? WhiteSpace::kPreWrap
+                         : white_space == "pre-line" ? WhiteSpace::kPreLine
+                                                     : WhiteSpace::kNormal;
   } else if (key == "text-overflow") {
     const std::string text_overflow = LowerAscii(value);
     style->text_overflow = text_overflow == "ellipsis"   ? 2

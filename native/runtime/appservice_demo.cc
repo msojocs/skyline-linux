@@ -79,7 +79,7 @@ struct PendingStyleUpdate {
 std::vector<PendingStyleUpdate> g_pending_style_updates;
 OpacityUpdateOpacityFn g_update_opacity = nullptr;
 DecoratedBoxUpdateBorderFn g_update_border = nullptr;
-intptr_t g_json_next_address = 0x1100;
+intptr_t g_json_next_address = kDemoChildAddressBase;
 
 void LayoutJsonNode(const JsonNode& node, float left, float top, float width,
                     float height);
@@ -201,7 +201,8 @@ void CreateDemoPage(RuntimeHolder* holder) {
   }
 
   for (int i = 0; i < kChildCount; i++) {
-    const intptr_t child_address = 0x1100 + i * 0x100;
+    const intptr_t child_address =
+        kDemoChildAddressBase + i * kNodeAddressStride;
     Dart_Handle yoga_layout = Dart_NewTypedData(Dart_TypedData_kFloat32, 9);
     if (Dart_IsError(yoga_layout)) {
       ReportDartError("Dart_NewTypedData(child)", yoga_layout);
@@ -267,7 +268,7 @@ void CreateDemoPage(RuntimeHolder* holder) {
     return;
   }
 
-  const intptr_t root_address = 0x1000;
+  const intptr_t root_address = kDemoRootAddress;
   Dart_Handle root_layout = Dart_NewTypedData(Dart_TypedData_kFloat32, 9);
   if (Dart_IsError(root_layout)) {
     ReportDartError("Dart_NewTypedData(root)", root_layout);
@@ -305,14 +306,9 @@ void CreateDemoPage(RuntimeHolder* holder) {
   config.pageUrl = page_url;
 
   SKY_LOG(kInfo, kLogRuntime, "demo page -> CreatePageRoute");
-  createPageRoute(
-      0, 4, 0, 0, 1,
-      1, 1, 0, 0,
-      0, 0, 0,
-      empty,
-      1, 1, 0, 0, 0, 0, 0,
-      0,
-      empty, empty, Dart_Null(), root, &config);
+  createPageRoute(0, DartIndex(RouteOpenType::kNavigateTo), 0, 0, 1, 1, 1, 0, 0,
+                  0, 0, 0, empty, 1, 1, 0, 0, 0, 0, 0, 0, empty, empty,
+                  Dart_Null(), root, &config);
 }
 
 void CreateTextPage(RuntimeHolder* holder) {
@@ -339,7 +335,7 @@ void CreateTextPage(RuntimeHolder* holder) {
     return;
   }
 
-  const intptr_t text_node_address = 0x2000;
+  const intptr_t text_node_address = kDemoTextAddress;
   const double nan = std::nan("");
   Dart_Handle span = newTextSpan(
       text_node_address, text_handle, 0xFF000000u, 0,
@@ -423,7 +419,7 @@ void CreateTextPage(RuntimeHolder* holder) {
     return;
   }
 
-  const intptr_t root_address = 0x1000;
+  const intptr_t root_address = kDemoRootAddress;
   Dart_Handle root_layout = Dart_NewTypedData(Dart_TypedData_kFloat32, 9);
   Dart_Handle root = newYGNode(
       root_address, root_layout,
@@ -457,14 +453,9 @@ void CreateTextPage(RuntimeHolder* holder) {
 
   SKY_LOG(kInfo, kLogRuntime, "%s page -> CreatePageRoute",
           g_demo_mode == DemoMode::kCard ? "card" : "text");
-  createPageRoute(
-      0, 4, 0, 0, 1,
-      1, 1, 0, 0,
-      0, 0, 0,
-      empty,
-      1, 1, 0, 0, 0, 0, 0,
-      0,
-      empty, empty, Dart_Null(), root, &config);
+  createPageRoute(0, DartIndex(RouteOpenType::kNavigateTo), 0, 0, 1, 1, 1, 0, 0,
+                  0, 0, 0, empty, 1, 1, 0, 0, 0, 0, 0, 0, empty, empty,
+                  Dart_Null(), root, &config);
 }
 
 
@@ -714,7 +705,7 @@ BuiltJsonNode BuildJsonNode(const rapidjson::Value& entry,
         return BuiltJsonNode();
       }
       const intptr_t child_address = *next_address;
-      *next_address += 0x100;
+      *next_address += kNodeAddressStride;
       BuiltJsonNode child = BuildJsonNode(
           child_entry, depth + 1, child_address, newYGNode, newYGConnector,
           newText, newTextSpan, newDecoratedBox, newOpacity, newClipRRect,
@@ -1047,11 +1038,11 @@ void CreateJsonPage(RuntimeHolder* holder, const char* descriptor) {
     return;
   }
 
-  intptr_t next_address = 0x1100;
-  BuiltJsonNode root = BuildJsonNode(doc, 0, 0x1000, newYGNode, newYGConnector,
-                                     newText, newTextSpan, newDecoratedBox,
-                                     newOpacity, newClipRRect, newLinearGradient,
-                                     newBoxShadow, &next_address);
+  intptr_t next_address = kDemoChildAddressBase;
+  BuiltJsonNode root = BuildJsonNode(
+      doc, 0, kDemoRootAddress, newYGNode, newYGConnector, newText, newTextSpan,
+      newDecoratedBox, newOpacity, newClipRRect, newLinearGradient,
+      newBoxShadow, &next_address);
   if (root.widget == nullptr) {
     SKY_LOG(kWarning, kLogRuntime, "json page: build failed");
     return;
@@ -1066,8 +1057,9 @@ void CreateJsonPage(RuntimeHolder* holder, const char* descriptor) {
   Dart_Handle empty = Dart_NewStringFromCString("");
 
   SKY_LOG(kInfo, kLogRuntime, "json page -> CreatePageRoute");
-  createPageRoute(0, 4, 0, 0, 1, 1, 1, 0, 0, 0, 0, 0, empty, 1, 1, 0, 0, 0, 0,
-                  0, 0, empty, empty, Dart_Null(), root.widget, &config);
+  createPageRoute(0, DartIndex(RouteOpenType::kNavigateTo), 0, 0, 1, 1, 1, 0, 0,
+                  0, 0, 0, empty, 1, 1, 0, 0, 0, 0, 0, 0, empty, empty,
+                  Dart_Null(), root.widget, &config);
   SchedulePendingStyleUpdates();
 
   if (updateColor != nullptr && !g_pending_color_updates.empty()) {
@@ -1133,7 +1125,7 @@ void CreateJsonPage(RuntimeHolder* holder, const char* descriptor) {
                   return;
                 }
                 const intptr_t address = g_json_next_address;
-                g_json_next_address += 0x100;
+                g_json_next_address += kNodeAddressStride;
                 BuiltJsonNode child = BuildJsonNode(
                     doc, 1, address, newYGNode, newYGConnector, newText,
                     newTextSpan, newDecoratedBox, newOpacity, newClipRRect,

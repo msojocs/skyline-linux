@@ -252,7 +252,9 @@ bool HasStickyFlowChildren(const AppNode* node) {
     }
     // The glass-easel adapter emits dedicated `stickyheader` nodes; older
     // recordings marked them with `position: sticky` instead.
-    if (child->style.position == 3 || IsStickyHeaderNode(child)) return true;
+    if (child->style.position == CssPosition::kSticky ||
+        IsStickyHeaderNode(child))
+      return true;
   }
   return false;
 }
@@ -667,7 +669,8 @@ Dart_Handle BuildWidget(AppNode* node, const RuntimeCallbacks& cb,
     Dart_Handle span_handle = nullptr;
     // CSS white-space nowrap/pre disable wrapping; text-overflow is the
     // Flutter TextOverflow index (ellipsis = 2).
-    const bool soft_wrap = style.white_space != 1 && style.white_space != 2;
+    const bool soft_wrap = style.white_space != WhiteSpace::kNowrap &&
+                           style.white_space != WhiteSpace::kPre;
     const bool user_select =
         AttrBool(node, "userSelect", AttrBool(node, "selectable", false)) ||
         InsideSelectionContext(node);
@@ -725,10 +728,10 @@ Dart_Handle BuildWidget(AppNode* node, const RuntimeCallbacks& cb,
         }
       }
       if (ready) {
-        Dart_Handle content_node =
-            cb.new_yg_node(node->address, metrics, 0 /* not root */, 0, 0, 0,
-                           1 /* kWidgetTypeYogaNode */, Dart_Null(), 0.0, 0.0,
-                           0.0, 0.0, 1, 0, 0, Dart_Null(), Dart_Null(), inner);
+        Dart_Handle content_node = cb.new_yg_node(
+            node->address, metrics, 0 /* not root */, 0, 0, 0,
+            DartIndex(WidgetType::kYogaNode), Dart_Null(), 0.0, 0.0, 0.0, 0.0,
+            1, 0, 0, Dart_Null(), Dart_Null(), inner);
         if (Dart_IsError(content_node) || Dart_IsNull(content_node)) {
           ReportDartError("appservice text content node", content_node);
         } else {
@@ -849,10 +852,10 @@ Dart_Handle BuildWidget(AppNode* node, const RuntimeCallbacks& cb,
     Dart_Handle empty = Dart_NewList(0);
     Dart_Handle builder = Dart_Null();
     if (node->builder_kind == 1) {
-      // GridBuilderType: aligned = 0, masonry = 1 (opposite of GridViewType).
       builder = cb.new_grid_builder(
           node->address, empty,
-          static_cast<uint8_t>(GridIsMasonry(node) ? 1 : 0),
+          DartIndex(GridIsMasonry(node) ? GridBuilderType::kMasonry
+                                        : GridBuilderType::kAligned),
           node->builder_child_count, node->builder_cross_axis_count,
           node->builder_main_spacing, node->builder_cross_spacing,
           node->builder_max_cross_extent, style.padding[0], style.padding[1],
@@ -1065,7 +1068,8 @@ Dart_Handle BuildWidget(AppNode* node, const RuntimeCallbacks& cb,
       // are top-level YGNodes (a sliver cannot host a ParentDataWidget).
       std::vector<AppNode*> items;
       CollectListItems(node, &items);
-      const int grid_type = GridIsMasonry(node) ? 0 : 1;
+      const GridViewType grid_type =
+          GridIsMasonry(node) ? GridViewType::kMasonry : GridViewType::kAligned;
       int cross_axis_count = std::max(
           1, static_cast<int>(AttrNumber(node, "crossAxisCount", 2.0)));
       const double grid_main_spacing = GridMainGap(node);
@@ -1109,8 +1113,8 @@ Dart_Handle BuildWidget(AppNode* node, const RuntimeCallbacks& cb,
             style.has_background ? style.background : 0u, nullptr, nullptr);
       } else {
         sliver = cb.new_grid_view(
-            node->address, child_list, static_cast<uint8_t>(grid_type),
-            cross_axis_count, static_cast<float>(grid_main_spacing),
+            node->address, child_list, DartIndex(grid_type), cross_axis_count,
+            static_cast<float>(grid_main_spacing),
             static_cast<float>(grid_cross_spacing),
             static_cast<float>(AttrNumber(node, "maxCrossAxisExtent", 0.0)),
             style.padding[0], style.padding[1], style.padding[2],
@@ -1143,9 +1147,9 @@ Dart_Handle BuildWidget(AppNode* node, const RuntimeCallbacks& cb,
         NativeGestureRecognizerNative recognizer =
             MakeScrollGestureRecognizer(node->id, false);
         Dart_Handle scroll = cb.new_scroll_view(
-            node->address, node->id, 3 /* ScrollViewType.custom */, 0, 1, 0.0,
-            0.0, 0, 50.0, 50.0, 0, 0.0, 0u, 0, 0, 0, 0, 0, 0, 0, 150.0, 80.0, 1,
-            1, 0, 0, 0, 0.0,
+            node->address, node->id, DartIndex(ScrollViewType::kCustom), 0, 1,
+            0.0, 0.0, 0, 50.0, 50.0, 0, 0.0, 0u, 0, 0, 0, 0, 0, 0, 0, 150.0,
+            80.0, 1, 1, 0, 0, 0, 0.0,
             const_cast<NativeGestureRecognizerNative*>(&recognizer), 1,
             Dart_Null(), 0, 0.0, style.padding[0], style.padding[1],
             style.padding[2], style.padding[3], 0, 0, 1, 0,
@@ -1229,7 +1233,8 @@ Dart_Handle BuildWidget(AppNode* node, const RuntimeCallbacks& cb,
                       grand->id, grand->name.c_str());
               continue;
             }
-            if (grand->style.position == 3 || IsStickyHeaderNode(grand)) {
+            if (grand->style.position == CssPosition::kSticky ||
+                IsStickyHeaderNode(grand)) {
               float offset_top = 0.0f;
               if (!std::isnan(grand->style.inset[0])) {
                 offset_top = grand->style.inset[0];
@@ -1276,7 +1281,8 @@ Dart_Handle BuildWidget(AppNode* node, const RuntimeCallbacks& cb,
         if (widget == nullptr) continue;
         child_widgets.push_back(widget);
         child_nodes.push_back(child);
-        if (child->style.position == 3 || IsStickyHeaderNode(child)) {
+        if (child->style.position == CssPosition::kSticky ||
+            IsStickyHeaderNode(child)) {
           has_sticky_child = true;
         }
       }
@@ -1304,7 +1310,8 @@ Dart_Handle BuildWidget(AppNode* node, const RuntimeCallbacks& cb,
         // Sticky children become pinned-header slivers inside a StickySection,
         // which requires a CustomScrollView (type 3).
         Dart_Handle list = Dart_Null();
-        uint8_t scroll_type = has_sliver_child ? 3 : 0;
+        ScrollViewType scroll_type =
+            has_sliver_child ? ScrollViewType::kCustom : ScrollViewType::kNone;
         if (!has_sliver_child) {
           // The WXML `type` attribute selects how SkylineScrollView consumes
           // its children.  Type `none`/`flex` intentionally renders only the
@@ -1313,13 +1320,13 @@ Dart_Handle BuildWidget(AppNode* node, const RuntimeCallbacks& cb,
           // `custom` scroll view as CustomScrollView (3).
           const std::string scroll_type_attr = AttrText(node, "type", "");
           if (scroll_type_attr == "list") {
-            scroll_type = 2;
+            scroll_type = ScrollViewType::kList;
           } else if (scroll_type_attr == "flex") {
-            scroll_type = 1;
+            scroll_type = ScrollViewType::kFlex;
           } else if (scroll_type_attr == "custom") {
-            scroll_type = 3;
+            scroll_type = ScrollViewType::kCustom;
           } else if (scroll_type_attr == "nested") {
-            scroll_type = 4;
+            scroll_type = ScrollViewType::kNested;
           }
         }
         if (has_sticky_child && !has_sticky_section_child) {
@@ -1331,7 +1338,8 @@ Dart_Handle BuildWidget(AppNode* node, const RuntimeCallbacks& cb,
               Dart_Handle item = child_widgets[i];
               AppNode* child = child_nodes[i];
               if (child != nullptr &&
-                  (child->style.position == 3 || IsStickyHeaderNode(child))) {
+                  (child->style.position == CssPosition::kSticky ||
+                   IsStickyHeaderNode(child))) {
                 float offset_top = 0.0f;
                 if (!std::isnan(child->style.inset[0])) {
                   offset_top = child->style.inset[0];
@@ -1354,11 +1362,11 @@ Dart_Handle BuildWidget(AppNode* node, const RuntimeCallbacks& cb,
             } else {
               list = Dart_NewList(1);
               Dart_ListSetAt(list, 0, section);
-              scroll_type = 3;
+              scroll_type = ScrollViewType::kCustom;
             }
           }
         } else if (has_sticky_section_child) {
-          scroll_type = 3;
+          scroll_type = ScrollViewType::kCustom;
         }
         if (Dart_IsNull(list)) {
           list = Dart_NewList(static_cast<intptr_t>(child_widgets.size()));
@@ -1442,8 +1450,9 @@ Dart_Handle BuildWidget(AppNode* node, const RuntimeCallbacks& cb,
             AttrNumber(node, "refresherTwoLevelCloseThreshold",
                        AttrNumber(node, "twoLevelCloseThreshold", 80.0));
         Dart_Handle scroll = cb.new_scroll_view(
-            node->address, node->id, scroll_type, scroll_x_attr ? 1 : 0,
-            scroll_y_attr ? 1 : 0, AttrNumber(node, "scrollTop", 0.0),
+            node->address, node->id, DartIndex(scroll_type),
+            scroll_x_attr ? 1 : 0, scroll_y_attr ? 1 : 0,
+            AttrNumber(node, "scrollTop", 0.0),
             AttrNumber(node, "scrollLeft", 0.0), 0,
             AttrNumber(node, "lowerThreshold", 50.0),
             AttrNumber(node, "upperThreshold", 50.0),
@@ -1521,19 +1530,15 @@ Dart_Handle BuildWidget(AppNode* node, const RuntimeCallbacks& cb,
   // connector so shadow hit-testing walks into the child YGNodes.  A plain
   // kYogaNode would stop at the connector's `hitTest` (which only reports
   // `size.contains`), leaving the whole subtree unreachable for gestures.
-  constexpr uint32_t kWidgetTypeYogaNode = 1;
-  constexpr uint32_t kWidgetTypeYGConnector = 3;
-  constexpr uint32_t kWidgetTypeScrollView = 13;
-  constexpr uint32_t kWidgetTypeTexture = 15;
-  uint32_t concrete_type = kWidgetTypeYogaNode;
+  WidgetType concrete_type = WidgetType::kYogaNode;
   Dart_Handle yoga_connector = Dart_Null();
   if (node->tag != "text") {
     if (node->tag == "texture") {
-      concrete_type = kWidgetTypeTexture;
+      concrete_type = WidgetType::kTexture;
     } else if (node->name == "scrollview" && cb.new_scroll_view != nullptr) {
-      concrete_type = kWidgetTypeScrollView;
+      concrete_type = WidgetType::kScrollView;
     } else if (node->connector != nullptr) {
-      concrete_type = kWidgetTypeYGConnector;
+      concrete_type = WidgetType::kYGConnector;
       yoga_connector = node->connector;
     }
   }
@@ -1559,7 +1564,7 @@ Dart_Handle BuildWidget(AppNode* node, const RuntimeCallbacks& cb,
     }
   }
   Dart_Handle yoga_node = cb.new_yg_node(
-      node->address, buffer, is_root ? 1 : 0, 0, 0, 0, concrete_type,
+      node->address, buffer, is_root ? 1 : 0, 0, 0, 0, DartIndex(concrete_type),
       Dart_Null(), 0.0, 0.0, 0.0, 0.0, 1, 0, style.pointer_events_none ? 1 : 0,
       Dart_Null(), yoga_connector, inner);
   if (style.pointer_events_none) {

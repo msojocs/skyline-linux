@@ -12,7 +12,7 @@ AppNode* NewNode(uint32_t id, const std::string& tag, const std::string& name) {
   node->name = name;
   node->context_id = g_page != nullptr ? g_page->active_context_id : 0;
   node->address = g_next_address;
-  g_next_address += 0x100;
+  g_next_address += kNodeAddressStride;
   g_node_address_ids[node->address] = id;
   if (g_page != nullptr) g_page->nodes[id] = node;
   return node;
@@ -171,10 +171,9 @@ std::string StripVariationSelectors(const std::string& raw) {
 // across inline boxes: a raw text run that follows/precedes another inline box
 // keeps one collapsed space, while the same whitespace at the edge of a line
 // is dropped (ComputeInlineWhitespace sets the flags).
-std::string NormalizeTextWhitespace(const std::string& raw_input,
-                                    int white_space = 0,
-                                    bool preserve_leading = false,
-                                    bool preserve_trailing = false) {
+std::string NormalizeTextWhitespace(
+    const std::string& raw_input, WhiteSpace white_space = WhiteSpace::kNormal,
+    bool preserve_leading = false, bool preserve_trailing = false) {
   const std::string raw = StripVariationSelectors(raw_input);
   const auto is_space = [](unsigned char c) {
     return c == ' ' || c == '\t' || c == '\n' || c == '\r' || c == '\f';
@@ -184,10 +183,12 @@ std::string NormalizeTextWhitespace(const std::string& raw_input,
   const bool trailing_ws =
       !raw.empty() && is_space(static_cast<unsigned char>(raw.back()));
   // `pre`/`pre-wrap` preserve spaces and newlines verbatim.
-  if (white_space == 2 || white_space == 3) return raw;
+  if (white_space == WhiteSpace::kPre || white_space == WhiteSpace::kPreWrap) {
+    return raw;
+  }
   std::string out;
   out.reserve(raw.size());
-  if (white_space == 4) {
+  if (white_space == WhiteSpace::kPreLine) {
     // `pre-line` collapses runs of spaces/tabs but preserves newlines.
     bool pending_space = false;
     for (const unsigned char c : raw) {
@@ -312,9 +313,9 @@ double TextIntrinsicWidth(const std::string& text, const AppStyle& style) {
 int CountTextLines(const std::string& text, double max_width,
                    const AppStyle& style) {
   // white-space:nowrap collapses newlines to spaces and never wraps.
-  if (style.white_space == 1) return 1;
+  if (style.white_space == WhiteSpace::kNowrap) return 1;
   // white-space:pre keeps hard newlines but never soft-wraps.
-  if (style.white_space == 2) {
+  if (style.white_space == WhiteSpace::kPre) {
     int lines = 1;
     for (char c : text) {
       if (c == '\n') lines++;
@@ -376,8 +377,8 @@ std::vector<AppNode*> OrderedFlowChildren(AppNode* node) {
   const bool scroll_view_wrapper = IsScrollViewComponentWrapper(node);
   for (AppNode* child : node->children) {
     if (child == nullptr || child->released || child->style.display_none ||
-        (child->style.position != 0 && child->style.position != 3 &&
-         child->style.position != 4)) {
+        child->style.position == CssPosition::kAbsolute ||
+        child->style.position == CssPosition::kFixed) {
       continue;
     }
     // The custom refresher header is hosted by the scroll view itself; it must

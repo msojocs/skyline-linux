@@ -356,8 +356,8 @@ struct PendingSvgRequest {
 std::unordered_map<uint32_t, PendingImageRequest> g_pending_image_requests;
 std::unordered_map<std::string, uint32_t> g_pending_image_by_source;
 std::unordered_map<int32_t, PendingSvgRequest> g_pending_svg_requests;
-uint32_t g_next_image_request_id = 0x40000000u;
-int32_t g_next_svg_request_id = 0x30000000;
+uint32_t g_next_image_request_id = kImageRequestIdBase;
+int32_t g_next_svg_request_id = kSvgRequestIdBase;
 
 void RebuildAppServicePage(RuntimeHolder* holder);
 

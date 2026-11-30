@@ -967,7 +967,9 @@ void ApplyOperation(const rapidjson::Value& op) {
     };
     const bool is_back = std::strcmp(kind, "notifyNavigateBack") == 0;
     const bool is_switch = std::strcmp(kind, "notifySwitchTab") == 0;
-    g_page->pending_open_type = is_back ? 6 : (is_switch ? 1 : 4);
+    g_page->pending_open_type = is_back     ? RouteOpenType::kNavigateBack
+                                : is_switch ? RouteOpenType::kSwitchTab
+                                            : RouteOpenType::kNavigateTo;
     g_page->pending_page_id =
         static_cast<int32_t>(arg_number(1, 0.0));
     if (is_back) {

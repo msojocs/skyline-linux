@@ -84,7 +84,7 @@ void ResetDeferredFixedNodes() {
 // Returns true when the child was promoted out of its parent's connector.
 bool DeferFixedChild(AppNode* child) {
   if (!g_collect_fixed_nodes || child == nullptr ||
-      child->style.position != 2) {
+      child->style.position != CssPosition::kFixed) {
     return false;
   }
   if (g_deferred_fixed_set.insert(child).second) {
@@ -169,7 +169,8 @@ std::unordered_map<uint32_t, NodeRectSnapshot> g_rect_snapshot;
 bool IsScrollAnchored(const AppNode* node) {
   for (const AppNode* current = node; current != nullptr;
        current = current->parent) {
-    if (current->style.position == 2 || current->style.position == 3) {
+    if (current->style.position == CssPosition::kFixed ||
+        current->style.position == CssPosition::kSticky) {
       return true;
     }
   }
@@ -251,7 +252,9 @@ void AppendSnapshotNode(std::string& out, const AppNode* node) {
                         : s.flex_container ? (s.row ? "flex-row" : "flex-column")
                         : nullptr;
   if (display != nullptr) add("display", std::string("\"") + display + "\"");
-  if (s.position != 0) add("position", std::to_string(s.position));
+  if (s.position != CssPosition::kStatic) {
+    add("position", std::to_string(static_cast<int>(s.position)));
+  }
   if (s.z_index != 0) add("z", std::to_string(s.z_index));
   if (s.has_background) add("background", SnapshotColor(s.background));
   if (s.color != 0xFF000000u) add("color", SnapshotColor(s.color));
@@ -367,7 +370,7 @@ void PublishNodeRects() {
 }
 std::unique_ptr<rapidjson::Document> g_ops_document;
 int g_next_rule_order = 0;
-intptr_t g_next_address = 0x5000;
+intptr_t g_next_address = kNodeAddressBase;
 
 // -- text helpers ------------------------------------------------------------
 

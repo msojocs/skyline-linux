@@ -530,9 +530,9 @@ void LayoutNode(AppNode* node, float x, float y, float w, float h,
   }
 
   const AppStyle& style = node->style;
-  // `position: relative` (4) also establishes a containing block for its
+  // `position: relative` also establishes a containing block for its
   // absolutely positioned descendants even though it stays in flow.
-  if (style.position != 0 || cb_w < 0.0f) {
+  if (style.position != CssPosition::kStatic || cb_w < 0.0f) {
     cb_abs_x = abs_x + EffectiveBorderWidth(style, 3);
     cb_abs_y = abs_y + EffectiveBorderWidth(style, 0);
     cb_w = std::max(
@@ -1074,10 +1074,11 @@ void LayoutNode(AppNode* node, float x, float y, float w, float h,
   // viewport.  Both are excluded from flex sizing above.
   for (AppNode* child : node->children) {
     if (child->released || child->style.display_none ||
-        (child->style.position != 1 && child->style.position != 2)) {
+        (child->style.position != CssPosition::kAbsolute &&
+         child->style.position != CssPosition::kFixed)) {
       continue;
     }
-    const bool fixed = child->style.position == 2;
+    const bool fixed = child->style.position == CssPosition::kFixed;
     const float inset_w =
         fixed ? (g_viewport_width > 0.0
                      ? static_cast<float>(g_viewport_width)

@@ -25,7 +25,7 @@ AppNode* FindPageElement(AppNode* node) {
 // replaying the captured operation stream, so the node table already contains
 // the page's final tree.
 bool MaterializeAttachedPage(RuntimeHolder* holder, const RuntimeCallbacks& cb,
-                             uint32_t root_id, uint8_t open_type,
+                             uint32_t root_id, RouteOpenType open_type,
                              int32_t page_id, int32_t callback_id) {
   SKY_DCHECK_UI_THREAD();
   if (g_page == nullptr || cb.create_page_route == nullptr) return false;
@@ -138,8 +138,8 @@ bool MaterializeAttachedPage(RuntimeHolder* holder, const RuntimeCallbacks& cb,
           static_cast<double>(viewport_w), static_cast<double>(viewport_h),
           is_custom ? 1 : 0, page_background);
   cb.create_page_route(
-      callback_id, open_type, is_custom ? 1 : 0,
-      open_type == 1 /* kSwitchTab */ ? 1 : 0, page_id,
+      callback_id, DartIndex(open_type), is_custom ? 1 : 0,
+      open_type == RouteOpenType::kSwitchTab ? 1 : 0, page_id,
       is_custom ? (custom.opaque ? 1 : 0) : 1,
       is_custom ? (custom.maintain_state ? 1 : 0) : 1,
       is_custom ? static_cast<uint32_t>(custom.transition_ms) : 0u,
@@ -283,7 +283,7 @@ void ApplyOpsPage(RuntimeHolder* holder, const char* descriptor) {
   g_page->holder = holder;
   RememberUiRunner();
   g_next_rule_order = 0;
-  g_next_address = 0x5000;
+  g_next_address = kNodeAddressBase;
   g_builders_by_address.clear();
   g_image_nodes.clear();
   g_scroll_view_ids.clear();
@@ -312,13 +312,13 @@ void ApplyOpsPage(RuntimeHolder* holder, const char* descriptor) {
                 g_page->pending_back_delta,
                 g_page->pending_back_animated ? 1 : 0);
       }
-      g_page->pending_open_type = 0;
+      g_page->pending_open_type.reset();
     } else if (std::strcmp(kind, "notifySwitchTab") == 0) {
       if (g_page->page_count > 0 && switchTab != nullptr) {
         switchTab(g_page->pending_page_id, 0);
         SKY_LOG(kInfo, kLogRuntime, "SwitchTab: page=%d",
                 g_page->pending_page_id);
-        g_page->pending_open_type = 0;
+        g_page->pending_open_type.reset();
       }
     }
   }
@@ -329,15 +329,15 @@ void ApplyOpsPage(RuntimeHolder* holder, const char* descriptor) {
       AttachDetachedPortalContent(root);
       FlattenFragments(root);
     }
-    const uint8_t open_type = g_page->pending_open_type != 0
-                                  ? g_page->pending_open_type
-                                  : (g_page->page_count == 0 ? 0 : 4);
+    const RouteOpenType open_type = g_page->pending_open_type.value_or(
+        g_page->page_count == 0 ? RouteOpenType::kAppLaunch
+                                : RouteOpenType::kNavigateTo);
     const int32_t page_id =
         g_page->pending_page_id != 0 ? g_page->pending_page_id
                                      : (g_page->page_count == 0 ? 0 : 1);
     MaterializeAttachedPage(holder, cb, g_page->root_id, open_type, page_id,
                             g_page->pending_callback_id);
-    g_page->pending_open_type = 0;
+    g_page->pending_open_type.reset();
     g_page->pending_page_id = 0;
     g_page->pending_callback_id = 0;
   }
@@ -346,7 +346,8 @@ void ApplyOpsPage(RuntimeHolder* holder, const char* descriptor) {
       AttachDetachedPortalContent(root);
       FlattenFragments(root);
     }
-    MaterializeAttachedPage(holder, cb, g_page->root_id, 0, 0, 0);
+    MaterializeAttachedPage(holder, cb, g_page->root_id,
+                            RouteOpenType::kAppLaunch, 0, 0);
   }
   if (appbar_pending) {
     if (AppNode* root = FindNode(g_page->appbar_root_id)) {
@@ -444,13 +445,13 @@ void ApplyOpsPage(RuntimeHolder* holder, const char* descriptor) {
                           g_page->pending_back_delta,
                           g_page->pending_back_animated ? 1 : 0);
                 }
-                g_page->pending_open_type = 0;
+                g_page->pending_open_type.reset();
               } else if (std::strcmp(name, "notifySwitchTab") == 0) {
                 if (switchTab != nullptr && g_page->page_count > 0) {
                   switchTab(g_page->pending_page_id, 0);
                   SKY_LOG(kInfo, kLogRuntime, "SwitchTab: page=%d",
                           g_page->pending_page_id);
-                  g_page->pending_open_type = 0;
+                  g_page->pending_open_type.reset();
                 }
               } else if (std::strcmp(name, "dispatchTouch") != 0 &&
                          std::strcmp(name, "startRender") != 0 &&
@@ -476,9 +477,9 @@ void ApplyOpsPage(RuntimeHolder* holder, const char* descriptor) {
               }
             }
             if (attach_pending) {
-              const uint8_t open_type = g_page->pending_open_type != 0
-                                            ? g_page->pending_open_type
-                                            : 4;
+              const RouteOpenType open_type =
+                  g_page->pending_open_type.value_or(
+                      RouteOpenType::kNavigateTo);
               const int32_t page_id =
                   g_page->pending_page_id != 0 ? g_page->pending_page_id : 1;
               if (MaterializeAttachedPage(holder, cb, g_page->root_id,
@@ -486,7 +487,7 @@ void ApplyOpsPage(RuntimeHolder* holder, const char* descriptor) {
                                           g_page->pending_callback_id)) {
                 created_route = true;
               }
-              g_page->pending_open_type = 0;
+              g_page->pending_open_type.reset();
               g_page->pending_page_id = 0;
               g_page->pending_callback_id = 0;
             }
@@ -577,7 +578,7 @@ void ApplyLiveOpsBatch(RuntimeHolder* holder, const char* descriptor) {
     g_page->holder = holder;
     RememberUiRunner();
     g_next_rule_order = 0;
-    g_next_address = 0x5000;
+    g_next_address = kNodeAddressBase;
     g_builders_by_address.clear();
     g_image_nodes.clear();
     g_scroll_view_ids.clear();
@@ -614,13 +615,13 @@ void ApplyLiveOpsBatch(RuntimeHolder* holder, const char* descriptor) {
         navigateBack(g_page->pending_back_delta,
                      g_page->pending_back_animated ? 1 : 0, 0);
       }
-      g_page->pending_open_type = 0;
+      g_page->pending_open_type.reset();
     } else if (std::strcmp(kind, "notifySwitchTab") == 0) {
       auto* switchTab = cb.switch_tab;
       if (g_page->page_count > 0 && switchTab != nullptr) {
         switchTab(g_page->pending_page_id, 0);
       }
-      g_page->pending_open_type = 0;
+      g_page->pending_open_type.reset();
     } else if (std::strcmp(kind, "startRender") != 0 &&
                !IsAutomationOpKind(kind)) {
       needs_flush = true;
@@ -641,9 +642,9 @@ void ApplyLiveOpsBatch(RuntimeHolder* holder, const char* descriptor) {
       AttachDetachedPortalContent(root);
       FlattenFragments(root);
     }
-    const uint8_t open_type = g_page->pending_open_type != 0
-                                  ? g_page->pending_open_type
-                                  : (g_page->page_count == 0 ? 0 : 4);
+    const RouteOpenType open_type = g_page->pending_open_type.value_or(
+        g_page->page_count == 0 ? RouteOpenType::kAppLaunch
+                                : RouteOpenType::kNavigateTo);
     const int32_t page_id =
         g_page->pending_page_id != 0 ? g_page->pending_page_id
                                      : (g_page->page_count == 0 ? 0 : 1);
@@ -651,7 +652,7 @@ void ApplyLiveOpsBatch(RuntimeHolder* holder, const char* descriptor) {
                                 g_page->pending_callback_id)) {
       created_route = true;
     }
-    g_page->pending_open_type = 0;
+    g_page->pending_open_type.reset();
     g_page->pending_page_id = 0;
     g_page->pending_callback_id = 0;
   }
