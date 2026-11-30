@@ -13,7 +13,7 @@
 //   3. Symbol inventory: counts from spec/kernel-symbols.json plus an optional
 //      nm check that the built engine exports all 73 FFI lookups.
 //   4. Runtime wiring: official Dart callbacks that the native runtime never
-//      looks up with FindCallback.  Update/New/Append-style callbacks are
+//      calls through its RuntimeCallbacks table.  Update/New/Append-style callbacks are
 //      handled natively in C++; event/observer/command names are candidates.
 //   5. Real examples: CSS properties and builtin WXML tags used by
 //      awesome-skyline examples that the runtime has no parser/handler for.
@@ -26,6 +26,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 const { entryFile, readManifest } = require('./lib/runtime-manifest');
+const { snakeCase } = require('./gen-ffi');
 
 const repoRoot = path.resolve(__dirname, '..');
 const runtimeDir = path.join(repoRoot, 'native', 'runtime');
@@ -34,9 +35,12 @@ const runtimeDir = path.join(repoRoot, 'native', 'runtime');
 // appservice_* replay modules, their internal headers and the shared public
 // headers).  Concatenate them so the scanner sees the same declarations as the
 // compiler.
-function readRuntimeSource() {
+// Runtime sources from the manifest; `generated: false` leaves out the
+// tools/gen-ffi.js headers (they mention every callback).
+function readRuntimeSource({ generated = true } = {}) {
   try {
-    const entries = readManifest();
+    const entries = readManifest()
+      .filter((entry) => generated || !entry.path.startsWith('ffi/'));
     if (!entries.length) return null;
     return entries.map((entry) => fs.readFileSync(entryFile(entry), 'utf8')).join('\n');
   } catch {
@@ -262,25 +266,17 @@ function symbolInventory(options) {
 // -- 4. Runtime callback wiring -------------------------------------------
 
 function runtimeWiring() {
-  const source = readRuntimeSource();
+  const source = readRuntimeSource({ generated: false });
   if (source === null) return { available: false };
-  const constants = new Map();
-  for (const match of source.matchAll(/constexpr\s+uint32_t\s+(k\w+Hash)\s*=\s*(\d+)u/g)) {
-    constants.set(match[1], Number(match[2]));
-  }
-  const used = new Set();
-  for (const match of source.matchAll(/FindCallback\([^,]+,\s*(k\w+Hash)\s*\)/g)) {
-    used.add(match[1]);
-  }
   const spec = fs.existsSync(symbolsPath) ? readJson(symbolsPath) : null;
   const callbacks = spec ? spec.ffi.registeredCallbacks : [];
-  const byHash = new Map(callbacks.map((entry) => [entry.hash, entry.name]));
+  // The runtime calls registered callbacks through the generated
+  // RuntimeCallbacks members (tools/gen-ffi.js); a few lookups by hash remain.
   const invoked = [];
-  const unknown = [];
-  for (const constant of used) {
-    const hash = constants.get(constant);
-    if (byHash.has(hash)) invoked.push(byHash.get(hash));
-    else unknown.push({ constant, hash });
+  for (const entry of callbacks) {
+    const member = new RegExp(`\\.${snakeCase(entry.name)}\\b`);
+    const byHash = new RegExp(`FindCallback\\([^,]+,\\s*k${entry.name}Hash\\s*\\)`);
+    if (member.test(source) || byHash.test(source)) invoked.push(entry.name);
   }
   const notInvoked = callbacks
     .filter((entry) => !invoked.includes(entry.name))
@@ -293,10 +289,8 @@ function runtimeWiring() {
   }
   return {
     available: true,
-    hashConstants: constants.size,
     invoked: invoked.sort(),
     invokedCount: invoked.length,
-    unknownHashes: unknown,
     registered: callbacks.length,
     notInvokedCount: notInvoked.length,
     candidates: candidates.sort(),
@@ -453,7 +447,7 @@ function renderMarkdown(report) {
   if (!wiring.available) {
     lines.push('不可用：缺少 native/runtime/sources.txt 或其列出的运行时源码', '');
   } else {
-    lines.push(`C++ 通过 FindCallback 调用 ${wiring.invokedCount}/${wiring.registered} 个官方注册回调；` +
+    lines.push(`C++ 通过 RuntimeCallbacks 调用 ${wiring.invokedCount}/${wiring.registered} 个官方注册回调；` +
       `其余 ${wiring.notInvokedCount} 个中，New/Update/Append/Set 等属性构造类由 C++ 直接实现，` +
       '以下“事件/观察/命令”类回调是最可能的功能缺口候选：', '');
     const candidates = wiring.candidates;

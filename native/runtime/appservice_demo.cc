@@ -77,7 +77,7 @@ struct PendingStyleUpdate {
   int delay_ms;
 };
 std::vector<PendingStyleUpdate> g_pending_style_updates;
-OpacityUpdateFn g_update_opacity = nullptr;
+OpacityUpdateOpacityFn g_update_opacity = nullptr;
 DecoratedBoxUpdateBorderFn g_update_border = nullptr;
 intptr_t g_json_next_address = 0x1100;
 
@@ -140,12 +140,9 @@ void CreateDemoPage(RuntimeHolder* holder) {
     return;
   }
   DemoPageApiScope scope;
-  auto* newDecoratedBox = reinterpret_cast<NewDecoratedBoxFn>(
-      FindCallback(holder->ffi_table, kNewDecoratedBoxHash));
-  auto* newYGNode = reinterpret_cast<NewYGNodeFn>(
-      FindCallback(holder->ffi_table, kNewYGNodeHash));
-  auto* createPageRoute = reinterpret_cast<CreatePageRouteFn>(
-      FindCallback(holder->ffi_table, kCreatePageRouteHash));
+  auto* newDecoratedBox = CallbacksOf(holder).new_decorated_box;
+  auto* newYGNode = CallbacksOf(holder).new_yg_node;
+  auto* createPageRoute = CallbacksOf(holder).create_page_route;
   if (newDecoratedBox == nullptr || newYGNode == nullptr ||
       createPageRoute == nullptr) {
     SKY_LOG(kWarning, kLogRuntime,
@@ -186,8 +183,7 @@ void CreateDemoPage(RuntimeHolder* holder) {
   }
   g_demo_mode = DemoMode::kStripes;
 
-  auto* newYGConnector = reinterpret_cast<NewYGConnectorFn>(
-      FindCallback(holder->ffi_table, kNewYGConnectorHash));
+  auto* newYGConnector = CallbacksOf(holder).new_yg_connector;
   if (newYGConnector == nullptr) {
     SKY_LOG(kWarning, kLogRuntime, "demo page: NewYGConnector not registered");
     return;
@@ -320,18 +316,12 @@ void CreateDemoPage(RuntimeHolder* holder) {
 }
 
 void CreateTextPage(RuntimeHolder* holder) {
-  auto* newYGNode = reinterpret_cast<NewYGNodeFn>(
-      FindCallback(holder->ffi_table, kNewYGNodeHash));
-  auto* newYGConnector = reinterpret_cast<NewYGConnectorFn>(
-      FindCallback(holder->ffi_table, kNewYGConnectorHash));
-  auto* createPageRoute = reinterpret_cast<CreatePageRouteFn>(
-      FindCallback(holder->ffi_table, kCreatePageRouteHash));
-  auto* newText = reinterpret_cast<NewTextFn>(
-      FindCallback(holder->ffi_table, kNewTextHash));
-  auto* newTextSpan = reinterpret_cast<NewTextSpanFn>(
-      FindCallback(holder->ffi_table, kNewTextSpanHash));
-  auto* newDecoratedBox = reinterpret_cast<NewDecoratedBoxFn>(
-      FindCallback(holder->ffi_table, kNewDecoratedBoxHash));
+  auto* newYGNode = CallbacksOf(holder).new_yg_node;
+  auto* newYGConnector = CallbacksOf(holder).new_yg_connector;
+  auto* createPageRoute = CallbacksOf(holder).create_page_route;
+  auto* newText = CallbacksOf(holder).new_text;
+  auto* newTextSpan = CallbacksOf(holder).new_text_span;
+  auto* newDecoratedBox = CallbacksOf(holder).new_decorated_box;
   if (newYGNode == nullptr || newYGConnector == nullptr ||
       createPageRoute == nullptr || newText == nullptr ||
       newTextSpan == nullptr ||
@@ -1015,36 +1005,21 @@ void LayoutJsonNode(const JsonNode& node,
 }  // namespace
 
 void CreateJsonPage(RuntimeHolder* holder, const char* descriptor) {
-  auto* newYGNode = reinterpret_cast<NewYGNodeFn>(
-      FindCallback(holder->ffi_table, kNewYGNodeHash));
-  auto* newYGConnector = reinterpret_cast<NewYGConnectorFn>(
-      FindCallback(holder->ffi_table, kNewYGConnectorHash));
-  auto* createPageRoute = reinterpret_cast<CreatePageRouteFn>(
-      FindCallback(holder->ffi_table, kCreatePageRouteHash));
-  auto* newText = reinterpret_cast<NewTextFn>(
-      FindCallback(holder->ffi_table, kNewTextHash));
-  auto* newTextSpan = reinterpret_cast<NewTextSpanFn>(
-      FindCallback(holder->ffi_table, kNewTextSpanHash));
-  auto* newDecoratedBox = reinterpret_cast<NewDecoratedBoxFn>(
-      FindCallback(holder->ffi_table, kNewDecoratedBoxHash));
-  auto* newOpacity = reinterpret_cast<NewOpacityFn>(
-      FindCallback(holder->ffi_table, kNewOpacityHash));
-  auto* newClipRRect = reinterpret_cast<NewClipRRectFn>(
-      FindCallback(holder->ffi_table, kNewClipRRectHash));
-  auto* newLinearGradient = reinterpret_cast<NewLinearGradientFn>(
-      FindCallback(holder->ffi_table, kNewLinearGradientHash));
-  auto* newBoxShadow = reinterpret_cast<NewBoxShadowFn>(
-      FindCallback(holder->ffi_table, kNewBoxShadowHash));
-  auto* updateColor = reinterpret_cast<DecoratedBoxUpdateColorFn>(
-      FindCallback(holder->ffi_table, kDecoratedBoxUpdateColorHash));
-  g_update_opacity = reinterpret_cast<OpacityUpdateFn>(
-      FindCallback(holder->ffi_table, kOpacityUpdateHash));
-  g_update_border = reinterpret_cast<DecoratedBoxUpdateBorderFn>(
-      FindCallback(holder->ffi_table, kDecoratedBoxUpdateBorderHash));
-  auto* updateChildren = reinterpret_cast<ConnectorUpdateChildrenFn>(
-      FindCallback(holder->ffi_table, kYGConnectorUpdateChildrenHash));
-  auto* markNeedsLayout = reinterpret_cast<MarkYGNodeNeedsLayoutFn>(
-      FindCallback(holder->ffi_table, kMarkYGNodeNeedsLayoutHash));
+  auto* newYGNode = CallbacksOf(holder).new_yg_node;
+  auto* newYGConnector = CallbacksOf(holder).new_yg_connector;
+  auto* createPageRoute = CallbacksOf(holder).create_page_route;
+  auto* newText = CallbacksOf(holder).new_text;
+  auto* newTextSpan = CallbacksOf(holder).new_text_span;
+  auto* newDecoratedBox = CallbacksOf(holder).new_decorated_box;
+  auto* newOpacity = CallbacksOf(holder).new_opacity;
+  auto* newClipRRect = CallbacksOf(holder).new_clip_rrect;
+  auto* newLinearGradient = CallbacksOf(holder).new_linear_gradient;
+  auto* newBoxShadow = CallbacksOf(holder).new_box_shadow;
+  auto* updateColor = CallbacksOf(holder).decorated_box_update_color;
+  g_update_opacity = CallbacksOf(holder).opacity_update_opacity;
+  g_update_border = CallbacksOf(holder).decorated_box_update_border;
+  auto* updateChildren = CallbacksOf(holder).yg_connector_update_children;
+  auto* markNeedsLayout = CallbacksOf(holder).mark_yg_node_needs_layout;
   if (newYGNode == nullptr || newYGConnector == nullptr ||
       createPageRoute == nullptr || newText == nullptr ||
       newTextSpan == nullptr || newDecoratedBox == nullptr ||
@@ -1336,3 +1311,4 @@ SKYLINE_EXPORT extern "C" void YogaCalculateLayout(intptr_t /*nodeAddress*/,
   }
 #endif
 }
+SKYLINE_FFI_CHECK(YogaCalculateLayout);

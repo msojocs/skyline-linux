@@ -82,9 +82,7 @@ void ApplyNodeAttribute(AppNode* node, const char* name,
   } else if (node->snapshot_p != nullptr && g_page != nullptr &&
              g_page->holder != nullptr &&
              std::strcmp(name, "allowSnapshotting") == 0) {
-    auto* update = reinterpret_cast<SnapshotUpdateAllowSnapshottingFn>(
-        FindCallback(g_page->holder->ffi_table,
-                     kSnapshotUpdateAllowSnapshottingHash));
+    auto* update = PageCallbacks().snapshot_update_allow_snapshotting;
     if (update != nullptr) {
       update(Dart_HandleFromPersistent(node->snapshot_p), flag ? 1 : 0);
     }
@@ -111,24 +109,21 @@ void ApplyNodeAttribute(AppNode* node, const char* name,
         string_hash = "pop";
       }
       if (is_tag) {
-        auto* update = reinterpret_cast<UpdateHeroTagFn>(
-            FindCallback(g_page->holder->ffi_table, kUpdateHeroTagHash));
+        auto* update = PageCallbacks().update_hero_tag;
         if (update != nullptr && value.IsString()) {
           Dart_Handle handle = Dart_NewStringFromCString(value.GetString());
           if (!Dart_IsError(handle)) update(hero, handle);
         }
       } else if (is_gesture) {
-        auto* update = reinterpret_cast<UpdateHeroGestureFn>(
-            FindCallback(g_page->holder->ffi_table, kUpdateHeroGestureHash));
+        auto* update = PageCallbacks().update_hero_gesture;
         if (update != nullptr) update(hero, flag ? 1 : 0);
       } else if (string_hash != nullptr && value.IsString()) {
-        uint32_t hash = string_hash[0] == 'r'
-                            ? kUpdateHeroRectTweenTypeHash
-                            : (string_hash[0] == 'p'
-                                   ? kUpdateHeroShuttleOnPushHash
-                                   : kUpdateHeroShuttleOnPopHash);
-        auto* update = reinterpret_cast<UpdateHeroStringFn>(
-            FindCallback(g_page->holder->ffi_table, hash));
+        const RuntimeCallbacks& cb = PageCallbacks();
+        auto* update =
+            string_hash[0] == 'r'
+                ? cb.update_hero_rect_tween_type
+                : (string_hash[0] == 'p' ? cb.update_hero_shuttle_on_push
+                                         : cb.update_hero_shuttle_on_pop);
         if (update != nullptr) {
           Dart_Handle handle = Dart_NewStringFromCString(value.GetString());
           if (!Dart_IsError(handle)) update(hero, handle);
@@ -379,16 +374,11 @@ void NotifyInputState(AppNode* node) {
   }
   RuntimeHolder* holder = g_page->holder;
   Dart_Handle widget = Dart_HandleFromPersistent(node->input_widget_p);
-  auto* value = reinterpret_cast<InputValueFn>(
-      FindCallback(holder->ffi_table, kInputValueHash));
-  auto* cursor = reinterpret_cast<InputIntFn>(
-      FindCallback(holder->ffi_table, kInputCursorHash));
-  auto* selection_start = reinterpret_cast<InputIntFn>(
-      FindCallback(holder->ffi_table, kInputSelectionStartHash));
-  auto* selection_end = reinterpret_cast<InputIntFn>(
-      FindCallback(holder->ffi_table, kInputSelectionEndHash));
-  auto* hold = reinterpret_cast<InputBoolFn>(
-      FindCallback(holder->ffi_table, kInputHoldKeyboardHash));
+  auto* value = CallbacksOf(holder).input_value;
+  auto* cursor = CallbacksOf(holder).input_cursor;
+  auto* selection_start = CallbacksOf(holder).input_selection_start;
+  auto* selection_end = CallbacksOf(holder).input_selection_end;
+  auto* hold = CallbacksOf(holder).input_hold_keyboard;
   if (value != nullptr) {
     Dart_Handle text = Dart_NewStringFromCString(node->text.c_str());
     if (!Dart_IsError(text)) value(widget, text);
@@ -409,14 +399,6 @@ void NotifyInputState(AppNode* node) {
 // ---------------------------------------------------------------------------
 // D10: DevTools automation (tree dumps, GC, snapshots, runner messages)
 // ---------------------------------------------------------------------------
-
-FfiTable* ActiveFfiTable() {
-  if (g_page != nullptr && g_page->holder != nullptr &&
-      g_page->holder->ffi_table != nullptr) {
-    return g_page->holder->ffi_table;
-  }
-  return g_fallback_holder.ffi_table;
-}
 
 std::string EncodeBase64(const uint8_t* data, size_t size) {
   static const char kAlphabet[] =
@@ -532,15 +514,8 @@ void OnNodeSnapshotResult(intptr_t ptr, Dart_Handle data) {
 
 void DumpTree(bool elements) {
   SKY_DCHECK_UI_THREAD();
-  FfiTable* table = ActiveFfiTable();
-  DumpTreeFn dump = nullptr;
-  if (elements) {
-    dump = reinterpret_cast<DumpTreeFn>(
-        FindCallback(table, kDumpElementTreeHash));
-  } else {
-    dump = reinterpret_cast<DumpTreeFn>(
-        FindCallback(table, kDumpRenderTreeHash));
-  }
+  const RuntimeCallbacks& cb = AutomationCallbacks();
+  auto* dump = elements ? cb.dump_element_tree : cb.dump_render_tree;
   SKY_LOG(kInfo, kLogRuntime, "%s requested (callback=%s)",
           elements ? "DumpElementTree" : "DumpRenderTree",
           dump != nullptr ? "yes" : "no");
@@ -549,8 +524,7 @@ void DumpTree(bool elements) {
 
 void CollectGarbage() {
   SKY_DCHECK_UI_THREAD();
-  auto* collect = reinterpret_cast<CollectGarbageFn>(
-      FindCallback(ActiveFfiTable(), kCollectGarbageHash));
+  auto* collect = AutomationCallbacks().collect_garbage;
   SKY_LOG(kInfo, kLogRuntime, "CollectGarbage requested (callback=%s)",
           collect != nullptr ? "yes" : "no");
   if (collect != nullptr) collect();
@@ -558,8 +532,7 @@ void CollectGarbage() {
 
 void SendMessageToRunner(const std::string& message) {
   SKY_DCHECK_UI_THREAD();
-  auto* send = reinterpret_cast<SendMessageToRunnerFn>(
-      FindCallback(ActiveFfiTable(), kSendMessageToRunnerHash));
+  auto* send = AutomationCallbacks().send_message_to_runner;
   SKY_LOG(kInfo, kLogRuntime, "SendMessageToRunner: \"%s\" (callback=%s)",
           message.c_str(), send != nullptr ? "yes" : "no");
   if (send != nullptr) {
@@ -570,15 +543,14 @@ void SendMessageToRunner(const std::string& message) {
 
 void TakeAppSnapshot(uint32_t request_id, double scale, bool compressed) {
   SKY_DCHECK_UI_THREAD();
-  auto* take = reinterpret_cast<TakeAppSnapshotFn>(
-      FindCallback(ActiveFfiTable(), kTakeAppSnapshotHash));
+  auto* take = AutomationCallbacks().take_app_snapshot;
   SKY_LOG(kInfo, kLogRuntime,
           "TakeAppSnapshot: request=%u scale=%g compressed=%d (callback=%s)",
           request_id, scale, compressed ? 1 : 0,
           take != nullptr ? "yes" : "no");
   if (take == nullptr) return;
   take(static_cast<intptr_t>(request_id), scale, compressed ? 1 : 0,
-       &OnAppSnapshotResult);
+       reinterpret_cast<void*>(&OnAppSnapshotResult));
 }
 
 void SnapshotNode(uint32_t node_id, uint8_t format, uint32_t request_id) {
@@ -592,8 +564,7 @@ void SnapshotNode(uint32_t node_id, uint8_t format, uint32_t request_id) {
   // `<snapshot>` elements carry a SkylineSnapshot widget; SnapshotTakeSnapshot
   // paints it offscreen and calls back through SceneToImage.
   if (node->snapshot_p != nullptr) {
-    auto* take = reinterpret_cast<SnapshotTakeSnapshotFn>(FindCallback(
-        ActiveFfiTable(), kSnapshotTakeSnapshotHash));
+    auto* take = AutomationCallbacks().snapshot_take_snapshot;
     SKY_LOG(
         kInfo, kLogRuntime,
         "snapshot widget request: node=#%u format=%u request=%u (callback=%s)",
@@ -613,8 +584,7 @@ void SnapshotNode(uint32_t node_id, uint8_t format, uint32_t request_id) {
             node_id);
     return;
   }
-  auto* take = reinterpret_cast<YGNodeTakeSnapshotFn>(
-      FindCallback(ActiveFfiTable(), kYGNodeTakeSnapshotHash));
+  auto* take = AutomationCallbacks().yg_node_take_snapshot;
   SKY_LOG(kInfo, kLogRuntime,
           "node snapshot request: node=#%u format=%u request=%u (callback=%s)",
           node_id, static_cast<unsigned>(format), request_id,
@@ -622,25 +592,17 @@ void SnapshotNode(uint32_t node_id, uint8_t format, uint32_t request_id) {
   if (take == nullptr) return;
   // YGNodeRenderObject.takeSnapshotAsync asserts that the render object is a
   // repaint boundary; DevTools asks for snapshots lazily, so enable it now.
-  auto* set_boundary = reinterpret_cast<YGNodeSetIsRepaintBoundaryFn>(
-      FindCallback(ActiveFfiTable(), kYGNodeSetIsRepaintBoundaryHash));
+  auto* set_boundary = AutomationCallbacks().yg_node_set_is_repaint_boundary;
   Dart_Handle yoga = Dart_HandleFromPersistent(node->yoga_node_p);
   if (set_boundary != nullptr) set_boundary(yoga, 1);
   take(yoga, format, static_cast<intptr_t>(request_id),
-       &OnNodeSnapshotResult);
+       reinterpret_cast<void*>(&OnNodeSnapshotResult));
 }
 
 void SetUserGesture(bool in_progress) {
   SKY_DCHECK_UI_THREAD();
-  FfiTable* table = ActiveFfiTable();
-  UserGestureFn callback = nullptr;
-  if (in_progress) {
-    callback = reinterpret_cast<UserGestureFn>(
-        FindCallback(table, kStartUserGestureHash));
-  } else {
-    callback = reinterpret_cast<UserGestureFn>(
-        FindCallback(table, kStopUserGestureHash));
-  }
+  const RuntimeCallbacks& cb = AutomationCallbacks();
+  auto* callback = in_progress ? cb.start_user_gesture : cb.stop_user_gesture;
   SKY_LOG(kInfo, kLogRuntime, "user gesture: %s (callback=%s)",
           in_progress ? "start" : "stop", callback != nullptr ? "yes" : "no");
   if (callback != nullptr) callback();
@@ -653,8 +615,7 @@ void SetUserGesture(bool in_progress) {
 
 void RelaunchApp(uint8_t open_type) {
   SKY_DCHECK_UI_THREAD();
-  auto* relaunch = reinterpret_cast<AppCommandFn>(
-      FindCallback(ActiveFfiTable(), kRelaunchAppHash));
+  auto* relaunch = AutomationCallbacks().relaunch_app;
   SKY_LOG(kInfo, kLogRuntime, "RelaunchApp: openType=%u (callback=%s)",
           static_cast<unsigned>(open_type), relaunch != nullptr ? "yes" : "no");
   if (relaunch != nullptr) relaunch(open_type);
@@ -662,16 +623,14 @@ void RelaunchApp(uint8_t open_type) {
 
 void ShutdownApplication() {
   SKY_DCHECK_UI_THREAD();
-  auto* shutdown = reinterpret_cast<VoidCommandFn>(
-      FindCallback(ActiveFfiTable(), kShutdownApplicationHash));
+  auto* shutdown = AutomationCallbacks().shutdown_application;
   SKY_LOG(kInfo, kLogRuntime, "ShutdownApplication requested (callback=%s)",
           shutdown != nullptr ? "yes" : "no");
   if (shutdown != nullptr) shutdown();
 }
 
 bool QueryAccessibilityBoldText() {
-  auto* bold = reinterpret_cast<AccessibilityBoldTextEnabledFn>(FindCallback(
-      ActiveFfiTable(), kAccessibilityBoldTextEnabledHash));
+  auto* bold = AutomationCallbacks().accessibility_bold_text_enabled;
   if (bold == nullptr) return false;
   return bold() != 0;
 }
@@ -891,30 +850,22 @@ void ApplyOperation(const rapidjson::Value& op) {
   } else if (std::strcmp(kind, "keyboardStatus") == 0) {
     g_page->keyboard_height = MemberNumber(op, "height", 0.0);
     const int32_t input_key = static_cast<int32_t>(MemberUint(op, "inputKey", 0));
-    void* callback = g_page->holder != nullptr
-                         ? FindCallback(g_page->holder->ffi_table,
-                                        kUpdateKeyboardStatusHash)
-                         : nullptr;
+    auto* callback = PageCallbacks().update_keyboard_status;
     if (callback != nullptr) {
-      reinterpret_cast<UpdateKeyboardStatusFn>(callback)(
-          input_key, g_page->keyboard_height);
+      callback(input_key, g_page->keyboard_height);
       SKY_LOG(kInfo, kLogRuntime, "UpdateKeyboardStatus: key=%d height=%g",
               input_key, g_page->keyboard_height);
     }
   } else if (std::strcmp(kind, "setScrollTop") == 0) {
     AppNode* node = FindNode(MemberUint(op, "id", 0));
-    void* callback = g_page->holder != nullptr
-                         ? FindCallback(g_page->holder->ffi_table,
-                                        kScrollViewUpdateScrollTopHash)
-                         : nullptr;
+    auto* callback = PageCallbacks().scroll_view_update_scroll_top;
     if (node != nullptr && callback != nullptr &&
         node->scroll_view_p != nullptr) {
       const double value = MemberNumber(op, "value", 0.0);
       char buffer[64];
       std::snprintf(buffer, sizeof(buffer), "%g", value);
       node->attrs["scrollTop"] = buffer;
-      reinterpret_cast<ScrollViewUpdateScrollTopFn>(callback)(
-          Dart_HandleFromPersistent(node->scroll_view_p), value);
+      callback(Dart_HandleFromPersistent(node->scroll_view_p), value);
       SKY_LOG(kDebug, kLogRuntime, "appservice setScrollTop: id=%u value=%g",
               node->id, value);
     }
@@ -978,20 +929,15 @@ void ApplyOperation(const rapidjson::Value& op) {
     TriggerNavigateBackIntercept(
         static_cast<int32_t>(MemberNumber(op, "pageId", 1.0)));
   } else if (std::strcmp(kind, "dispatchTouch") == 0) {
-    void* callback = g_page->holder != nullptr
-                         ? FindCallback(g_page->holder->ffi_table,
-                                        kDispatchTouchEventHash)
-                         : nullptr;
+    auto* callback = PageCallbacks().dispatch_touch_event;
     if (callback != nullptr) {
       const double x = MemberNumber(op, "x", 0.0);
       const double y = MemberNumber(op, "y", 0.0);
       const uint8_t type =
           static_cast<uint8_t>(MemberUint(op, "type", 0));
-      reinterpret_cast<DispatchTouchEventFn>(callback)(type, x, y);
+      callback(type, x, y);
       if (SKY_LOG_ENABLED(kDebug)) {
-        using GetNodeFromPointFn = intptr_t (*)(double, double, uint8_t);
-        auto* hit = reinterpret_cast<GetNodeFromPointFn>(
-            FindCallback(g_page->holder->ffi_table, kGetNodeFromPointHash));
+        auto* hit = PageCallbacks().get_node_from_point;
         const intptr_t address = hit != nullptr
                                      ? hit(x, y, 1)
                                      : static_cast<intptr_t>(0);

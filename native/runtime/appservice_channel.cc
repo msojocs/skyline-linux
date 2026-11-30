@@ -81,11 +81,14 @@ SKYLINE_EXPORT extern "C" Dart_Handle LoadResourceSync(void* /*runtime_ptr*/,
           bytes.size(), from_cache ? ", cache" : "");
   return NewResourceData(bytes);
 }
+SKYLINE_FFI_CHECK(LoadResourceSync);
 
+// `callback_id` is an IntPtr in the Dart signature; NotifyResourceLoad takes
+// it back as a byte.
 SKYLINE_EXPORT extern "C" void LoadResourceAsync(void* runtime_ptr,
                                                  void* /*window_ptr*/,
                                                  Dart_Handle path,
-                                                 int32_t callback_id) {
+                                                 intptr_t callback_id) {
   const std::string requested = ResourcePathFromDart(path);
   auto* runtime = static_cast<Runtime*>(runtime_ptr);
   RuntimeHolder* holder = runtime != nullptr ? runtime->holder : &g_fallback_holder;
@@ -98,19 +101,18 @@ SKYLINE_EXPORT extern "C" void LoadResourceAsync(void* runtime_ptr,
     bool from_cache = false;
     const bool ok = LoadResourceBytes(resolved, &bytes, &from_cache);
     Dart_Handle payload = NewResourceData(bytes);
-    void* callback = FindCallback(holder != nullptr ? holder->ffi_table : nullptr,
-                                  kNotifyResourceLoadHash);
+    auto* callback = CallbacksOf(holder).notify_resource_load;
     if (callback != nullptr && payload != nullptr && !Dart_IsError(payload)) {
-      reinterpret_cast<NotifyResourceLoadFn>(callback)(
-          static_cast<uint8_t>(callback_id), payload);
+      callback(static_cast<uint8_t>(callback_id), payload);
     }
     SKY_LOG(kDebug, kLogRuntime,
             "LoadResourceAsync: %s -> %s (%s, %zu bytes, id=%d, notified=%s%s)",
             requested.c_str(), resolved.c_str(), ok ? "ok" : "missing",
-            bytes.size(), callback_id, callback != nullptr ? "yes" : "no",
-            from_cache ? ", cache" : "");
+            bytes.size(), static_cast<int>(callback_id),
+            callback != nullptr ? "yes" : "no", from_cache ? ", cache" : "");
   });
 }
+SKYLINE_FFI_CHECK(LoadResourceAsync);
 
 // ---------------------------------------------------------------------------
 // In-memory font state
@@ -142,10 +144,8 @@ bool PageUsesFontFamily(const std::string& family) {
 
 void RelayoutTextForFont(RuntimeHolder* holder, const std::string& family) {
   if (holder == nullptr || appservice::g_page == nullptr) return;
-  auto* apply = reinterpret_cast<TextApplyUpdateFn>(
-      FindCallback(holder->ffi_table, kTextApplyUpdateHash));
-  auto* mark_needs_layout = reinterpret_cast<MarkYGNodeNeedsLayoutFn>(
-      FindCallback(holder->ffi_table, kMarkYGNodeNeedsLayoutHash));
+  auto* apply = CallbacksOf(holder).text_apply_update;
+  auto* mark_needs_layout = CallbacksOf(holder).mark_yg_node_needs_layout;
   size_t relaid_out = 0;
   for (const auto& entry : appservice::g_page->nodes) {
     appservice::AppNode* node = entry.second;
@@ -178,6 +178,7 @@ SKYLINE_EXPORT extern "C" void AddPendingFont(void* /*runtime_ptr*/,
   SKY_LOG(kInfo, kLogRuntime, "AddPendingFont: %s (pending=%zu)",
           family.c_str(), appservice::g_pending_fonts.size());
 }
+SKYLINE_FFI_CHECK(AddPendingFont);
 
 SKYLINE_EXPORT extern "C" void RemovePendingFont(void* /*runtime_ptr*/,
                                                  Dart_Handle family_handle) {
@@ -208,6 +209,7 @@ SKYLINE_EXPORT extern "C" void RemovePendingFont(void* /*runtime_ptr*/,
     RelayoutTextForFont(holder, family);
   });
 }
+SKYLINE_FFI_CHECK(RemovePendingFont);
 
 SKYLINE_EXPORT extern "C" void NotifyFontFaceLoad(void* /*runtime_ptr*/,
                                                   int32_t callback_id,
@@ -225,6 +227,7 @@ SKYLINE_EXPORT extern "C" void NotifyFontFaceLoad(void* /*runtime_ptr*/,
           callback_id, status, family.c_str(),
           appservice::g_pending_fonts.size());
 }
+SKYLINE_FFI_CHECK(NotifyFontFaceLoad);
 
 // ---------------------------------------------------------------------------
 // HTTP platform channel
@@ -237,12 +240,6 @@ SKYLINE_EXPORT extern "C" void NotifyFontFaceLoad(void* /*runtime_ptr*/,
 // ---------------------------------------------------------------------------
 
 namespace {
-
-using RequestHttpResourceFn = void (*)(uint32_t request_context_id,
-                                       Dart_Handle url,
-                                       void* native_callback);
-using OnForwardHttpGetResponseFn = void (*)(Dart_Handle data,
-                                            Dart_Handle callback);
 
 struct PendingHttpGet {
   Dart_PersistentHandle callback = nullptr;
@@ -262,9 +259,7 @@ extern "C" void OnHttpResourceResponse(intptr_t /*runtime_ptr*/,
 
 void IssueDartHttpGet(RuntimeHolder* holder, uint32_t request_id,
                       const std::string& url) {
-  void* request = FindCallback(
-      holder != nullptr ? holder->ffi_table : nullptr,
-      kRequestHttpResourceHash);
+  auto* request = CallbacksOf(holder).request_http_resource;
   if (request == nullptr) {
     SKY_LOG(kWarning, kLogRuntime,
             "ForwardHttpGet: RequestHttpResource callback missing");
@@ -272,9 +267,8 @@ void IssueDartHttpGet(RuntimeHolder* holder, uint32_t request_id,
     return;
   }
   Dart_Handle url_handle = Dart_NewStringFromCString(url.c_str());
-  reinterpret_cast<RequestHttpResourceFn>(request)(
-      request_id, url_handle,
-      reinterpret_cast<void*>(&OnHttpResourceResponse));
+  request(request_id, url_handle,
+          reinterpret_cast<void*>(&OnHttpResourceResponse));
 }
 
 void StartDartHttpGet(RuntimeHolder* holder, uint32_t request_id,
@@ -347,14 +341,9 @@ void DeliverPendingHttpGet(uint32_t request_id, std::vector<uint8_t> bytes) {
         }
       }
     }
-    void* callback = FindCallback(
-        pending.holder != nullptr ? pending.holder->ffi_table : nullptr,
-        kOnForwardHttpGetResponseHash);
+    auto* callback = CallbacksOf(pending.holder).on_forward_http_get_response;
     if (callback != nullptr && pending.callback != nullptr) {
-      Dart_Handle dart_callback =
-          Dart_HandleFromPersistent(pending.callback);
-      reinterpret_cast<OnForwardHttpGetResponseFn>(callback)(payload,
-                                                             dart_callback);
+      callback(payload, Dart_HandleFromPersistent(pending.callback));
     }
     if (pending.callback != nullptr) Dart_DeletePersistentHandle(pending.callback);
   });
@@ -434,6 +423,7 @@ SKYLINE_EXPORT extern "C" void ForwardHttpGet(void* runtime_ptr,
     IssueDartHttpGet(holder, request_id, requested);
   });
 }
+SKYLINE_FFI_CHECK(ForwardHttpGet);
 #endif  // SKYLINE_EMBEDDED
 #ifdef SKYLINE_EMBEDDED
 SKYLINE_EXPORT extern "C" void HandleGestureEvent(void* /*runtime_ptr*/,
@@ -444,4 +434,5 @@ SKYLINE_EXPORT extern "C" void HandleGestureEvent(void* /*runtime_ptr*/,
   SKY_LOG(kDebug, kLogRuntime, "HandleGestureEvent: handler=%d type=%d",
           handler_id, gesture_type);
 }
+SKYLINE_FFI_CHECK(HandleGestureEvent);
 #endif

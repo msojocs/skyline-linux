@@ -254,6 +254,7 @@ SKYLINE_EXPORT extern "C" void UpdateAccessibility(void* /*runtime_ptr*/,
   }
 #endif
 }
+SKYLINE_FFI_CHECK(UpdateAccessibility);
 
 // Called by the framework when the platform accessibility features change.
 SKYLINE_EXPORT extern "C" void OnAccessibilityFeaturesChanged(
@@ -267,6 +268,7 @@ SKYLINE_EXPORT extern "C" void OnAccessibilityFeaturesChanged(
                 bold_text != 0 ? "true" : "false");
   appservice::EmitJsonEvent(buffer);
 }
+SKYLINE_FFI_CHECK(OnAccessibilityFeaturesChanged);
 
 #ifdef SKYLINE_EMBEDDED
 // `SkylineSnapshot.takeSnapshotAsync` builds an offscreen Scene and hands it
@@ -342,6 +344,7 @@ SKYLINE_EXPORT extern "C" void SceneToImage(Dart_Handle scene_handle,
     callback(g_pending_node_snapshot_request.load(), data);
   }
 }
+SKYLINE_FFI_CHECK(SceneToImage);
 #endif  // SKYLINE_EMBEDDED
 
 // Called by the Dart route while a back gesture is intercepted.
@@ -349,6 +352,7 @@ SKYLINE_EXPORT extern "C" void OnNavigateBackIntercept(intptr_t /*runtime*/,
                                                        int32_t page_id) {
   appservice::TriggerNavigateBackIntercept(page_id);
 }
+SKYLINE_FFI_CHECK(OnNavigateBackIntercept);
 
 // Dart's IntersectionObserver layer reports threshold crossings here; route
 // them to the JS observer registered for the YGNode address.
@@ -365,6 +369,7 @@ SKYLINE_EXPORT extern "C" void YogaTriggerIntersectionObservers(
       i_bottom, i_left, root_top, root_right, root_bottom, root_left, ratio,
       is_intersecting != 0);
 }
+SKYLINE_FFI_CHECK(YogaTriggerIntersectionObservers);
 
 SKYLINE_EXPORT extern "C" void YogaTriggerIntersection(
     intptr_t node_address, float b_top, float b_right, float b_bottom,
@@ -379,6 +384,7 @@ SKYLINE_EXPORT extern "C" void YogaTriggerIntersection(
       i_left, root_top, root_right, root_bottom, root_left, ratio,
       is_intersecting != 0);
 }
+SKYLINE_FFI_CHECK(YogaTriggerIntersection);
 
 // Route callbacks driven from the appservice worklet runtime
 // (`workletUIModule.navigatorPop` / `startUserGesture` / `stopUserGesture` /
@@ -389,8 +395,7 @@ SKYLINE_EXPORT extern "C" void SkylineNavigatorPop(int32_t page_id) {
     if (appservice::g_page == nullptr || appservice::g_page->holder == nullptr) {
       return;
     }
-    auto* callback = reinterpret_cast<NavigatorPopFn>(FindCallback(
-        appservice::g_page->holder->ffi_table, kNavigatorPopHash));
+    auto* callback = appservice::PageCallbacks().navigator_pop;
     if (callback != nullptr) {
       SKY_LOG(kInfo, kLogRuntime, "NavigatorPop page=%d", page_id);
       callback(page_id);
@@ -403,8 +408,7 @@ SKYLINE_EXPORT extern "C" void SkylineStartUserGesture() {
     if (appservice::g_page == nullptr || appservice::g_page->holder == nullptr) {
       return;
     }
-    auto* callback = reinterpret_cast<UserGestureCallbackFn>(FindCallback(
-        appservice::g_page->holder->ffi_table, kStartUserGestureHash));
+    auto* callback = appservice::PageCallbacks().start_user_gesture;
     if (callback != nullptr) callback();
   });
 }
@@ -414,8 +418,7 @@ SKYLINE_EXPORT extern "C" void SkylineStopUserGesture() {
     if (appservice::g_page == nullptr || appservice::g_page->holder == nullptr) {
       return;
     }
-    auto* callback = reinterpret_cast<UserGestureCallbackFn>(FindCallback(
-        appservice::g_page->holder->ffi_table, kStopUserGestureHash));
+    auto* callback = appservice::PageCallbacks().stop_user_gesture;
     if (callback != nullptr) callback();
   });
 }
@@ -426,8 +429,7 @@ SKYLINE_EXPORT extern "C" void SkylineUpdateAnimationController(int32_t page_id,
     if (appservice::g_page == nullptr || appservice::g_page->holder == nullptr) {
       return;
     }
-    auto* callback = reinterpret_cast<UpdateAnimationControllerFn>(FindCallback(
-        appservice::g_page->holder->ffi_table, kUpdateAnimationControllerHash));
+    auto* callback = appservice::PageCallbacks().update_animation_controller;
     if (callback != nullptr) {
       callback(page_id, value);
     }

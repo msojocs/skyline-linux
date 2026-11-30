@@ -19,13 +19,16 @@ function manifest() {
   return sections;
 }
 
-function runtimeFiles() {
+// Every .cc/.hh under native/runtime, as manifest paths.
+function runtimeFiles(dir = runtimeDir, prefix = '') {
   const files = [];
-  for (const entry of fs.readdirSync(runtimeDir, { withFileTypes: true })) {
-    if (entry.isFile() && /\.(cc|hh)$/.test(entry.name)) files.push(entry.name);
-  }
-  for (const entry of fs.readdirSync(path.join(runtimeDir, 'internal'), { withFileTypes: true })) {
-    if (entry.isFile() && entry.name.endsWith('.hh')) files.push(path.posix.join('internal', entry.name));
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    const relative = prefix ? path.posix.join(prefix, entry.name) : entry.name;
+    if (entry.isDirectory()) {
+      files.push(...runtimeFiles(path.join(dir, entry.name), relative));
+    } else if (entry.isFile() && /\.(cc|hh)$/.test(entry.name)) {
+      files.push(relative);
+    }
   }
   return files.sort();
 }

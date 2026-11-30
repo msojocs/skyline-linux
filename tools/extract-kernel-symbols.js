@@ -457,24 +457,48 @@ function addSource(map, name, file, line) {
   }
 }
 
+// `lookupFunction<Native, Dart>('Name')`: the looked-up symbol and the native
+// type argument (a typedef name or an inline `R Function(...)`), which
+// tools/gen-ffi.js checks the runtime's exports against.
 function scanLookupSymbols(sources) {
   const found = new Map();
-  const pattern = /lookupFunction\s*<[\s\S]*?>\s*\(\s*['"]([A-Za-z_][A-Za-z0-9_]*)['"]/g;
+  const natives = new Map();
+  const pattern = /lookupFunction\s*<([\s\S]*?)>\s*\(\s*['"]([A-Za-z_][A-Za-z0-9_]*)['"]/g;
   for (const source of sources) {
     for (let match = pattern.exec(source.source); match; match = pattern.exec(source.source)) {
-      addSource(found, match[1], source.importUri, lineAt(source.source, match.index));
+      addSource(found, match[2], source.importUri, lineAt(source.source, match.index));
+      const native = firstTypeArgument(match[1]);
+      if (native && !natives.has(match[2])) natives.set(match[2], native);
     }
   }
-  return found;
+  return { found, natives };
 }
 
+// First top-level argument of `A, B` (commas inside <> and () belong to A).
+function firstTypeArgument(text) {
+  let depth = 0;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (c === '<' || c === '(') depth++;
+    if (c === '>' || c === ')') depth--;
+    if (c === ',' && depth === 0) return text.slice(0, i).replace(/\s+/g, ' ').trim();
+  }
+  return null;
+}
+
+// `R('Name', Pointer.fromFunction<Typedef>(...))`: the registered name and the
+// native typedef of the Dart callback (tools/gen-ffi.js turns it into the C++
+// signature).
 function scanCallbacks(source) {
   const found = new Map();
-  const pattern = /\bR\(\s*['"]([A-Za-z_][A-Za-z0-9_]*)['"]/g;
+  const typedefs = new Map();
+  const pattern =
+    /\bR\(\s*['"]([A-Za-z_][A-Za-z0-9_]*)['"]\s*,\s*(?:Pointer\s*\.\s*fromFunction\s*<\s*([A-Za-z_][A-Za-z0-9_]*)\s*>)?/g;
   for (let match = pattern.exec(source); match; match = pattern.exec(source)) {
     addSource(found, match[1], 'package:skyline/core/ffi_registry.dart', lineAt(source, match.index));
+    if (match[2] && !typedefs.has(match[1])) typedefs.set(match[1], match[2]);
   }
-  return found;
+  return { found, typedefs };
 }
 
 function scanTypedefs(sources) {
@@ -596,8 +620,8 @@ function buildInventory(warnings) {
   const ffiRegistry = skylineSources.find(source => source.importUri === 'package:skyline/core/ffi_registry.dart')
     || { source: '', importUri: 'package:skyline/core/ffi_registry.dart' };
 
-  const lookupMap = scanLookupSymbols(skylineSources);
-  const callbackMap = scanCallbacks(ffiRegistry.source);
+  const { found: lookupMap, natives: lookupNatives } = scanLookupSymbols(skylineSources);
+  const { found: callbackMap, typedefs: callbackTypedefs } = scanCallbacks(ffiRegistry.source);
   const typedefMap = scanTypedefs(skylineSources);
   const structMap = scanStructs(skylineSources);
 
@@ -625,6 +649,7 @@ function buildInventory(warnings) {
     .map(([name, entries]) => ({
       name,
       exported: exportSet ? exportSet.has(name) : null,
+      native: lookupNatives.get(name) || null,
       sources: entries.sort((a, b) => compareStrings(a.file, b.file) || a.line - b.line),
     }))
     .sort((a, b) => compareStrings(a.name, b.name));
@@ -633,6 +658,7 @@ function buildInventory(warnings) {
     .map(([name, entries]) => ({
       name,
       hash: stringHash(name),
+      typedef: callbackTypedefs.get(name) || null,
       sources: entries.sort((a, b) => compareStrings(a.file, b.file) || a.line - b.line),
     }))
     .sort((a, b) => compareStrings(a.name, b.name));
@@ -714,12 +740,17 @@ function validateInventory(inventory) {
       if (names.has(entry.name)) errors.push(`duplicate lookup ${entry.name}`);
       names.add(entry.name);
       if (entry.exported === false) errors.push(`lookup ${entry.name} is not exported by skyline.node`);
+      if (!entry.native) errors.push(`lookup ${entry.name} has no native signature`);
     }
     if (!names.has('InitDartAPIDLSkyline')) errors.push('InitDartAPIDLSkyline missing');
   }
   const callbacks = inventory.ffi && inventory.ffi.registeredCallbacks;
   if (!Array.isArray(callbacks) || callbacks.length === 0) {
     errors.push('ffi.registeredCallbacks is empty');
+  } else {
+    for (const entry of callbacks) {
+      if (!entry.typedef) errors.push(`callback ${entry.name} has no Pointer.fromFunction typedef`);
+    }
   }
   if (!Array.isArray(inventory.engineNativeSymbols)) {
     errors.push('engineNativeSymbols must be an array');

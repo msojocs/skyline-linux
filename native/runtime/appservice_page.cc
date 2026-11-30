@@ -5,53 +5,6 @@
 
 namespace appservice {
 
-struct PageBuilders {
-  NewYGNodeFn yg_node = nullptr;
-  NewYGConnectorFn yg_connector = nullptr;
-  NewTextFn text = nullptr;
-  NewTextSpanFn text_span = nullptr;
-  NewDecoratedBoxFn decorated = nullptr;
-  NewOpacityFn opacity = nullptr;
-  NewScrollViewFn scroll = nullptr;
-  NewListViewFn list = nullptr;
-  NewGridViewFn grid = nullptr;
-  NewDirectRenderWidgetFn direct = nullptr;
-  NewListBuilderFn list_builder = nullptr;
-  NewGridBuilderFn grid_builder = nullptr;
-  CreatePageRouteFn create_route = nullptr;
-};
-
-PageBuilders LoadPageBuilders(RuntimeHolder* holder) {
-  PageBuilders builders;
-  builders.yg_node = reinterpret_cast<NewYGNodeFn>(
-      FindCallback(holder->ffi_table, kNewYGNodeHash));
-  builders.yg_connector = reinterpret_cast<NewYGConnectorFn>(
-      FindCallback(holder->ffi_table, kNewYGConnectorHash));
-  builders.text =
-      reinterpret_cast<NewTextFn>(FindCallback(holder->ffi_table, kNewTextHash));
-  builders.text_span = reinterpret_cast<NewTextSpanFn>(
-      FindCallback(holder->ffi_table, kNewTextSpanHash));
-  builders.decorated = reinterpret_cast<NewDecoratedBoxFn>(
-      FindCallback(holder->ffi_table, kNewDecoratedBoxHash));
-  builders.opacity = reinterpret_cast<NewOpacityFn>(
-      FindCallback(holder->ffi_table, kNewOpacityHash));
-  builders.scroll = reinterpret_cast<NewScrollViewFn>(
-      FindCallback(holder->ffi_table, kNewScrollViewHash));
-  builders.list = reinterpret_cast<NewListViewFn>(
-      FindCallback(holder->ffi_table, kNewListViewHash));
-  builders.grid = reinterpret_cast<NewGridViewFn>(
-      FindCallback(holder->ffi_table, kNewGridViewHash));
-  builders.direct = reinterpret_cast<NewDirectRenderWidgetFn>(
-      FindCallback(holder->ffi_table, kNewDirectRenderWidgetHash));
-  builders.list_builder = reinterpret_cast<NewListBuilderFn>(
-      FindCallback(holder->ffi_table, kNewListBuilderHash));
-  builders.grid_builder = reinterpret_cast<NewGridBuilderFn>(
-      FindCallback(holder->ffi_table, kNewGridBuilderHash));
-  builders.create_route = reinterpret_cast<CreatePageRouteFn>(
-      FindCallback(holder->ffi_table, kCreatePageRouteHash));
-  return builders;
-}
-
 // The page element is the `wx-x name=page` node under the attach host.  Its
 // resolved CSS background is the route's content background (WeChat applies
 // the window default there).  `page { background-color: transparent }` has to
@@ -71,21 +24,20 @@ AppNode* FindPageElement(AppNode* node) {
 // Builds and pushes one page route for an `attach` operation.  Called while
 // replaying the captured operation stream, so the node table already contains
 // the page's final tree.
-bool MaterializeAttachedPage(RuntimeHolder* holder,
-                             const PageBuilders& builders, uint32_t root_id,
-                             uint8_t open_type, int32_t page_id,
-                             int32_t callback_id) {
+bool MaterializeAttachedPage(RuntimeHolder* holder, const RuntimeCallbacks& cb,
+                             uint32_t root_id, uint8_t open_type,
+                             int32_t page_id, int32_t callback_id) {
   SKY_DCHECK_UI_THREAD();
-  if (g_page == nullptr || builders.create_route == nullptr) return false;
+  if (g_page == nullptr || cb.create_page_route == nullptr) return false;
   AppNode* root = FindNode(root_id);
   if (root == nullptr) {
     SKY_LOG(kInfo, kLogRuntime, "appservice ops: no attach root (root=%u)",
             root_id);
     return false;
   }
-  if (builders.yg_node == nullptr || builders.yg_connector == nullptr ||
-      builders.text == nullptr || builders.text_span == nullptr ||
-      builders.decorated == nullptr || builders.opacity == nullptr) {
+  if (cb.new_yg_node == nullptr || cb.new_yg_connector == nullptr ||
+      cb.new_text == nullptr || cb.new_text_span == nullptr ||
+      cb.new_decorated_box == nullptr || cb.new_opacity == nullptr) {
     SKY_LOG(kWarning, kLogRuntime, "appservice ops: callbacks not registered");
     return false;
   }
@@ -124,12 +76,7 @@ bool MaterializeAttachedPage(RuntimeHolder* holder,
     ResetDeferredFixedNodes();
     g_fixed_root_node = root;
     g_collect_fixed_nodes = true;
-    host_widget =
-        BuildWidget(host, builders.yg_node, builders.yg_connector, builders.text,
-                    builders.text_span, builders.decorated, builders.opacity,
-                    builders.scroll, builders.list, builders.grid,
-                    builders.direct, builders.list_builder,
-                    builders.grid_builder, true);
+    host_widget = BuildWidget(host, cb, true);
     g_collect_fixed_nodes = false;
     ResetDeferredFixedNodes();
     if (host_widget == nullptr || Dart_IsError(host_widget)) {
@@ -141,12 +88,7 @@ bool MaterializeAttachedPage(RuntimeHolder* holder,
   ResetDeferredFixedNodes();
   g_fixed_root_node = root;
   g_collect_fixed_nodes = true;
-  Dart_Handle root_widget =
-      BuildWidget(root, builders.yg_node, builders.yg_connector,
-                  builders.text, builders.text_span, builders.decorated,
-                  builders.opacity, builders.scroll, builders.list,
-                  builders.grid, builders.direct, builders.list_builder,
-                  builders.grid_builder, true);
+  Dart_Handle root_widget = BuildWidget(root, cb, true);
   g_collect_fixed_nodes = false;
   ResetDeferredFixedNodes();
   if (root_widget == nullptr || Dart_IsError(root_widget)) {
@@ -195,9 +137,8 @@ bool MaterializeAttachedPage(RuntimeHolder* holder,
           g_page->page_count, static_cast<unsigned>(open_type),
           static_cast<double>(viewport_w), static_cast<double>(viewport_h),
           is_custom ? 1 : 0, page_background);
-  builders.create_route(
-      callback_id, open_type,
-      is_custom ? 1 : 0,
+  cb.create_page_route(
+      callback_id, open_type, is_custom ? 1 : 0,
       open_type == 1 /* kSwitchTab */ ? 1 : 0, page_id,
       is_custom ? (custom.opaque ? 1 : 0) : 1,
       is_custom ? (custom.maintain_state ? 1 : 0) : 1,
@@ -209,10 +150,8 @@ bool MaterializeAttachedPage(RuntimeHolder* holder,
       is_custom ? (custom.can_transition_from ? 1 : 0) : 1,
       0 /* forceSecondaryAnimation */,
       is_custom ? 1 : 0 /* popGestureEnabled */,
-      0 /* allowEnterRouteSnapshotting */,
-      0 /* allowExitRouteSnapshotting */,
-      0 /* fullscreenDrag */,
-      0 /* dismissDirection (horizontal) */,
+      0 /* allowEnterRouteSnapshotting */, 0 /* allowExitRouteSnapshotting */,
+      0 /* fullscreenDrag */, 0 /* dismissDirection (horizontal) */,
       animation_hash, secondary_animation_hash, host_widget, root_widget,
       &config);
 
@@ -253,16 +192,15 @@ bool MaterializeAttachedPage(RuntimeHolder* holder,
 // `PageStackController.createAppBar` puts the widget into a full-screen
 // OverlayEntry.  Re-materialising on every app-bar batch reproduces the SDK's
 // setData/animated-style updates (the overlay entry is replaced).
-bool MaterializeAppBar(RuntimeHolder* holder, const PageBuilders& builders) {
+bool MaterializeAppBar(RuntimeHolder* holder, const RuntimeCallbacks& cb) {
   if (g_page == nullptr || g_page->appbar_root_id == 0) return false;
   AppNode* root = FindNode(g_page->appbar_root_id);
   if (root == nullptr) return false;
-  auto* createAppBar = reinterpret_cast<CreateAppBarFn>(
-      FindCallback(holder->ffi_table, kCreateAppBarHash));
-  if (createAppBar == nullptr || builders.yg_node == nullptr ||
-      builders.yg_connector == nullptr || builders.text == nullptr ||
-      builders.text_span == nullptr || builders.decorated == nullptr ||
-      builders.opacity == nullptr) {
+  auto* createAppBar = cb.create_app_bar;
+  if (createAppBar == nullptr || cb.new_yg_node == nullptr ||
+      cb.new_yg_connector == nullptr || cb.new_text == nullptr ||
+      cb.new_text_span == nullptr || cb.new_decorated_box == nullptr ||
+      cb.new_opacity == nullptr) {
     SKY_LOG(kWarning, kLogRuntime, "app bar: callbacks not registered");
     return false;
   }
@@ -290,11 +228,7 @@ bool MaterializeAppBar(RuntimeHolder* holder, const PageBuilders& builders) {
   ResetDeferredFixedNodes();
   g_fixed_root_node = root;
   g_collect_fixed_nodes = true;
-  Dart_Handle widget = BuildWidget(
-      root, builders.yg_node, builders.yg_connector, builders.text,
-      builders.text_span, builders.decorated, builders.opacity,
-      builders.scroll, builders.list, builders.grid, builders.direct,
-      builders.list_builder, builders.grid_builder, true);
+  Dart_Handle widget = BuildWidget(root, cb, true);
   g_collect_fixed_nodes = false;
   ResetDeferredFixedNodes();
   if (widget == nullptr || Dart_IsError(widget)) {
@@ -313,18 +247,16 @@ bool MaterializeAppBar(RuntimeHolder* holder, const PageBuilders& builders) {
 
 void ApplyOpsPage(RuntimeHolder* holder, const char* descriptor) {
   SKY_DCHECK_UI_THREAD();
-  const PageBuilders builders = LoadPageBuilders(holder);
-  if (builders.yg_node == nullptr || builders.yg_connector == nullptr ||
-      builders.create_route == nullptr || builders.text == nullptr ||
-      builders.text_span == nullptr || builders.decorated == nullptr ||
-      builders.opacity == nullptr) {
+  const RuntimeCallbacks& cb = CallbacksOf(holder);
+  if (cb.new_yg_node == nullptr || cb.new_yg_connector == nullptr ||
+      cb.create_page_route == nullptr || cb.new_text == nullptr ||
+      cb.new_text_span == nullptr || cb.new_decorated_box == nullptr ||
+      cb.new_opacity == nullptr) {
     SKY_LOG(kWarning, kLogRuntime, "appservice ops: callbacks not registered");
     return;
   }
-  auto* navigateBack = reinterpret_cast<NavigateBackFn>(
-      FindCallback(holder->ffi_table, kNavigateBackHash));
-  auto* switchTab = reinterpret_cast<SwitchTabFn>(
-      FindCallback(holder->ffi_table, kSwitchTabHash));
+  auto* navigateBack = cb.navigate_back;
+  auto* switchTab = cb.switch_tab;
 
   std::string json;
   if (!ReadDescriptor(descriptor, &json)) {
@@ -403,8 +335,8 @@ void ApplyOpsPage(RuntimeHolder* holder, const char* descriptor) {
     const int32_t page_id =
         g_page->pending_page_id != 0 ? g_page->pending_page_id
                                      : (g_page->page_count == 0 ? 0 : 1);
-    MaterializeAttachedPage(holder, builders, g_page->root_id, open_type,
-                            page_id, g_page->pending_callback_id);
+    MaterializeAttachedPage(holder, cb, g_page->root_id, open_type, page_id,
+                            g_page->pending_callback_id);
     g_page->pending_open_type = 0;
     g_page->pending_page_id = 0;
     g_page->pending_callback_id = 0;
@@ -414,14 +346,14 @@ void ApplyOpsPage(RuntimeHolder* holder, const char* descriptor) {
       AttachDetachedPortalContent(root);
       FlattenFragments(root);
     }
-    MaterializeAttachedPage(holder, builders, g_page->root_id, 0, 0, 0);
+    MaterializeAttachedPage(holder, cb, g_page->root_id, 0, 0, 0);
   }
   if (appbar_pending) {
     if (AppNode* root = FindNode(g_page->appbar_root_id)) {
       AttachDetachedPortalContent(root);
       FlattenFragments(root);
     }
-    MaterializeAppBar(holder, builders);
+    MaterializeAppBar(holder, cb);
   }
   if (g_page->page_count == 0) {
     SKY_LOG(kInfo, kLogRuntime, "appservice ops: no attach root (root=%u)",
@@ -441,8 +373,7 @@ void ApplyOpsPage(RuntimeHolder* holder, const char* descriptor) {
   // LoadFontFace -> ResourceLoader.loadResourceAsync -> LoadResourceAsync ->
   // NotifyResourceLoad -> Flutter FontLoader -> NotifyFontFaceLoad.
   if (!g_page->fonts.empty()) {
-    auto* load_font_face = reinterpret_cast<LoadFontFaceFn>(
-        FindCallback(holder->ffi_table, kLoadFontFaceHash));
+    auto* load_font_face = cb.load_font_face;
     static int32_t font_callback_id = 0;
     for (const FontFaceRequest& font : g_page->fonts) {
       if (load_font_face == nullptr) break;
@@ -479,12 +410,13 @@ void ApplyOpsPage(RuntimeHolder* holder, const char* descriptor) {
       const rapidjson::Value* ops = &ops_member->value;
       if (!task_runner) continue;
       task_runner->PostDelayedTask(
-          [holder, ops, builders, navigateBack, switchTab]() {
+          [holder, ops, navigateBack, switchTab]() {
             if (g_page == nullptr ||
                 (Dart_CurrentIsolate() == nullptr && g_isolate == nullptr)) {
               return;
             }
             DemoPageApiScope scope;
+            const RuntimeCallbacks& cb = CallbacksOf(holder);
             bool structural = false;
             bool needs_flush = false;
             bool created_route = false;
@@ -549,7 +481,7 @@ void ApplyOpsPage(RuntimeHolder* holder, const char* descriptor) {
                                             : 4;
               const int32_t page_id =
                   g_page->pending_page_id != 0 ? g_page->pending_page_id : 1;
-              if (MaterializeAttachedPage(holder, builders, g_page->root_id,
+              if (MaterializeAttachedPage(holder, cb, g_page->root_id,
                                           open_type, page_id,
                                           g_page->pending_callback_id)) {
                 created_route = true;
@@ -598,11 +530,11 @@ void ApplyOpsPage(RuntimeHolder* holder, const char* descriptor) {
 // route only when an `attach` op arrives.
 void ApplyLiveOpsBatch(RuntimeHolder* holder, const char* descriptor) {
   SKY_DCHECK_UI_THREAD();
-  const PageBuilders builders = LoadPageBuilders(holder);
-  if (builders.yg_node == nullptr || builders.yg_connector == nullptr ||
-      builders.create_route == nullptr || builders.text == nullptr ||
-      builders.text_span == nullptr || builders.decorated == nullptr ||
-      builders.opacity == nullptr) {
+  const RuntimeCallbacks& cb = CallbacksOf(holder);
+  if (cb.new_yg_node == nullptr || cb.new_yg_connector == nullptr ||
+      cb.create_page_route == nullptr || cb.new_text == nullptr ||
+      cb.new_text_span == nullptr || cb.new_decorated_box == nullptr ||
+      cb.new_opacity == nullptr) {
     SKY_LOG(kWarning, kLogRuntime, "live ops: callbacks not registered");
     return;
   }
@@ -677,16 +609,14 @@ void ApplyLiveOpsBatch(RuntimeHolder* holder, const char* descriptor) {
       // App-bar contexts are window overlays, not routes.
       appbar_pending = true;
     } else if (std::strcmp(kind, "notifyNavigateBack") == 0) {
-      auto* navigateBack = reinterpret_cast<NavigateBackFn>(
-          FindCallback(holder->ffi_table, kNavigateBackHash));
+      auto* navigateBack = cb.navigate_back;
       if (g_page->page_count > 0 && navigateBack != nullptr) {
         navigateBack(g_page->pending_back_delta,
                      g_page->pending_back_animated ? 1 : 0, 0);
       }
       g_page->pending_open_type = 0;
     } else if (std::strcmp(kind, "notifySwitchTab") == 0) {
-      auto* switchTab = reinterpret_cast<SwitchTabFn>(
-          FindCallback(holder->ffi_table, kSwitchTabHash));
+      auto* switchTab = cb.switch_tab;
       if (g_page->page_count > 0 && switchTab != nullptr) {
         switchTab(g_page->pending_page_id, 0);
       }
@@ -717,8 +647,8 @@ void ApplyLiveOpsBatch(RuntimeHolder* holder, const char* descriptor) {
     const int32_t page_id =
         g_page->pending_page_id != 0 ? g_page->pending_page_id
                                      : (g_page->page_count == 0 ? 0 : 1);
-    if (MaterializeAttachedPage(holder, builders, g_page->root_id, open_type,
-                                page_id, g_page->pending_callback_id)) {
+    if (MaterializeAttachedPage(holder, cb, g_page->root_id, open_type, page_id,
+                                g_page->pending_callback_id)) {
       created_route = true;
     }
     g_page->pending_open_type = 0;
@@ -731,7 +661,7 @@ void ApplyLiveOpsBatch(RuntimeHolder* holder, const char* descriptor) {
       AttachDetachedPortalContent(root);
       FlattenFragments(root);
     }
-    MaterializeAppBar(holder, builders);
+    MaterializeAppBar(holder, cb);
   }
 
   if (g_page->force_rebuild) {
@@ -760,7 +690,7 @@ void ApplyLiveOpsBatch(RuntimeHolder* holder, const char* descriptor) {
     // setData/animated-style updates from the app-bar context rebuild the
     // overlay; the page route is untouched.
     if (needs_flush && !appbar_pending) {
-      MaterializeAppBar(holder, builders);
+      MaterializeAppBar(holder, cb);
     }
   } else if (needs_flush && g_page->page_count > 0) {
     if (structural) {
@@ -796,8 +726,7 @@ void ScrollNodeTo(uint32_t node_id, double top) {
             node == nullptr ? "no node" : "no scroll widget");
     return;
   }
-  auto* update = reinterpret_cast<ScrollViewUpdateScrollTopFn>(FindCallback(
-      g_page->holder->ffi_table, kScrollViewUpdateScrollTopHash));
+  auto* update = PageCallbacks().scroll_view_update_scroll_top;
   if (update == nullptr) return;
   // Persist the requested offset: a following rebuild recreates the scroll
   // widget from `scrollTop`, and without this the page snapped back to the
@@ -830,8 +759,7 @@ void ScrollIntoView(uint32_t scroll_node_id, uint32_t target_node_id,
             scroll_node_id, target_node_id);
     return;
   }
-  auto* update = reinterpret_cast<ScrollViewUpdateScrollIntoViewFn>(FindCallback(
-      g_page->holder->ffi_table, kScrollViewUpdateScrollIntoViewHash));
+  auto* update = PageCallbacks().scroll_view_update_scroll_into_view;
   if (update == nullptr) return;
   SKY_LOG(kDebug, kLogRuntime,
           "scrollIntoView scroll=#%u target=#%u within=%d animated=%d "
@@ -920,8 +848,7 @@ void HandleKeyInput(RuntimeHolder* holder, int32_t kind, uint32_t logical,
     case 13u:  // enter
       if (!input->input_hold_keyboard) {
         if (input->input_widget_p != nullptr && g_page->holder != nullptr) {
-          auto* focus = reinterpret_cast<InputFocusFn>(FindCallback(
-              g_page->holder->ffi_table, kInputFocusHash));
+          auto* focus = PageCallbacks().input_focus;
           if (focus != nullptr) {
             focus(Dart_HandleFromPersistent(input->input_widget_p), 0);
           }

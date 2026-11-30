@@ -237,24 +237,10 @@ void BackgroundImagePaint(intptr_t ptr, Dart_Handle canvas_handle, double left,
                  dest_h);
 }
 
-// `package:skyline` registers this Dart callback; native calls it to perform
-// the actual HTTP request (dart:io) and delivers the response through the
-// supplied C function pointer.
-using RequestHttpResourceFn = void (*)(uint32_t request_context_id,
-                                       Dart_Handle url,
-                                       void* native_callback);
-using CancelRequestHttpResourceFn = void (*)(uint32_t request_context_id);
-// `SvgToRgba` renders SVG through package:flutter_svg on the Dart side and
-// returns raw RGBA bytes to the native callback.
-using SvgToRgbaCallbackFn = void (*)(intptr_t runtime_ptr, intptr_t ptr,
-                                      int32_t id, Dart_Handle data,
-                                      int32_t width, int32_t height);
-using SvgToRgbaFn = void (*)(intptr_t ptr, double pixel_ratio, int32_t id,
-                             Dart_Handle url, Dart_Handle raw, double width,
-                             double height, void* callback);
-
-constexpr uint32_t kSvgToRgbaHash = 543998557u;
-constexpr uint32_t kCancelRequestHttpResourceHash = 653300188u;
+// Network images go through package:skyline's `RequestHttpResource` (dart:io)
+// unless the DevTools shell fetches them; the response arrives through the C
+// function pointer passed along.  `SvgToRgba` renders SVG with
+// package:flutter_svg and returns raw RGBA bytes the same way.
 
 sk_sp<flutter::DlImage> WrapSkImage(sk_sp<SkImage> sk_image) {
   if (!sk_image) return nullptr;
@@ -323,8 +309,7 @@ void RepaintAfterImage(RuntimeHolder* holder, bool background,
   runner->PostTask([holder, background, decorated_box]() {
     DemoPageApiScope scope;
     if (background && decorated_box != nullptr && holder != nullptr) {
-      auto* mark = reinterpret_cast<void (*)(Dart_Handle)>(
-          FindCallback(holder->ffi_table, kBackgroundImageMarkNeedPaintHash));
+      auto* mark = CallbacksOf(holder).background_image_mark_need_paint;
       if (mark != nullptr) {
         mark(Dart_HandleFromPersistent(decorated_box));
         return;
@@ -349,8 +334,7 @@ void MarkNodeImageDirty(intptr_t address, RuntimeHolder* holder) {
     if (found == g_image_nodes.end() || found->second == nullptr) return;
     Dart_PersistentHandle widget = found->second->image_widget_p;
     if (widget == nullptr) return;
-    auto* mark = reinterpret_cast<void (*)(Dart_Handle)>(
-        FindCallback(holder->ffi_table, kImageMarkNeedPaintHash));
+    auto* mark = CallbacksOf(holder).image_mark_need_paint;
     if (mark != nullptr) mark(Dart_HandleFromPersistent(widget));
   });
 }
@@ -389,8 +373,7 @@ void CancelNetworkImage(AppNode* node) {
       g_pending_image_by_source.erase(found->second.source);
       RuntimeHolder* holder = found->second.holder;
       if (holder != nullptr) {
-        auto* cancel = reinterpret_cast<CancelRequestHttpResourceFn>(
-            FindCallback(holder->ffi_table, kCancelRequestHttpResourceHash));
+        auto* cancel = CallbacksOf(holder).cancel_request_http_resource;
         if (cancel != nullptr) cancel(node->image_request_id);
       }
       g_pending_image_requests.erase(found);
@@ -453,8 +436,7 @@ bool StartSvgDecode(AppNode* node, const std::string& source,
                     const std::vector<uint8_t>& bytes, bool background,
                     RuntimeHolder* holder) {
   if (holder == nullptr || node == nullptr) return false;
-  auto* svg = reinterpret_cast<SvgToRgbaFn>(
-      FindCallback(holder->ffi_table, kSvgToRgbaHash));
+  auto* svg = CallbacksOf(holder).svg_to_rgba;
   if (svg == nullptr) {
     SKY_LOG(kWarning, kLogRuntime, "image #%u: SvgToRgba callback missing",
             node->id);
@@ -511,9 +493,7 @@ extern "C" void OnImageResourceResponse(intptr_t /*runtime_ptr*/,
 
 void IssueDartImageRequest(RuntimeHolder* holder, uint32_t request_id,
                            const std::string& source) {
-  void* request = FindCallback(
-      holder != nullptr ? holder->ffi_table : nullptr,
-      kRequestHttpResourceHash);
+  auto* request = CallbacksOf(holder).request_http_resource;
   if (request == nullptr) {
     SKY_LOG(kWarning, kLogRuntime,
             "image request %u: RequestHttpResource missing", request_id);
@@ -523,8 +503,7 @@ void IssueDartImageRequest(RuntimeHolder* holder, uint32_t request_id,
   Dart_Handle url = Dart_NewStringFromCString(source.c_str());
   SKY_LOG(kDebug, kLogRuntime, "image request %u starting (dart:io)",
           request_id);
-  reinterpret_cast<RequestHttpResourceFn>(request)(
-      request_id, url, reinterpret_cast<void*>(&OnImageResourceResponse));
+  request(request_id, url, reinterpret_cast<void*>(&OnImageResourceResponse));
 }
 
 void StartDartImageRequest(RuntimeHolder* holder, uint32_t request_id,
@@ -632,9 +611,7 @@ bool StartNetworkImage(AppNode* node, const std::string& source,
                        bool background, RuntimeHolder* holder) {
   if (node->image_pending) return false;
   const bool via_shell = ShellHttpAvailable();
-  if (!via_shell &&
-      FindCallback(holder != nullptr ? holder->ffi_table : nullptr,
-                   kRequestHttpResourceHash) == nullptr) {
+  if (!via_shell && CallbacksOf(holder).request_http_resource == nullptr) {
     SKY_LOG(kWarning, kLogRuntime, "image #%u: RequestHttpResource missing",
             node->id);
     node->image_failed = true;

@@ -3,18 +3,19 @@
 来源：`npm run gaps` 列出的“事件/观察/命令”候选，加上对
 `native/runtime/appservice_*.cc` 的逐符号核对。
 
-判定方法：
+判定方法：运行时经 `RuntimeCallbacks` 的成员调用注册回调（成员名是回调名的
+snake_case，由 `tools/gen-ffi.js` 生成），`npm run gaps` 按成员名统计。
 
 ```bash
-# 候选名在运行时源码中的出现次数（0 = 原生侧从未调用该注册回调）
-rg -n '\bScrollViewUpdateOnScroll\b' native/runtime
+# 成员在手写运行时源码中的出现次数（0 = 原生侧从未调用该注册回调）
+rg -n '\.scroll_view_update_on_scroll\b' native/runtime --glob '!ffi/*'
 ```
 
 `New*`/`Append*`/`Insert*`/`Update*` 属性构造类回调由 C++ 直接构建 Flutter
 widget，不经过 Dart 回调表，不计为缺口。下表的“未接线”表示 C++ 中完全没有
 对应用到的回调名。
 
-## 1. 已接线（72 / 375 通过 FindCallback）
+## 1. 已接线（144 / 375，经 RuntimeCallbacks 调用）
 
 `runtimeWiring()` 输出的已接线清单是权威来源；常见的有：
 `NewYGNode`、`NewDecoratedBox`、`NewText`、`NewTextSpan`、`NewScrollView`、
@@ -56,7 +57,7 @@ D10 之后不再有行为性缺口：用户手势、无障碍语义与自动化/
 | `will-change` | 纯渲染提示，无静态像素差异；不解析（官方探针也不产生差异） | 无行为差异，不设探针 |
 | 无障碍语义 | `aria-label`/`aria-role`/`aria-hidden`/`aria-disabled` → `NewSemantics`（`SkylineSemantics`），增量属性走 `SemanticsLabel/Role/Hidden/Disable`；`UpdateAccessibility`/`OnAccessibilityFeaturesChanged` 驱动宿主 `FlutterEngineUpdateSemanticsEnabled`/`UpdateAccessibilityFeatures`，`AccessibilityBoldTextEnabled` 查询加粗文本 | `test:ops`：`semantics #3/#4/#5` 包装日志、`semantics update #3`、宿主 `semantics node` 包含 `updated cover`；bootstrap 单测：`accessibilityEvents` |
 | 快照 | `SceneToImage` CPU 光栅化（`LayerTree::Flatten` + `DlSkCanvasDispatcher` + `SkPngEncoder`）；`<snapshot>` + `NewSnapshot`/`SnapshotTakeSnapshot`；`TakeAppSnapshot`；`YGNodeTakeSnapshot`（按需 repaint boundary） | `test:ops`：app/node PNG 快照写入 `SKYLINE_SNAPSHOT_DIR`，JSON `appSnapshot`/`nodeSnapshot`；bootstrap 单测：`snapshotEvents` |
-| DevTools 自动化 | `DumpElementTree`/`DumpRenderTree`/`CollectGarbage`/`SendMessageToRunner`/`RelaunchApp`/`ShutdownApplication`/`StartUserGesture`/`StopUserGesture` 经 `FindCallback` 调用；addon 暴露 `__skylineDebug.*` | `test:ops`：dump 输出 `YGNodeRenderObject`、GC/runner/gesture 日志；bootstrap 单测：全部调试方法转发 |
+| DevTools 自动化 | `DumpElementTree`/`DumpRenderTree`/`CollectGarbage`/`SendMessageToRunner`/`RelaunchApp`/`ShutdownApplication`/`StartUserGesture`/`StopUserGesture` 经 `RuntimeCallbacks` 调用；addon 暴露 `__skylineDebug.*` | `test:ops`：dump 输出 `YGNodeRenderObject`、GC/runner/gesture 日志；bootstrap 单测：全部调试方法转发 |
 | DevTools Network 面板 | 图片/字体 HTTP 经 `SkylineShell.setHttpRequestCallback`（appservice `window.fetch`）代理，`native.setHttpRequestSink`/`httpRequestComplete` 双向桥；空响应或 2 s 超时回退 `dart:io` | bootstrap 单测：sink → shell callback → `notifyHttpRequestComplete`；真机 Network 面板显示 album 26 张图片（status 200/fetch） |
 | 自定义路由手势返回 | `attachCustomRoute` op → `CreatePageRoute(isCustomRoute, animationHash, host, root)`；`SkylineGlobal.GestureHandlerModule` 在 JS 侧识别 pan/tap/drag（`onGestureHandlerEvent-<tag>` worklet）；`workletUIModule.navigatorPop/startUserGesture/stopUserGesture/updateAnimationController` 经 addon 转入 Dart FFI；`workletMutable` 驱动 `timing()` 动画并执行完成回调；`NotifyNavigateBackByGesture/Done` 调用 `setNavigateBackCallback/Done` 让 DevTools 路由栈跟随，并同步回退运行时页栈 | bootstrap 单测：手势 worklet、`navigatorPop` 桥、`pageRoute` 动画事件、timing 完成回调；`test:ops`：`attachCustomRoute ... custom=1` + `CreatePageRoute (custom=1)`；`test:ops`：普通 `notifyNavigateTo` 页从左边 20px 内滑过 50% 宽度后 pop（`NotifyNavigateBackByGesture ... popped=1` + 像素回到上一页）；真机 card_transition 详情页右滑退出，`getCurrentPages` 与模拟器页面路径同时回到 `pages/list/list` |
 | `grid-view` 瀑布流 | SDK 以批量 `setAttributes` 发送 camelCase 属性：`type: "masonry"`、`mainAxisGap`、`crossAxisGap`（旧运行时按数值解析 `type` 并只读 `*Spacing`，导致所有网格都走 aligned 布局，较矮卡片下方留出整行空白）。运行时新增 `GridIsMasonry`/`GridMainGap`/`GridCrossGap`：`<grid-view>` 的 `GridViewType` 为 masonry=0/aligned=1，`<grid-builder>` 的 `GridBuilderType` 为 aligned=0/masonry=1 | `test:ops`：`grid-view masonry packs columns without blank rows`（4 个不同高度卡片，断言最短列续排；aligned 会在 (240,80) 留白） |

@@ -37,6 +37,7 @@
       {
         "name": "AddPendingFont",
         "exported": true,
+        "native": "Void Function(IntPtr, Handle)",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -47,6 +48,7 @@
       {
         "name": "AdjustDecelerationVelocity",
         "exported": true,
+        "native": "AdjustDecelerationVelocityNative",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -57,6 +59,7 @@
       {
         "name": "AllocateFfiTable",
         "exported": true,
+        "native": "IntPtr Function()",
         "sources": [
           {
             "file": "package:skyline/core/application.dart",
@@ -67,6 +70,7 @@
       {
         "name": "BorderPaint",
         "exported": true,
+        "native": "NativeBorderPaint",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -77,6 +81,7 @@
       {
         "name": "CreateEmptyWindow",
         "exported": true,
+        "native": "CreateEmptyWindowFFI",
         "sources": [
           {
             "file": "package:skyline/core/application.dart",
@@ -87,6 +92,7 @@
       {
         "name": "CreateRuntimeHolder",
         "exported": true,
+        "native": "IntPtr Function()",
         "sources": [
           {
             "file": "package:skyline/core/application.dart",
@@ -101,6 +107,7 @@
       {
         "name": "CreateWindow",
         "exported": true,
+        "native": "CreateWindowFFI",
         "sources": [
           {
             "file": "package:skyline/core/application.dart",
@@ -111,6 +118,7 @@
       {
         "name": "DidChangeAppLifecycleState",
         "exported": true,
+        "native": "Void Function(IntPtr, IntPtr, Int32)",
         "sources": [
           {
             "file": "package:skyline/core/application.dart",
@@ -121,6 +129,7 @@
       {
         "name": "DidHaveMemoryPressure",
         "exported": true,
+        "native": "Void Function(IntPtr)",
         "sources": [
           {
             "file": "package:skyline/core/application.dart",
@@ -131,6 +140,7 @@
       {
         "name": "DoIDKeyReport",
         "exported": true,
+        "native": "Void Function(IntPtr, Int32, Int32, Int32)",
         "sources": [
           {
             "file": "package:skyline/core/application.dart",
@@ -141,6 +151,7 @@
       {
         "name": "DoKVReport",
         "exported": true,
+        "native": "Void Function(IntPtr, Int32, Handle)",
         "sources": [
           {
             "file": "package:skyline/core/application.dart",
@@ -151,6 +162,7 @@
       {
         "name": "EvaluateJavaScript",
         "exported": true,
+        "native": "Void Function(IntPtr, Handle)",
         "sources": [
           {
             "file": "package:skyline/core/application.dart",
@@ -165,6 +177,7 @@
       {
         "name": "ForwardHttpGet",
         "exported": true,
+        "native": "Void Function(IntPtr, IntPtr, Handle, Handle)",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -175,6 +188,7 @@
       {
         "name": "GetFeatureToggle",
         "exported": true,
+        "native": "NativeGetFeatureToggle",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -185,6 +199,7 @@
       {
         "name": "GetSplashCacheImage",
         "exported": true,
+        "native": "GetSplashCacheImageNative",
         "sources": [
           {
             "file": "package:skyline/widgets/splash_image_cache.dart",
@@ -195,6 +210,7 @@
       {
         "name": "GridViewMountChild",
         "exported": true,
+        "native": "Handle Function(IntPtr, Uint32)",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -205,6 +221,7 @@
       {
         "name": "HandleGestureEvent",
         "exported": true,
+        "native": "HandleGestureEventNative",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -215,6 +232,7 @@
       {
         "name": "HandleHeroOnFrame",
         "exported": true,
+        "native": "HandleHeroOnFrameNative",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -225,6 +243,7 @@
       {
         "name": "HandleMouseEvent",
         "exported": true,
+        "native": "HandleMouseEventNative",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -235,6 +254,7 @@
       {
         "name": "HandleNativeViewPointerEvent",
         "exported": true,
+        "native": "HandleNativeViewPointerEventNative",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -245,6 +265,7 @@
       {
         "name": "HandlePageRoute",
         "exported": true,
+        "native": "Void Function(IntPtr, Handle, Double, Uint8)",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -255,6 +276,7 @@
       {
         "name": "HandlePageRouteDone",
         "exported": true,
+        "native": "Void Function(IntPtr, Int32)",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -265,6 +287,7 @@
       {
         "name": "HandleTouchEvent",
         "exported": true,
+        "native": "HandleTouchEventNative",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -275,6 +298,7 @@
       {
         "name": "InitDartAPIDLSkyline",
         "exported": true,
+        "native": "IntPtr Function(Pointer<Void>)",
         "sources": [
           {
             "file": "package:skyline/core/application.dart",
@@ -285,6 +309,7 @@
       {
         "name": "InitializeUITaskRunner",
         "exported": true,
+        "native": "Void Function(IntPtr)",
         "sources": [
           {
             "file": "package:skyline/core/application.dart",
@@ -295,6 +320,7 @@
       {
         "name": "InstallJSEngineFromDart",
         "exported": true,
+        "native": "Void Function(IntPtr)",
         "sources": [
           {
             "file": "package:skyline/core/application.dart",
@@ -309,6 +335,7 @@
       {
         "name": "LayoutParagraphComputeSemanticsInfo",
         "exported": true,
+        "native": "Handle Function(IntPtr)",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -319,6 +346,7 @@
       {
         "name": "LayoutParagraphGetBoxesForRange",
         "exported": true,
+        "native": "Handle Function(IntPtr, Int, Int)",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -329,6 +357,7 @@
       {
         "name": "LayoutParagraphGetSpanForOffset",
         "exported": true,
+        "native": "Handle Function(IntPtr, Double, Double)",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -339,6 +368,7 @@
       {
         "name": "LayoutParagraphHitTestChildren",
         "exported": true,
+        "native": "Bool Function(IntPtr, Handle, Double, Double)",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -349,6 +379,7 @@
       {
         "name": "LayoutParagraphMarkNeedsLayout",
         "exported": true,
+        "native": "Void Function(IntPtr)",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -359,6 +390,7 @@
       {
         "name": "LayoutParagraphPaint",
         "exported": true,
+        "native": "Void Function(IntPtr, Handle, Handle, Double, Double)",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -369,6 +401,7 @@
       {
         "name": "LayoutParagraphPerformLayout",
         "exported": true,
+        "native": "LayoutSize Function(IntPtr, Double, Double, Double, Double)",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -379,6 +412,7 @@
       {
         "name": "ListViewMountChild",
         "exported": true,
+        "native": "Handle Function(IntPtr, Uint32)",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -389,6 +423,7 @@
       {
         "name": "LoadResourceAsync",
         "exported": true,
+        "native": "Void Function(IntPtr, IntPtr, Handle, IntPtr)",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -399,6 +434,7 @@
       {
         "name": "LoadResourceSync",
         "exported": true,
+        "native": "Handle Function(IntPtr, Handle)",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -409,6 +445,7 @@
       {
         "name": "LogDebug",
         "exported": true,
+        "native": "Void Function(Handle, Handle)",
         "sources": [
           {
             "file": "package:skyline/core/application.dart",
@@ -419,6 +456,7 @@
       {
         "name": "LogError",
         "exported": true,
+        "native": "Void Function(Handle, Handle)",
         "sources": [
           {
             "file": "package:skyline/core/application.dart",
@@ -429,6 +467,7 @@
       {
         "name": "LogInfo",
         "exported": true,
+        "native": "Void Function(Handle, Handle)",
         "sources": [
           {
             "file": "package:skyline/core/application.dart",
@@ -439,6 +478,7 @@
       {
         "name": "LogVerbose",
         "exported": true,
+        "native": "Void Function(Handle, Handle)",
         "sources": [
           {
             "file": "package:skyline/core/application.dart",
@@ -449,6 +489,7 @@
       {
         "name": "LogWarning",
         "exported": true,
+        "native": "Void Function(Handle, Handle)",
         "sources": [
           {
             "file": "package:skyline/core/application.dart",
@@ -459,6 +500,7 @@
       {
         "name": "NotifyFlutterReady",
         "exported": true,
+        "native": "Void Function(IntPtr)",
         "sources": [
           {
             "file": "package:skyline/core/application.dart",
@@ -469,6 +511,7 @@
       {
         "name": "NotifyFontFaceLoad",
         "exported": true,
+        "native": "Void Function(IntPtr, Int32, Int32)",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -479,6 +522,7 @@
       {
         "name": "NotifyNavigateBackByGesture",
         "exported": true,
+        "native": "Void Function(IntPtr, IntPtr, Int32)",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -489,6 +533,7 @@
       {
         "name": "NotifyNavigateBackDoneByGesture",
         "exported": true,
+        "native": "Void Function(IntPtr, IntPtr, Int32)",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -499,6 +544,7 @@
       {
         "name": "NotifyUserGestureInProgressChange",
         "exported": true,
+        "native": "Void Function(IntPtr, Handle, Bool)",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -509,6 +555,7 @@
       {
         "name": "NotifyWindowReady",
         "exported": true,
+        "native": "Void Function(IntPtr, Int32)",
         "sources": [
           {
             "file": "package:skyline/core/application.dart",
@@ -519,6 +566,7 @@
       {
         "name": "OnAccessibilityFeaturesChanged",
         "exported": true,
+        "native": "OnAccessibilityFeaturesChangedNative",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -529,6 +577,7 @@
       {
         "name": "OnLayoutFinished",
         "exported": true,
+        "native": "Void Function(IntPtr, Double, Double, Double, Double)",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -539,6 +588,7 @@
       {
         "name": "OnNavigateBackIntercept",
         "exported": true,
+        "native": "Void Function(IntPtr, Int32)",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -549,6 +599,7 @@
       {
         "name": "OnViewportChanged",
         "exported": true,
+        "native": "OnViewportChangedFFI",
         "sources": [
           {
             "file": "package:skyline/core/application.dart",
@@ -559,6 +610,7 @@
       {
         "name": "Register",
         "exported": true,
+        "native": "Void Function(IntPtr, Int32, Pointer)",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -569,6 +621,7 @@
       {
         "name": "RemovePendingFont",
         "exported": true,
+        "native": "Void Function(IntPtr, Handle)",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -579,6 +632,7 @@
       {
         "name": "ReportFrameTiming",
         "exported": true,
+        "native": "ReportFrameTimingFFI",
         "sources": [
           {
             "file": "package:skyline/core/application.dart",
@@ -589,6 +643,7 @@
       {
         "name": "ReportPerformance",
         "exported": true,
+        "native": "ReportPerforamanceFFI",
         "sources": [
           {
             "file": "package:skyline/core/application.dart",
@@ -599,6 +654,7 @@
       {
         "name": "RuntimeHolderSetFfiTable",
         "exported": true,
+        "native": "IntPtr Function(IntPtr, IntPtr)",
         "sources": [
           {
             "file": "package:skyline/core/application.dart",
@@ -609,6 +665,7 @@
       {
         "name": "SceneToImage",
         "exported": true,
+        "native": "Void Function(Handle, Int32, Int32, Int32, IntPtr)",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -619,6 +676,7 @@
       {
         "name": "ScrollViewMountChild",
         "exported": true,
+        "native": "Handle Function(IntPtr, Uint32)",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -629,6 +687,7 @@
       {
         "name": "SetCurrentDartIsolate",
         "exported": true,
+        "native": "Void Function(IntPtr)",
         "sources": [
           {
             "file": "package:skyline/core/application.dart",
@@ -639,6 +698,7 @@
       {
         "name": "SetDevicePixelRatio",
         "exported": true,
+        "native": "SetDevicePixelRatioFFI",
         "sources": [
           {
             "file": "package:skyline/core/application.dart",
@@ -649,6 +709,7 @@
       {
         "name": "ShareRuntimeFromRuntimeShell",
         "exported": true,
+        "native": "IntPtr Function(IntPtr, Handle)",
         "sources": [
           {
             "file": "package:skyline/core/application.dart",
@@ -659,6 +720,7 @@
       {
         "name": "ShouldAcceptGesture",
         "exported": true,
+        "native": "ShouldAcceptGestureNative",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -669,6 +731,7 @@
       {
         "name": "ShouldGestureResponse",
         "exported": true,
+        "native": "ShouldGestureResponseNative",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -679,6 +742,7 @@
       {
         "name": "TraceBeginDart",
         "exported": true,
+        "native": "Void Function(Handle, Handle)",
         "sources": [
           {
             "file": "package:skyline/core/application.dart",
@@ -689,6 +753,7 @@
       {
         "name": "TraceEndDart",
         "exported": true,
+        "native": "Void Function()",
         "sources": [
           {
             "file": "package:skyline/core/application.dart",
@@ -699,6 +764,7 @@
       {
         "name": "TraceFlushDart",
         "exported": true,
+        "native": "Void Function()",
         "sources": [
           {
             "file": "package:skyline/core/application.dart",
@@ -709,6 +775,7 @@
       {
         "name": "TraceInstantDart",
         "exported": true,
+        "native": "Void Function(Handle, Handle)",
         "sources": [
           {
             "file": "package:skyline/core/application.dart",
@@ -719,6 +786,7 @@
       {
         "name": "UpdateAccessibility",
         "exported": true,
+        "native": "Void Function(IntPtr, Bool)",
         "sources": [
           {
             "file": "package:skyline/core/application.dart",
@@ -729,6 +797,7 @@
       {
         "name": "UpdatePlatformBrightness",
         "exported": true,
+        "native": "Void Function(IntPtr, Int32)",
         "sources": [
           {
             "file": "package:skyline/core/application.dart",
@@ -739,6 +808,7 @@
       {
         "name": "YogaCalculateDryLayout",
         "exported": true,
+        "native": "DryLayoutResult Function(IntPtr, Double, Double)",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -749,6 +819,7 @@
       {
         "name": "YogaCalculateLayout",
         "exported": true,
+        "native": "Void Function(IntPtr, Double, Double)",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -759,6 +830,7 @@
       {
         "name": "YogaTriggerIntersection",
         "exported": true,
+        "native": "Void Function( IntPtr, Float, Float, Float, Float, Float, Float, Float, Float, Float, Float, Float, Float, Float, Bool, )",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -769,6 +841,7 @@
       {
         "name": "YogaTriggerIntersectionObservers",
         "exported": true,
+        "native": "Void Function( IntPtr, Uint32, Float, Float, Float, Float, Float, Float, Float, Float, Float, Float, Float, Float, Float, Bool, )",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -781,6 +854,7 @@
       {
         "name": "AccessibilityBoldTextEnabled",
         "hash": 715306527,
+        "typedef": "AccessibilityBoldTextEnabled",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -791,6 +865,7 @@
       {
         "name": "BackdropFilterUpdateBorderRadius",
         "hash": 463060223,
+        "typedef": "BackdropFilterUpdateBorderRadius",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -801,6 +876,7 @@
       {
         "name": "BackdropFilterUpdateFilter",
         "hash": 516001116,
+        "typedef": "BackdropFilterUpdateFilter",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -811,6 +887,7 @@
       {
         "name": "BackgroundImageMarkNeedPaint",
         "hash": 741124659,
+        "typedef": "BackgroundImageMarkNeedPaint",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -821,6 +898,7 @@
       {
         "name": "CancelRequestHttpResource",
         "hash": 653300188,
+        "typedef": "CancelRequestHttpResource",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -831,6 +909,7 @@
       {
         "name": "ClipRRectDisableClip",
         "hash": 389984678,
+        "typedef": "ClipRRectDisableClip",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -841,6 +920,7 @@
       {
         "name": "ClipRRectUpdateBorderWidth",
         "hash": 476617057,
+        "typedef": "ClipRRectUpdateBorderWidth",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -851,6 +931,7 @@
       {
         "name": "ClipRRectUpdateRadius",
         "hash": 450816005,
+        "typedef": "ClipRRectUpdateRadius",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -861,6 +942,7 @@
       {
         "name": "CollectGarbage",
         "hash": 655232023,
+        "typedef": "CollectGarbage",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -871,6 +953,7 @@
       {
         "name": "CreateAppBar",
         "hash": 509243875,
+        "typedef": "CreateAppBar",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -881,6 +964,7 @@
       {
         "name": "CreatePageRoute",
         "hash": 662439267,
+        "typedef": "CreatePageRoute",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -891,6 +975,7 @@
       {
         "name": "CreateTabBar",
         "hash": 521759859,
+        "typedef": "CreateTabBar",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -901,6 +986,7 @@
       {
         "name": "CustomElementAppendChild",
         "hash": 709953902,
+        "typedef": "CustomElementAppendChild",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -911,6 +997,7 @@
       {
         "name": "CustomElementInsertBefore",
         "hash": 649934082,
+        "typedef": "CustomElementInsertBefore",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -921,6 +1008,7 @@
       {
         "name": "CustomElementMeasure",
         "hash": 642374613,
+        "typedef": "CustomElementMeasure",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -931,6 +1019,7 @@
       {
         "name": "CustomElementRemoveChild",
         "hash": 710540669,
+        "typedef": "CustomElementRemoveChild",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -941,6 +1030,7 @@
       {
         "name": "CustomElementUpdateChildren",
         "hash": 557991969,
+        "typedef": "CustomElementUpdateChildren",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -951,6 +1041,7 @@
       {
         "name": "CustomElementUpdateProperty",
         "hash": 353225694,
+        "typedef": "CustomElementUpdateProperty",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -961,6 +1052,7 @@
       {
         "name": "DecoratedBoxClearGradient",
         "hash": 754568836,
+        "typedef": "DecoratedBoxClearGradient",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -971,6 +1063,7 @@
       {
         "name": "DecoratedBoxUpdateBackgroundImageLayerMode",
         "hash": 663002156,
+        "typedef": "DecoratedBoxUpdateBackgroundImageLayerMode",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -981,6 +1074,7 @@
       {
         "name": "DecoratedBoxUpdateBorder",
         "hash": 515044687,
+        "typedef": "DecoratedBoxUpdateBorder",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -991,6 +1085,7 @@
       {
         "name": "DecoratedBoxUpdateBorderSideRadius",
         "hash": 464860390,
+        "typedef": "DecoratedBoxUpdateBorderSideRadius",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -1001,6 +1096,7 @@
       {
         "name": "DecoratedBoxUpdateColor",
         "hash": 533446964,
+        "typedef": "DecoratedBoxUpdateColor",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -1011,6 +1107,7 @@
       {
         "name": "DecoratedBoxUpdateGradient",
         "hash": 756142529,
+        "typedef": "DecoratedBoxUpdateGradient",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -1021,6 +1118,7 @@
       {
         "name": "DecoratedBoxUpdateMaskImage",
         "hash": 640540069,
+        "typedef": "DecoratedBoxUpdateMaskImage",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -1031,6 +1129,7 @@
       {
         "name": "DecoratedBoxUpdateMaskImageState",
         "hash": 640175239,
+        "typedef": "DecoratedBoxUpdateMaskImageState",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -1041,6 +1140,7 @@
       {
         "name": "DecoratedBoxUpdateShadow",
         "hash": 458311868,
+        "typedef": "DecoratedBoxUpdateShadow",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -1051,6 +1151,7 @@
       {
         "name": "DispatchTouchEvent",
         "hash": 746946373,
+        "typedef": "DispatchTouchEvent",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -1061,6 +1162,7 @@
       {
         "name": "DisposeGestureRecognizers",
         "hash": 446860766,
+        "typedef": "DisposeGestureRecognizers",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -1071,6 +1173,7 @@
       {
         "name": "DraggableSheetScrollTo",
         "hash": 467574061,
+        "typedef": "DraggableSheetScrollTo",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -1081,6 +1184,7 @@
       {
         "name": "DraggableSheetUpdateExpand",
         "hash": 726490524,
+        "typedef": "DraggableSheetUpdateExpand",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -1091,6 +1195,7 @@
       {
         "name": "DraggableSheetUpdateInitialChildSize",
         "hash": 661370557,
+        "typedef": "DraggableSheetUpdateInitialChildSize",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -1101,6 +1206,7 @@
       {
         "name": "DraggableSheetUpdateMaxChildSize",
         "hash": 668458723,
+        "typedef": "DraggableSheetUpdateMaxChildSize",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -1111,6 +1217,7 @@
       {
         "name": "DraggableSheetUpdateMinChildSize",
         "hash": 661931335,
+        "typedef": "DraggableSheetUpdateMinChildSize",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -1121,6 +1228,7 @@
       {
         "name": "DraggableSheetUpdateSnap",
         "hash": 380982202,
+        "typedef": "DraggableSheetUpdateSnap",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -1131,6 +1239,7 @@
       {
         "name": "DraggableSheetUpdateSnapSizes",
         "hash": 449942330,
+        "typedef": "DraggableSheetUpdateSnapSizes",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -1141,6 +1250,7 @@
       {
         "name": "DropGestureHandler",
         "hash": 508647490,
+        "typedef": "DropGestureHandler",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -1151,6 +1261,7 @@
       {
         "name": "DumpElementTree",
         "hash": 669860362,
+        "typedef": "DumpElementTree",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -1161,6 +1272,7 @@
       {
         "name": "DumpRenderTree",
         "hash": 665271336,
+        "typedef": "DumpRenderTree",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -1171,6 +1283,7 @@
       {
         "name": "FilterUpdateFilter",
         "hash": 509800208,
+        "typedef": "FilterUpdateFilter",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -1181,6 +1294,7 @@
       {
         "name": "GetNodeFromPoint",
         "hash": 771509372,
+        "typedef": "GetNodeFromPoint",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -1191,6 +1305,7 @@
       {
         "name": "GetWindowHeight",
         "hash": 744074867,
+        "typedef": "GetWindowHeight",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -1201,6 +1316,7 @@
       {
         "name": "GetWindowWidth",
         "hash": 474960964,
+        "typedef": "GetWindowWidth",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -1211,6 +1327,7 @@
       {
         "name": "GridBuilderAppendChild",
         "hash": 720875816,
+        "typedef": "GridBuilderAppendChild",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -1221,6 +1338,7 @@
       {
         "name": "GridBuilderInsertBefore",
         "hash": 639062234,
+        "typedef": "GridBuilderInsertBefore",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -1231,6 +1349,7 @@
       {
         "name": "GridBuilderItemAppendChild",
         "hash": 711920783,
+        "typedef": "GridBuilderItemAppendChild",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -1241,6 +1360,7 @@
       {
         "name": "GridBuilderItemInsertBefore",
         "hash": 658476822,
+        "typedef": "GridBuilderItemInsertBefore",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -1251,6 +1371,7 @@
       {
         "name": "GridBuilderItemRemoveChild",
         "hash": 709737472,
+        "typedef": "GridBuilderItemRemoveChild",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -1261,6 +1382,7 @@
       {
         "name": "GridBuilderItemUpdateChildren",
         "hash": 551358966,
+        "typedef": "GridBuilderItemUpdateChildren",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -1271,6 +1393,7 @@
       {
         "name": "GridBuilderItemUpdateIndex",
         "hash": 562990716,
+        "typedef": "GridBuilderItemUpdateIndex",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -1281,6 +1404,7 @@
       {
         "name": "GridBuilderRemoveChild",
         "hash": 719309313,
+        "typedef": "GridBuilderRemoveChild",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -1291,6 +1415,7 @@
       {
         "name": "GridBuilderUpdateBackgroundColor",
         "hash": 514461315,
+        "typedef": "GridBuilderUpdateBackgroundColor",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -1301,6 +1426,7 @@
       {
         "name": "GridBuilderUpdateChildCount",
         "hash": 753287585,
+        "typedef": "GridBuilderUpdateChildCount",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -1311,6 +1437,7 @@
       {
         "name": "GridBuilderUpdateChildren",
         "hash": 542877480,
+        "typedef": "GridBuilderUpdateChildren",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -1321,6 +1448,7 @@
       {
         "name": "GridBuilderUpdateCrossAxisCount",
         "hash": 750670620,
+        "typedef": "GridBuilderUpdateCrossAxisCount",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -1331,6 +1459,7 @@
       {
         "name": "GridBuilderUpdateCrossAxisSpacing",
         "hash": 530243228,
+        "typedef": "GridBuilderUpdateCrossAxisSpacing",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -1341,6 +1470,7 @@
       {
         "name": "GridBuilderUpdateMainAxisSpacing",
         "hash": 534430105,
+        "typedef": "GridBuilderUpdateMainAxisSpacing",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -1351,6 +1481,7 @@
       {
         "name": "GridBuilderUpdateMaxCrossAxisExtent",
         "hash": 759854312,
+        "typedef": "GridBuilderUpdateMaxCrossAxisExtent",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -1361,6 +1492,7 @@
       {
         "name": "GridBuilderUpdatePadding",
         "hash": 519451945,
+        "typedef": "GridBuilderUpdatePadding",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -1371,6 +1503,7 @@
       {
         "name": "GridViewForceUpdate",
         "hash": 644619587,
+        "typedef": "GridViewForceUpdate",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -1381,6 +1514,7 @@
       {
         "name": "GridViewMarkDirty",
         "hash": 351860035,
+        "typedef": "GridViewMarkDirty",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -1391,6 +1525,7 @@
       {
         "name": "GridViewUpdateBackgroundColor",
         "hash": 529969516,
+        "typedef": "GridViewUpdateBackgroundColor",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -1401,6 +1536,7 @@
       {
         "name": "GridViewUpdateCrossAxisCount",
         "hash": 742357978,
+        "typedef": "GridViewUpdateCrossAxisCount",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -1411,6 +1547,7 @@
       {
         "name": "GridViewUpdateCrossAxisSpacing",
         "hash": 521758612,
+        "typedef": "GridViewUpdateCrossAxisSpacing",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -1421,6 +1558,7 @@
       {
         "name": "GridViewUpdateMainAxisSpacing",
         "hash": 528035219,
+        "typedef": "GridViewUpdateMainAxisSpacing",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -1431,6 +1569,7 @@
       {
         "name": "GridViewUpdateMaxCrossAxisExtent",
         "hash": 750868164,
+        "typedef": "GridViewUpdateMaxCrossAxisExtent",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -1441,6 +1580,7 @@
       {
         "name": "GridViewUpdatePadding",
         "hash": 520907839,
+        "typedef": "GridViewUpdatePadding",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -1451,6 +1591,7 @@
       {
         "name": "GridViewUpdateType",
         "hash": 644402629,
+        "typedef": "GridViewUpdateType",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -1461,6 +1602,7 @@
       {
         "name": "HideDomHighLighter",
         "hash": 513355127,
+        "typedef": "HideDomHighLighter",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -1471,6 +1613,7 @@
       {
         "name": "HitTestNode",
         "hash": 645668167,
+        "typedef": "HitTestNode",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -1481,6 +1624,7 @@
       {
         "name": "ImageMarkNeedPaint",
         "hash": 753875657,
+        "typedef": "ImageMarkNeedPaint",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -1491,6 +1635,7 @@
       {
         "name": "InputAdjustPosition",
         "hash": 544755907,
+        "typedef": "InputAdjustPosition",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -1501,6 +1646,7 @@
       {
         "name": "InputBlurManually",
         "hash": 349711200,
+        "typedef": "InputBlurManually",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -1511,6 +1657,7 @@
       {
         "name": "InputConfirmHold",
         "hash": 733986159,
+        "typedef": "InputConfirmHold",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -1521,6 +1668,7 @@
       {
         "name": "InputConfirmType",
         "hash": 667119615,
+        "typedef": "InputConfirmType",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -1531,6 +1679,7 @@
       {
         "name": "InputCursor",
         "hash": 532468509,
+        "typedef": "InputCursor",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -1541,6 +1690,7 @@
       {
         "name": "InputCursorColor",
         "hash": 505563822,
+        "typedef": "InputCursorColor",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -1551,6 +1701,7 @@
       {
         "name": "InputCursorSpacing",
         "hash": 523893003,
+        "typedef": "InputCursorSpacing",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -1561,6 +1712,7 @@
       {
         "name": "InputDisable",
         "hash": 670807986,
+        "typedef": "InputDisable",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -1571,6 +1723,7 @@
       {
         "name": "InputFocus",
         "hash": 453329760,
+        "typedef": "InputFocus",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -1581,6 +1734,7 @@
       {
         "name": "InputFocusManually",
         "hash": 353543806,
+        "typedef": "InputFocusManually",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -1591,6 +1745,7 @@
       {
         "name": "InputHoldKeyboard",
         "hash": 720865937,
+        "typedef": "InputHoldKeyboard",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -1601,6 +1756,7 @@
       {
         "name": "InputIsMultiLine",
         "hash": 647305238,
+        "typedef": "InputIsMultiLine",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -1611,6 +1767,7 @@
       {
         "name": "InputMaxLength",
         "hash": 480446406,
+        "typedef": "InputMaxLength",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -1621,6 +1778,7 @@
       {
         "name": "InputPassword",
         "hash": 722126345,
+        "typedef": "InputPassword",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -1631,6 +1789,7 @@
       {
         "name": "InputPlaceholder",
         "hash": 514863432,
+        "typedef": "InputPlaceholder",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -1641,6 +1800,7 @@
       {
         "name": "InputPlaceholderStyle",
         "hash": 638891773,
+        "typedef": "InputPlaceholderStyle",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -1651,6 +1811,7 @@
       {
         "name": "InputSelectionEnd",
         "hash": 712315579,
+        "typedef": "InputSelectionEnd",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -1661,6 +1822,7 @@
       {
         "name": "InputSelectionStart",
         "hash": 760722848,
+        "typedef": "InputSelectionStart",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -1671,6 +1833,7 @@
       {
         "name": "InputSetOnPageBottomPaddingChange",
         "hash": 646834051,
+        "typedef": "InputSetOnPageBottomPaddingChange",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -1681,6 +1844,7 @@
       {
         "name": "InputType",
         "hash": 665822413,
+        "typedef": "InputType",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -1691,6 +1855,7 @@
       {
         "name": "InputUpdateBackgroundColor",
         "hash": 523474934,
+        "typedef": "InputUpdateBackgroundColor",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -1701,6 +1866,7 @@
       {
         "name": "InputUpdateDecorationColor",
         "hash": 517717517,
+        "typedef": "InputUpdateDecorationColor",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -1711,6 +1877,7 @@
       {
         "name": "InputUpdateDecorationLine",
         "hash": 670533175,
+        "typedef": "InputUpdateDecorationLine",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -1721,6 +1888,7 @@
       {
         "name": "InputUpdateDecorationStyle",
         "hash": 662435792,
+        "typedef": "InputUpdateDecorationStyle",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -1731,6 +1899,7 @@
       {
         "name": "InputUpdateDecorationThickness",
         "hash": 445041146,
+        "typedef": "InputUpdateDecorationThickness",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -1741,6 +1910,7 @@
       {
         "name": "InputUpdateFontFamily",
         "hash": 342432424,
+        "typedef": "InputUpdateFontFamily",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -1751,6 +1921,7 @@
       {
         "name": "InputUpdateFontFeatures",
         "hash": 466343729,
+        "typedef": "InputUpdateFontFeatures",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -1761,6 +1932,7 @@
       {
         "name": "InputUpdateFontSize",
         "hash": 664391137,
+        "typedef": "InputUpdateFontSize",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -1771,6 +1943,7 @@
       {
         "name": "InputUpdateFontStyle",
         "hash": 654106014,
+        "typedef": "InputUpdateFontStyle",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -1781,6 +1954,7 @@
       {
         "name": "InputUpdateFontWeight",
         "hash": 740329957,
+        "typedef": "InputUpdateFontWeight",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -1791,6 +1965,7 @@
       {
         "name": "InputUpdateLetterSpacing",
         "hash": 509777116,
+        "typedef": "InputUpdateLetterSpacing",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -1801,6 +1976,7 @@
       {
         "name": "InputUpdateLineHeight",
         "hash": 738337425,
+        "typedef": "InputUpdateLineHeight",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -1811,6 +1987,7 @@
       {
         "name": "InputUpdateTextAlign",
         "hash": 539025575,
+        "typedef": "InputUpdateTextAlign",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -1821,6 +1998,7 @@
       {
         "name": "InputUpdateTextColor",
         "hash": 528077737,
+        "typedef": "InputUpdateTextColor",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -1831,6 +2009,7 @@
       {
         "name": "InputUpdateTextShadow",
         "hash": 438762334,
+        "typedef": "InputUpdateTextShadow",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -1841,6 +2020,7 @@
       {
         "name": "InputUpdateWordSpacing",
         "hash": 528018081,
+        "typedef": "InputUpdateWordSpacing",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -1851,6 +2031,7 @@
       {
         "name": "InputValue",
         "hash": 660826392,
+        "typedef": "InputValue",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -1861,6 +2042,7 @@
       {
         "name": "LayoutInlineSpan",
         "hash": 550444302,
+        "typedef": "LayoutInlineSpan",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -1871,6 +2053,7 @@
       {
         "name": "LayoutWidgetSpanNode",
         "hash": 660158810,
+        "typedef": "LayoutWidgetSpanNode",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -1881,6 +2064,7 @@
       {
         "name": "LayoutYGNodeNeedsLayout",
         "hash": 769425987,
+        "typedef": "LayoutYGNodeNeedsLayout",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -1891,6 +2075,7 @@
       {
         "name": "ListBuilderAppendChild",
         "hash": 707989954,
+        "typedef": "ListBuilderAppendChild",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -1901,6 +2086,7 @@
       {
         "name": "ListBuilderInsertBefore",
         "hash": 641555288,
+        "typedef": "ListBuilderInsertBefore",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -1911,6 +2097,7 @@
       {
         "name": "ListBuilderItemAppendChild",
         "hash": 715950234,
+        "typedef": "ListBuilderItemAppendChild",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -1921,6 +2108,7 @@
       {
         "name": "ListBuilderItemInsertBefore",
         "hash": 666827435,
+        "typedef": "ListBuilderItemInsertBefore",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -1931,6 +2119,7 @@
       {
         "name": "ListBuilderItemRemoveChild",
         "hash": 737592617,
+        "typedef": "ListBuilderItemRemoveChild",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -1941,6 +2130,7 @@
       {
         "name": "ListBuilderItemUpdateChildren",
         "hash": 549538126,
+        "typedef": "ListBuilderItemUpdateChildren",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -1951,6 +2141,7 @@
       {
         "name": "ListBuilderItemUpdateIndex",
         "hash": 556218809,
+        "typedef": "ListBuilderItemUpdateIndex",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -1961,6 +2152,7 @@
       {
         "name": "ListBuilderRemoveChild",
         "hash": 721255976,
+        "typedef": "ListBuilderRemoveChild",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -1971,6 +2163,7 @@
       {
         "name": "ListBuilderUpdateBackgroundColor",
         "hash": 528923708,
+        "typedef": "ListBuilderUpdateBackgroundColor",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -1981,6 +2174,7 @@
       {
         "name": "ListBuilderUpdateChildCount",
         "hash": 769400916,
+        "typedef": "ListBuilderUpdateChildCount",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -1991,6 +2185,7 @@
       {
         "name": "ListBuilderUpdateChildHeight",
         "hash": 738571139,
+        "typedef": "ListBuilderUpdateChildHeight",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -2001,6 +2196,7 @@
       {
         "name": "ListBuilderUpdateChildren",
         "hash": 544349630,
+        "typedef": "ListBuilderUpdateChildren",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -2011,6 +2207,7 @@
       {
         "name": "ListBuilderUpdatePadding",
         "hash": 527346916,
+        "typedef": "ListBuilderUpdatePadding",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -2021,6 +2218,7 @@
       {
         "name": "ListViewForceUpdate",
         "hash": 669761775,
+        "typedef": "ListViewForceUpdate",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -2031,6 +2229,7 @@
       {
         "name": "ListViewUpdateBackgroundColor",
         "hash": 517582017,
+        "typedef": "ListViewUpdateBackgroundColor",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -2041,6 +2240,7 @@
       {
         "name": "ListViewUpdatePadding",
         "hash": 517027751,
+        "typedef": "ListViewUpdatePadding",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -2051,6 +2251,7 @@
       {
         "name": "LoadFontFace",
         "hash": 643604203,
+        "typedef": "LoadFontFace",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -2061,6 +2262,7 @@
       {
         "name": "MarkYGNodeNeedsLayout",
         "hash": 739701891,
+        "typedef": "MarkYGNodeNeedsLayout",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -2071,6 +2273,7 @@
       {
         "name": "MeasureInput",
         "hash": 770696615,
+        "typedef": "MeasureInput",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -2081,6 +2284,7 @@
       {
         "name": "MeasureText",
         "hash": 742844703,
+        "typedef": "MeasureText",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -2091,6 +2295,7 @@
       {
         "name": "NativeTextUpdateChildren",
         "hash": 559708896,
+        "typedef": "NativeTextUpdateChildren",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -2101,6 +2306,7 @@
       {
         "name": "NavigateBack",
         "hash": 802972930,
+        "typedef": "NavigateBack",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -2111,6 +2317,7 @@
       {
         "name": "NavigatorPop",
         "hash": 399219931,
+        "typedef": "NavigatorPop",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -2121,6 +2328,7 @@
       {
         "name": "NestedScrollBodyAppendChild",
         "hash": 706817284,
+        "typedef": "NestedScrollBodyAppendChild",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -2131,6 +2339,7 @@
       {
         "name": "NestedScrollBodyInsertBefore",
         "hash": 654174335,
+        "typedef": "NestedScrollBodyInsertBefore",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -2141,6 +2350,7 @@
       {
         "name": "NestedScrollBodyRemoveChild",
         "hash": 729802301,
+        "typedef": "NestedScrollBodyRemoveChild",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -2151,6 +2361,7 @@
       {
         "name": "NestedScrollBodyUpdateChildren",
         "hash": 539688357,
+        "typedef": "NestedScrollBodyUpdateChildren",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -2161,6 +2372,7 @@
       {
         "name": "NestedScrollBodyUpdateOffsetTop",
         "hash": 395279694,
+        "typedef": "NestedScrollBodyUpdateOffsetTop",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -2171,6 +2383,7 @@
       {
         "name": "NestedScrollHeaderAppendChild",
         "hash": 714759850,
+        "typedef": "NestedScrollHeaderAppendChild",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -2181,6 +2394,7 @@
       {
         "name": "NestedScrollHeaderInsertBefore",
         "hash": 667366900,
+        "typedef": "NestedScrollHeaderInsertBefore",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -2191,6 +2405,7 @@
       {
         "name": "NestedScrollHeaderRemoveChild",
         "hash": 721860175,
+        "typedef": "NestedScrollHeaderRemoveChild",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -2201,6 +2416,7 @@
       {
         "name": "NestedScrollHeaderUpdateChildren",
         "hash": 546736855,
+        "typedef": "NestedScrollHeaderUpdateChildren",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -2211,6 +2427,7 @@
       {
         "name": "NewBackdropFilter",
         "hash": 504991438,
+        "typedef": "NewBackdropFilter",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -2221,6 +2438,7 @@
       {
         "name": "NewBoxShadow",
         "hash": 459522077,
+        "typedef": "NewBoxShadow",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -2231,6 +2449,7 @@
       {
         "name": "NewClipRRect",
         "hash": 744380804,
+        "typedef": "NewClipRRect",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -2241,6 +2460,7 @@
       {
         "name": "NewConicGradient",
         "hash": 767183460,
+        "typedef": "NewConicGradient",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -2251,6 +2471,7 @@
       {
         "name": "NewCustomElement",
         "hash": 757673143,
+        "typedef": "NewCustomElement",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -2261,6 +2482,7 @@
       {
         "name": "NewDecoratedBox",
         "hash": 548213892,
+        "typedef": "NewDecoratedBox",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -2271,6 +2493,7 @@
       {
         "name": "NewDirectRenderWidget",
         "hash": 755744935,
+        "typedef": "NewDirectRenderWidget",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -2281,6 +2504,7 @@
       {
         "name": "NewDraggableSheet",
         "hash": 754370304,
+        "typedef": "NewDraggableSheet",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -2291,6 +2515,7 @@
       {
         "name": "NewEmptyTextSpan",
         "hash": 563595003,
+        "typedef": "NewEmptyTextSpan",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -2301,6 +2526,7 @@
       {
         "name": "NewFilter",
         "hash": 508635731,
+        "typedef": "NewFilter",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -2311,6 +2537,7 @@
       {
         "name": "NewGestureDetector",
         "hash": 516086806,
+        "typedef": "NewGestureDetector",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -2321,6 +2548,7 @@
       {
         "name": "NewGridBuilder",
         "hash": 506712993,
+        "typedef": "NewGridBuilder",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -2331,6 +2559,7 @@
       {
         "name": "NewGridBuilderItem",
         "hash": 615943092,
+        "typedef": "NewGridBuilderItem",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -2341,6 +2570,7 @@
       {
         "name": "NewGridView",
         "hash": 440905746,
+        "typedef": "NewGridView",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -2351,6 +2581,7 @@
       {
         "name": "NewHero",
         "hash": 454206811,
+        "typedef": "NewHero",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -2361,6 +2592,7 @@
       {
         "name": "NewInput",
         "hash": 762417174,
+        "typedef": "NewInput",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -2371,6 +2603,7 @@
       {
         "name": "NewLinearGradient",
         "hash": 753559496,
+        "typedef": "NewLinearGradient",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -2381,6 +2614,7 @@
       {
         "name": "NewListBuilder",
         "hash": 526654284,
+        "typedef": "NewListBuilder",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -2391,6 +2625,7 @@
       {
         "name": "NewListBuilderItem",
         "hash": 629516111,
+        "typedef": "NewListBuilderItem",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -2401,6 +2636,7 @@
       {
         "name": "NewListView",
         "hash": 461881501,
+        "typedef": "NewListView",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -2411,6 +2647,7 @@
       {
         "name": "NewMapEntryForIntersection",
         "hash": 537371353,
+        "typedef": "NewMapEntryForIntersection",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -2421,6 +2658,7 @@
       {
         "name": "NewNativeText",
         "hash": 760945119,
+        "typedef": "NewNativeText",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -2431,6 +2669,7 @@
       {
         "name": "NewNestedScrollBody",
         "hash": 340797699,
+        "typedef": "NewNestedScrollBody",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -2441,6 +2680,7 @@
       {
         "name": "NewNestedScrollHeader",
         "hash": 512213274,
+        "typedef": "NewNestedScrollHeader",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -2451,6 +2691,7 @@
       {
         "name": "NewOpacity",
         "hash": 357244940,
+        "typedef": "NewOpacity",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -2461,6 +2702,7 @@
       {
         "name": "NewOpenContainer",
         "hash": 528621579,
+        "typedef": "NewOpenContainer",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -2471,6 +2713,7 @@
       {
         "name": "NewPickerViewColumn",
         "hash": 558687230,
+        "typedef": "NewPickerViewColumn",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -2481,6 +2724,7 @@
       {
         "name": "NewRadialGradient",
         "hash": 767633286,
+        "typedef": "NewRadialGradient",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -2491,6 +2735,7 @@
       {
         "name": "NewRenderParagraphNative",
         "hash": 663672102,
+        "typedef": "NewRenderParagraphNative",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -2501,6 +2746,7 @@
       {
         "name": "NewScrollView",
         "hash": 457879666,
+        "typedef": "NewScrollView",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -2511,6 +2757,7 @@
       {
         "name": "NewSelection",
         "hash": 552006557,
+        "typedef": "NewSelection",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -2521,6 +2768,7 @@
       {
         "name": "NewSemantics",
         "hash": 448407021,
+        "typedef": "NewSemantics",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -2531,6 +2779,7 @@
       {
         "name": "NewShadow",
         "hash": 462995593,
+        "typedef": "NewShadow",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -2541,6 +2790,7 @@
       {
         "name": "NewSnapshot",
         "hash": 744193752,
+        "typedef": "NewSnapshot",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -2551,6 +2801,7 @@
       {
         "name": "NewStickyHeader",
         "hash": 528134358,
+        "typedef": "NewStickyHeader",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -2561,6 +2812,7 @@
       {
         "name": "NewStickySection",
         "hash": 567872153,
+        "typedef": "NewStickySection",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -2571,6 +2823,7 @@
       {
         "name": "NewSwiper",
         "hash": 523432330,
+        "typedef": "NewSwiper",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -2581,6 +2834,7 @@
       {
         "name": "NewText",
         "hash": 738901768,
+        "typedef": "NewText",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -2591,6 +2845,7 @@
       {
         "name": "NewTextSpan",
         "hash": 553157049,
+        "typedef": "NewTextSpan",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -2601,6 +2856,7 @@
       {
         "name": "NewTexture",
         "hash": 669864072,
+        "typedef": "NewTexture",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -2611,6 +2867,7 @@
       {
         "name": "NewWidgetSpan",
         "hash": 545808575,
+        "typedef": "NewWidgetSpan",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -2621,6 +2878,7 @@
       {
         "name": "NewYGConnector",
         "hash": 517238689,
+        "typedef": "NewYGConnector",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -2631,6 +2889,7 @@
       {
         "name": "NewYGNode",
         "hash": 644570152,
+        "typedef": "NewYGNode",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -2641,6 +2900,7 @@
       {
         "name": "NotifyResourceLoad",
         "hash": 729783546,
+        "typedef": "NotifyResourceLoad",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -2651,6 +2911,7 @@
       {
         "name": "OnForwardHttpGetResponse",
         "hash": 663443835,
+        "typedef": "OnForwardHttpGetResponse",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -2661,6 +2922,7 @@
       {
         "name": "OpacityUpdateOpacity",
         "hash": 362821014,
+        "typedef": "OpacityUpdateOpacity",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -2671,6 +2933,7 @@
       {
         "name": "OpenContainerTriggerPreRoute",
         "hash": 665029161,
+        "typedef": "OpenContainerTriggerPreRoute",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -2681,6 +2944,7 @@
       {
         "name": "PaintNode",
         "hash": 663898067,
+        "typedef": "PaintNode",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -2691,6 +2955,7 @@
       {
         "name": "PickerViewColumnAppendChild",
         "hash": 737024030,
+        "typedef": "PickerViewColumnAppendChild",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -2701,6 +2966,7 @@
       {
         "name": "PickerViewColumnInsertBefore",
         "hash": 641665091,
+        "typedef": "PickerViewColumnInsertBefore",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -2711,6 +2977,7 @@
       {
         "name": "PickerViewColumnRemoveChild",
         "hash": 720323297,
+        "typedef": "PickerViewColumnRemoveChild",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -2721,6 +2988,7 @@
       {
         "name": "PickerViewColumnSetIndicatorBackgroundColor",
         "hash": 507318657,
+        "typedef": "PickerViewColumnSetIndicatorBackgroundColor",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -2731,6 +2999,7 @@
       {
         "name": "PickerViewColumnSetIndicatorBorder",
         "hash": 522981039,
+        "typedef": "PickerViewColumnSetIndicatorBorder",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -2741,6 +3010,7 @@
       {
         "name": "PickerViewColumnSetIndicatorHeight",
         "hash": 770418405,
+        "typedef": "PickerViewColumnSetIndicatorHeight",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -2751,6 +3021,7 @@
       {
         "name": "PickerViewColumnUpdateChildren",
         "hash": 538594390,
+        "typedef": "PickerViewColumnUpdateChildren",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -2761,6 +3032,7 @@
       {
         "name": "PickerViewColumnUpdateCurrent",
         "hash": 756271499,
+        "typedef": "PickerViewColumnUpdateCurrent",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -2771,6 +3043,7 @@
       {
         "name": "PickerViewColumnUpdateImmediateChangeChanged",
         "hash": 724850046,
+        "typedef": "PickerViewColumnUpdateImmediateChangeChanged",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -2781,6 +3054,7 @@
       {
         "name": "PickerViewColumnUpdateMagnification",
         "hash": 569293263,
+        "typedef": "PickerViewColumnUpdateMagnification",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -2791,6 +3065,7 @@
       {
         "name": "PickerViewColumnUpdateMagnifier",
         "hash": 518391371,
+        "typedef": "PickerViewColumnUpdateMagnifier",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -2801,6 +3076,7 @@
       {
         "name": "PickerViewColumnUpdateOnChange",
         "hash": 639706827,
+        "typedef": "PickerViewColumnUpdateOnChange",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -2811,6 +3087,7 @@
       {
         "name": "PickerViewColumnUpdateOnEnd",
         "hash": 711584966,
+        "typedef": "PickerViewColumnUpdateOnEnd",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -2821,6 +3098,7 @@
       {
         "name": "PickerViewColumnUpdateOnStart",
         "hash": 760325763,
+        "typedef": "PickerViewColumnUpdateOnStart",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -2831,6 +3109,7 @@
       {
         "name": "PickerViewColumnUpdateOverAndUnderCenterOpacity",
         "hash": 350919148,
+        "typedef": "PickerViewColumnUpdateOverAndUnderCenterOpacity",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -2841,6 +3120,7 @@
       {
         "name": "RelaunchApp",
         "hash": 390635245,
+        "typedef": "RelaunchApp",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -2851,6 +3131,7 @@
       {
         "name": "RenderParagraphNativeMarkNeedsLayout",
         "hash": 748915595,
+        "typedef": "RenderParagraphNativeMarkNeedsLayout",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -2861,6 +3142,7 @@
       {
         "name": "RenderParagraphNativeMarkNeedsSemanticsUpdate",
         "hash": 638602122,
+        "typedef": "RenderParagraphNativeMarkNeedsSemanticsUpdate",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -2871,6 +3153,7 @@
       {
         "name": "ReplaceChild",
         "hash": 735071895,
+        "typedef": "ReplaceChild",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -2881,6 +3164,7 @@
       {
         "name": "ReplaceGestures",
         "hash": 455448487,
+        "typedef": "ReplaceGestures",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -2891,6 +3175,7 @@
       {
         "name": "RequestHttpResource",
         "hash": 670378368,
+        "typedef": "RequestHttpResource",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -2901,6 +3186,7 @@
       {
         "name": "RunApplication",
         "hash": 548712037,
+        "typedef": "RunApplication",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -2911,6 +3197,7 @@
       {
         "name": "ScrollViewAddObserverIntersectionRootMargin",
         "hash": 569306765,
+        "typedef": "ScrollViewAddObserverIntersectionRootMargin",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -2921,6 +3208,7 @@
       {
         "name": "ScrollViewAppendChild",
         "hash": 734538331,
+        "typedef": "ScrollViewAppendChild",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -2931,6 +3219,7 @@
       {
         "name": "ScrollViewForceUpdate",
         "hash": 648736326,
+        "typedef": "ScrollViewForceUpdate",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -2941,6 +3230,7 @@
       {
         "name": "ScrollViewGetScrollPosition",
         "hash": 560107264,
+        "typedef": "ScrollViewGetScrollPosition",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -2951,6 +3241,7 @@
       {
         "name": "ScrollViewHoldPosition",
         "hash": 563250943,
+        "typedef": "ScrollViewHoldPosition",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -2961,6 +3252,7 @@
       {
         "name": "ScrollViewInsertBefore",
         "hash": 642220011,
+        "typedef": "ScrollViewInsertBefore",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -2971,6 +3263,7 @@
       {
         "name": "ScrollViewPrelayoutChildren",
         "hash": 546614117,
+        "typedef": "ScrollViewPrelayoutChildren",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -2981,6 +3274,7 @@
       {
         "name": "ScrollViewRemoveChild",
         "hash": 705939549,
+        "typedef": "ScrollViewRemoveChild",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -2991,6 +3285,7 @@
       {
         "name": "ScrollViewRemoveObserverIntersectionRootMargin",
         "hash": 558683058,
+        "typedef": "ScrollViewRemoveObserverIntersectionRootMargin",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -3001,6 +3296,7 @@
       {
         "name": "ScrollViewReplaceGestures",
         "hash": 462564319,
+        "typedef": "ScrollViewReplaceGestures",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -3011,6 +3307,7 @@
       {
         "name": "ScrollViewRequestRefresherRefresh",
         "hash": 491884374,
+        "typedef": "ScrollViewRequestRefresherRefresh",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -3021,6 +3318,7 @@
       {
         "name": "ScrollViewRequestRefresherTwoLevel",
         "hash": 685371207,
+        "typedef": "ScrollViewRequestRefresherTwoLevel",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -3031,6 +3329,7 @@
       {
         "name": "ScrollViewScrollTo",
         "hash": 460377418,
+        "typedef": "ScrollViewScrollTo",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -3041,6 +3340,7 @@
       {
         "name": "ScrollViewUpdateAssociativeContainer",
         "hash": 512411035,
+        "typedef": "ScrollViewUpdateAssociativeContainer",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -3051,6 +3351,7 @@
       {
         "name": "ScrollViewUpdateBounces",
         "hash": 436956237,
+        "typedef": "ScrollViewUpdateBounces",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -3061,6 +3362,7 @@
       {
         "name": "ScrollViewUpdateCacheExtent",
         "hash": 766174551,
+        "typedef": "ScrollViewUpdateCacheExtent",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -3071,6 +3373,7 @@
       {
         "name": "ScrollViewUpdateChildren",
         "hash": 544368791,
+        "typedef": "ScrollViewUpdateChildren",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -3081,6 +3384,7 @@
       {
         "name": "ScrollViewUpdateComputeContentSize",
         "hash": 653794245,
+        "typedef": "ScrollViewUpdateComputeContentSize",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -3091,6 +3395,7 @@
       {
         "name": "ScrollViewUpdateDisableClip",
         "hash": 393483661,
+        "typedef": "ScrollViewUpdateDisableClip",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -3101,6 +3406,7 @@
       {
         "name": "ScrollViewUpdateEnableBallisticRefresh",
         "hash": 487329215,
+        "typedef": "ScrollViewUpdateEnableBallisticRefresh",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -3111,6 +3417,7 @@
       {
         "name": "ScrollViewUpdateEnableScrollWhenTwoLevel",
         "hash": 681506961,
+        "typedef": "ScrollViewUpdateEnableScrollWhenTwoLevel",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -3121,6 +3428,7 @@
       {
         "name": "ScrollViewUpdateFastDeceleration",
         "hash": 559834161,
+        "typedef": "ScrollViewUpdateFastDeceleration",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -3131,6 +3439,7 @@
       {
         "name": "ScrollViewUpdateInnerCorrectionMode",
         "hash": 667133000,
+        "typedef": "ScrollViewUpdateInnerCorrectionMode",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -3141,6 +3450,7 @@
       {
         "name": "ScrollViewUpdateMinimumDragDistance",
         "hash": 664735460,
+        "typedef": "ScrollViewUpdateMinimumDragDistance",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -3151,6 +3461,7 @@
       {
         "name": "ScrollViewUpdateOnScroll",
         "hash": 694938287,
+        "typedef": "ScrollViewUpdateOnScroll",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -3161,6 +3472,7 @@
       {
         "name": "ScrollViewUpdateOnScrollEnd",
         "hash": 721422539,
+        "typedef": "ScrollViewUpdateOnScrollEnd",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -3171,6 +3483,7 @@
       {
         "name": "ScrollViewUpdateOnScrollStart",
         "hash": 759191700,
+        "typedef": "ScrollViewUpdateOnScrollStart",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -3181,6 +3494,7 @@
       {
         "name": "ScrollViewUpdatePadding",
         "hash": 528870210,
+        "typedef": "ScrollViewUpdatePadding",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -3191,6 +3505,7 @@
       {
         "name": "ScrollViewUpdatePaintOrder",
         "hash": 522392475,
+        "typedef": "ScrollViewUpdatePaintOrder",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -3201,6 +3516,7 @@
       {
         "name": "ScrollViewUpdatePinnedWhenOpenTwoLevel",
         "hash": 699284462,
+        "typedef": "ScrollViewUpdatePinnedWhenOpenTwoLevel",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -3211,6 +3527,7 @@
       {
         "name": "ScrollViewUpdateRefresherBackground",
         "hash": 730768635,
+        "typedef": "ScrollViewUpdateRefresherBackground",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -3221,6 +3538,7 @@
       {
         "name": "ScrollViewUpdateRefresherDefaultStyle",
         "hash": 643120165,
+        "typedef": "ScrollViewUpdateRefresherDefaultStyle",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -3231,6 +3549,7 @@
       {
         "name": "ScrollViewUpdateRefresherEnabled",
         "hash": 726760640,
+        "typedef": "ScrollViewUpdateRefresherEnabled",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -3241,6 +3560,7 @@
       {
         "name": "ScrollViewUpdateRefresherThreshold",
         "hash": 722556047,
+        "typedef": "ScrollViewUpdateRefresherThreshold",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -3251,6 +3571,7 @@
       {
         "name": "ScrollViewUpdateRefresherTriggered",
         "hash": 724603873,
+        "typedef": "ScrollViewUpdateRefresherTriggered",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -3261,6 +3582,7 @@
       {
         "name": "ScrollViewUpdateReverse",
         "hash": 644767730,
+        "typedef": "ScrollViewUpdateReverse",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -3271,6 +3593,7 @@
       {
         "name": "ScrollViewUpdateScrollAnchoring",
         "hash": 518708493,
+        "typedef": "ScrollViewUpdateScrollAnchoring",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -3281,6 +3604,7 @@
       {
         "name": "ScrollViewUpdateScrollEnabled",
         "hash": 734264389,
+        "typedef": "ScrollViewUpdateScrollEnabled",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -3291,6 +3615,7 @@
       {
         "name": "ScrollViewUpdateScrollIntoView",
         "hash": 449098045,
+        "typedef": "ScrollViewUpdateScrollIntoView",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -3301,6 +3626,7 @@
       {
         "name": "ScrollViewUpdateScrollLeft",
         "hash": 748414652,
+        "typedef": "ScrollViewUpdateScrollLeft",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -3311,6 +3637,7 @@
       {
         "name": "ScrollViewUpdateScrollTop",
         "hash": 390858736,
+        "typedef": "ScrollViewUpdateScrollTop",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -3321,6 +3648,7 @@
       {
         "name": "ScrollViewUpdateScrollWithAnimation",
         "hash": 547407980,
+        "typedef": "ScrollViewUpdateScrollWithAnimation",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -3331,6 +3659,7 @@
       {
         "name": "ScrollViewUpdateScrollX",
         "hash": 792780063,
+        "typedef": "ScrollViewUpdateScrollX",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -3341,6 +3670,7 @@
       {
         "name": "ScrollViewUpdateScrollY",
         "hash": 863802677,
+        "typedef": "ScrollViewUpdateScrollY",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -3351,6 +3681,7 @@
       {
         "name": "ScrollViewUpdateShowScrollbar",
         "hash": 535378886,
+        "typedef": "ScrollViewUpdateShowScrollbar",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -3361,6 +3692,7 @@
       {
         "name": "ScrollViewUpdateThreshold",
         "hash": 712416511,
+        "typedef": "ScrollViewUpdateThreshold",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -3371,6 +3703,7 @@
       {
         "name": "ScrollViewUpdateTwoLevelCloseThreshold",
         "hash": 732298888,
+        "typedef": "ScrollViewUpdateTwoLevelCloseThreshold",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -3381,6 +3714,7 @@
       {
         "name": "ScrollViewUpdateTwoLevelEnabled",
         "hash": 711898653,
+        "typedef": "ScrollViewUpdateTwoLevelEnabled",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -3391,6 +3725,7 @@
       {
         "name": "ScrollViewUpdateTwoLevelThreshold",
         "hash": 734422803,
+        "typedef": "ScrollViewUpdateTwoLevelThreshold",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -3401,6 +3736,7 @@
       {
         "name": "ScrollViewUpdateTwoLevelTriggered",
         "hash": 731707677,
+        "typedef": "ScrollViewUpdateTwoLevelTriggered",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -3411,6 +3747,7 @@
       {
         "name": "SelectionSetRange",
         "hash": 656347875,
+        "typedef": "SelectionSetRange",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -3421,6 +3758,7 @@
       {
         "name": "SelectionUpdateDisableContextMenu",
         "hash": 574905532,
+        "typedef": "SelectionUpdateDisableContextMenu",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -3431,6 +3769,7 @@
       {
         "name": "SelectionUpdateOnSelectionChange",
         "hash": 648273072,
+        "typedef": "SelectionUpdateOnSelectionChange",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -3441,6 +3780,7 @@
       {
         "name": "SelectionUpdateSelectionColor",
         "hash": 534381100,
+        "typedef": "SelectionUpdateSelectionColor",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -3451,6 +3791,7 @@
       {
         "name": "SelectionUpdateSelectionHandleColor",
         "hash": 529019398,
+        "typedef": "SelectionUpdateSelectionHandleColor",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -3461,6 +3802,7 @@
       {
         "name": "SemanticsDisable",
         "hash": 646536060,
+        "typedef": "SemanticsDisable",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -3471,6 +3813,7 @@
       {
         "name": "SemanticsHidden",
         "hash": 560051307,
+        "typedef": "SemanticsHidden",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -3481,6 +3824,7 @@
       {
         "name": "SemanticsLabel",
         "hash": 681175330,
+        "typedef": "SemanticsLabel",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -3491,6 +3835,7 @@
       {
         "name": "SemanticsRole",
         "hash": 666094628,
+        "typedef": "SemanticsRole",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -3501,6 +3846,7 @@
       {
         "name": "SendMessageToRunner",
         "hash": 517490473,
+        "typedef": "SendMessageToRunner",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -3511,6 +3857,7 @@
       {
         "name": "SetNavigateBackInterception",
         "hash": 562643095,
+        "typedef": "SetNavigateBackInterception",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -3521,6 +3868,7 @@
       {
         "name": "SetWindowHomePageDefaultStyle",
         "hash": 669603682,
+        "typedef": "SetWindowHomePageDefaultStyle",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -3531,6 +3879,7 @@
       {
         "name": "SetYGNodeLayoutDirty",
         "hash": 346109769,
+        "typedef": "SetYGNodeLayoutDirty",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -3541,6 +3890,7 @@
       {
         "name": "ShowDomHighLighter",
         "hash": 513874555,
+        "typedef": "ShowDomHighLighter",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -3551,6 +3901,7 @@
       {
         "name": "ShutdownApplication",
         "hash": 539287559,
+        "typedef": "ShutdownApplication",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -3561,6 +3912,7 @@
       {
         "name": "SnapshotTakeSnapshot",
         "hash": 750173314,
+        "typedef": "SnapshotTakeSnapshot",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -3571,6 +3923,7 @@
       {
         "name": "SnapshotUpdateAllowSnapshotting",
         "hash": 519292321,
+        "typedef": "SnapshotUpdateAllowSnapshotting",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -3581,6 +3934,7 @@
       {
         "name": "StartUserGesture",
         "hash": 662129673,
+        "typedef": "StartUserGesture",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -3591,6 +3945,7 @@
       {
         "name": "StickyHeaderUpdateAllowOverlapping",
         "hash": 517067219,
+        "typedef": "StickyHeaderUpdateAllowOverlapping",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -3601,6 +3956,7 @@
       {
         "name": "StickyHeaderUpdateOffsetTop",
         "hash": 371719123,
+        "typedef": "StickyHeaderUpdateOffsetTop",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -3611,6 +3967,7 @@
       {
         "name": "StickyHeaderUpdatePadding",
         "hash": 526060526,
+        "typedef": "StickyHeaderUpdatePadding",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -3621,6 +3978,7 @@
       {
         "name": "StickySectionAppendChild",
         "hash": 708268328,
+        "typedef": "StickySectionAppendChild",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -3631,6 +3989,7 @@
       {
         "name": "StickySectionInsertBefore",
         "hash": 654005586,
+        "typedef": "StickySectionInsertBefore",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -3641,6 +4000,7 @@
       {
         "name": "StickySectionRemoveChild",
         "hash": 715931073,
+        "typedef": "StickySectionRemoveChild",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -3651,6 +4011,7 @@
       {
         "name": "StickySectionUpdateChildren",
         "hash": 554646446,
+        "typedef": "StickySectionUpdateChildren",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -3661,6 +4022,7 @@
       {
         "name": "StickySectionUpdatePadding",
         "hash": 523282615,
+        "typedef": "StickySectionUpdatePadding",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -3671,6 +4033,7 @@
       {
         "name": "StickySectionUpdatePushPinnedChildren",
         "hash": 540037624,
+        "typedef": "StickySectionUpdatePushPinnedChildren",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -3681,6 +4044,7 @@
       {
         "name": "StopUserGesture",
         "hash": 638807572,
+        "typedef": "StopUserGesture",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -3691,6 +4055,7 @@
       {
         "name": "SvgToRgba",
         "hash": 543998557,
+        "typedef": "SvgToRgba",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -3701,6 +4066,7 @@
       {
         "name": "SwiperAnimateToPage",
         "hash": 659191896,
+        "typedef": "SwiperAnimateToPage",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -3711,6 +4077,7 @@
       {
         "name": "SwiperAppendChild",
         "hash": 707261527,
+        "typedef": "SwiperAppendChild",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -3721,6 +4088,7 @@
       {
         "name": "SwiperInsertBefore",
         "hash": 643109052,
+        "typedef": "SwiperInsertBefore",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -3731,6 +4099,7 @@
       {
         "name": "SwiperJumpToPage",
         "hash": 659178726,
+        "typedef": "SwiperJumpToPage",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -3741,6 +4110,7 @@
       {
         "name": "SwiperRemoveChild",
         "hash": 728509037,
+        "typedef": "SwiperRemoveChild",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -3751,6 +4121,7 @@
       {
         "name": "SwiperReplaceGestures",
         "hash": 439130573,
+        "typedef": "SwiperReplaceGestures",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -3761,6 +4132,7 @@
       {
         "name": "SwiperUpdateAutoplay",
         "hash": 335887470,
+        "typedef": "SwiperUpdateAutoplay",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -3771,6 +4143,7 @@
       {
         "name": "SwiperUpdateAxisDirection",
         "hash": 544233348,
+        "typedef": "SwiperUpdateAxisDirection",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -3781,6 +4154,7 @@
       {
         "name": "SwiperUpdateCacheExtent",
         "hash": 757235465,
+        "typedef": "SwiperUpdateCacheExtent",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -3791,6 +4165,7 @@
       {
         "name": "SwiperUpdateChildren",
         "hash": 553065487,
+        "typedef": "SwiperUpdateChildren",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -3801,6 +4176,7 @@
       {
         "name": "SwiperUpdateCircular",
         "hash": 510635019,
+        "typedef": "SwiperUpdateCircular",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -3811,6 +4187,7 @@
       {
         "name": "SwiperUpdateDisplayMultipleItems",
         "hash": 447284471,
+        "typedef": "SwiperUpdateDisplayMultipleItems",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -3821,6 +4198,7 @@
       {
         "name": "SwiperUpdateIndicator",
         "hash": 524606325,
+        "typedef": "SwiperUpdateIndicator",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -3831,6 +4209,7 @@
       {
         "name": "SwiperUpdateLayoutType",
         "hash": 663882487,
+        "typedef": "SwiperUpdateLayoutType",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -3841,6 +4220,7 @@
       {
         "name": "SwiperUpdateNextMargin",
         "hash": 544333089,
+        "typedef": "SwiperUpdateNextMargin",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -3851,6 +4231,7 @@
       {
         "name": "SwiperUpdateOnChange",
         "hash": 670492408,
+        "typedef": "SwiperUpdateOnChange",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -3861,6 +4242,7 @@
       {
         "name": "SwiperUpdateOnScroll",
         "hash": 692717296,
+        "typedef": "SwiperUpdateOnScroll",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -3871,6 +4253,7 @@
       {
         "name": "SwiperUpdatePreviousMargin",
         "hash": 569083298,
+        "typedef": "SwiperUpdatePreviousMargin",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -3881,6 +4264,7 @@
       {
         "name": "SwiperUpdateScrollDirection",
         "hash": 550176146,
+        "typedef": "SwiperUpdateScrollDirection",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -3891,6 +4275,7 @@
       {
         "name": "SwiperUpdateSnapToEdge",
         "hash": 646072256,
+        "typedef": "SwiperUpdateSnapToEdge",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -3901,6 +4286,7 @@
       {
         "name": "SwiperUpdateTransformerType",
         "hash": 661754201,
+        "typedef": "SwiperUpdateTransformerType",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -3911,6 +4297,7 @@
       {
         "name": "SwitchTab",
         "hash": 958852003,
+        "typedef": "SwitchTab",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -3921,6 +4308,7 @@
       {
         "name": "TakeAppSnapshot",
         "hash": 762914009,
+        "typedef": "TakeAppSnapshot",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -3931,6 +4319,7 @@
       {
         "name": "TextApplyUpdate",
         "hash": 651704001,
+        "typedef": "TextApplyUpdate",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -3941,6 +4330,7 @@
       {
         "name": "TextAreaAutoHeight",
         "hash": 750242686,
+        "typedef": "TextAreaAutoHeight",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -3951,6 +4341,7 @@
       {
         "name": "TextAreaShowConfirmBar",
         "hash": 508707318,
+        "typedef": "TextAreaShowConfirmBar",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -3961,6 +4352,7 @@
       {
         "name": "TextGetDistanceToBaseline",
         "hash": 648646175,
+        "typedef": "TextGetDistanceToBaseline",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -3971,6 +4363,7 @@
       {
         "name": "TextSpanUpdateBackgroundColor",
         "hash": 521881000,
+        "typedef": "TextSpanUpdateBackgroundColor",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -3981,6 +4374,7 @@
       {
         "name": "TextSpanUpdateChildren",
         "hash": 560886448,
+        "typedef": "TextSpanUpdateChildren",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -3991,6 +4385,7 @@
       {
         "name": "TextSpanUpdateDecorationColor",
         "hash": 519325397,
+        "typedef": "TextSpanUpdateDecorationColor",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -4001,6 +4396,7 @@
       {
         "name": "TextSpanUpdateDecorationLine",
         "hash": 644532679,
+        "typedef": "TextSpanUpdateDecorationLine",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -4011,6 +4407,7 @@
       {
         "name": "TextSpanUpdateDecorationStyle",
         "hash": 657612324,
+        "typedef": "TextSpanUpdateDecorationStyle",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -4021,6 +4418,7 @@
       {
         "name": "TextSpanUpdateDecorationThickness",
         "hash": 437148456,
+        "typedef": "TextSpanUpdateDecorationThickness",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -4031,6 +4429,7 @@
       {
         "name": "TextSpanUpdateFontFamily",
         "hash": 363916218,
+        "typedef": "TextSpanUpdateFontFamily",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -4041,6 +4440,7 @@
       {
         "name": "TextSpanUpdateFontFeatures",
         "hash": 452806006,
+        "typedef": "TextSpanUpdateFontFeatures",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -4051,6 +4451,7 @@
       {
         "name": "TextSpanUpdateFontSize",
         "hash": 666327014,
+        "typedef": "TextSpanUpdateFontSize",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -4061,6 +4462,7 @@
       {
         "name": "TextSpanUpdateFontStyle",
         "hash": 640254097,
+        "typedef": "TextSpanUpdateFontStyle",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -4071,6 +4473,7 @@
       {
         "name": "TextSpanUpdateFontWeight",
         "hash": 745670781,
+        "typedef": "TextSpanUpdateFontWeight",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -4081,6 +4484,7 @@
       {
         "name": "TextSpanUpdateLetterSpacing",
         "hash": 527068474,
+        "typedef": "TextSpanUpdateLetterSpacing",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -4091,6 +4495,7 @@
       {
         "name": "TextSpanUpdateLineHeight",
         "hash": 756511120,
+        "typedef": "TextSpanUpdateLineHeight",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -4101,6 +4506,7 @@
       {
         "name": "TextSpanUpdateText",
         "hash": 752549844,
+        "typedef": "TextSpanUpdateText",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -4111,6 +4517,7 @@
       {
         "name": "TextSpanUpdateTextColor",
         "hash": 504732227,
+        "typedef": "TextSpanUpdateTextColor",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -4121,6 +4528,7 @@
       {
         "name": "TextSpanUpdateTextShadow",
         "hash": 442271498,
+        "typedef": "TextSpanUpdateTextShadow",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -4131,6 +4539,7 @@
       {
         "name": "TextSpanUpdateWordBreak",
         "hash": 775625407,
+        "typedef": "TextSpanUpdateWordBreak",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -4141,6 +4550,7 @@
       {
         "name": "TextSpanUpdateWordSpacing",
         "hash": 527837377,
+        "typedef": "TextSpanUpdateWordSpacing",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -4151,6 +4561,7 @@
       {
         "name": "TextUpdateMaxLines",
         "hash": 464602096,
+        "typedef": "TextUpdateMaxLines",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -4161,6 +4572,7 @@
       {
         "name": "TextUpdateSelectOnGesture",
         "hash": 647360250,
+        "typedef": "TextUpdateSelectOnGesture",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -4171,6 +4583,7 @@
       {
         "name": "TextUpdateSoftWrap",
         "hash": 377321795,
+        "typedef": "TextUpdateSoftWrap",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -4181,6 +4594,7 @@
       {
         "name": "TextUpdateTextAlign",
         "hash": 549308516,
+        "typedef": "TextUpdateTextAlign",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -4191,6 +4605,7 @@
       {
         "name": "TextUpdateTextDirection",
         "hash": 555811429,
+        "typedef": "TextUpdateTextDirection",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -4201,6 +4616,7 @@
       {
         "name": "TextUpdateTextOverflow",
         "hash": 440926066,
+        "typedef": "TextUpdateTextOverflow",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -4211,6 +4627,7 @@
       {
         "name": "TextureDispose",
         "hash": 664334829,
+        "typedef": "TextureDispose",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -4221,6 +4638,7 @@
       {
         "name": "UpdateAnimationController",
         "hash": 519424339,
+        "typedef": "UpdateAnimationController",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -4231,6 +4649,7 @@
       {
         "name": "UpdateDirectRenderWidget",
         "hash": 766286468,
+        "typedef": "DirectRenderWidgetUpdate",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -4241,6 +4660,7 @@
       {
         "name": "UpdateHeroGesture",
         "hash": 665789340,
+        "typedef": "UpdateHeroGesture",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -4251,6 +4671,7 @@
       {
         "name": "UpdateHeroRectTweenType",
         "hash": 654694293,
+        "typedef": "UpdateHeroRectTweenType",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -4261,6 +4682,7 @@
       {
         "name": "UpdateHeroShuttleOnPop",
         "hash": 397872794,
+        "typedef": "UpdateHeroShuttleOnPop",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -4271,6 +4693,7 @@
       {
         "name": "UpdateHeroShuttleOnPush",
         "hash": 482852632,
+        "typedef": "UpdateHeroShuttleOnPush",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -4281,6 +4704,7 @@
       {
         "name": "UpdateHeroTag",
         "hash": 506784048,
+        "typedef": "UpdateHeroTag",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -4291,6 +4715,7 @@
       {
         "name": "UpdateKeyboardStatus",
         "hash": 467802059,
+        "typedef": "UpdateKeyboardStatus",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -4301,6 +4726,7 @@
       {
         "name": "UpdateOpenContainerConfig",
         "hash": 521292058,
+        "typedef": "UpdateOpenContainerConfig",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -4311,6 +4737,7 @@
       {
         "name": "UpdateRouteConfig",
         "hash": 520700444,
+        "typedef": "UpdateRouteConfig",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -4321,6 +4748,7 @@
       {
         "name": "UpdateRuntimeInfo",
         "hash": 450591479,
+        "typedef": "UpdateRuntimeInfo",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -4331,6 +4759,7 @@
       {
         "name": "WidgetSpanUpdateAlignment",
         "hash": 767614417,
+        "typedef": "WidgetSpanUpdateAlignment",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -4341,6 +4770,7 @@
       {
         "name": "YGConnectorAppendChild",
         "hash": 709517341,
+        "typedef": "AppendChildYGConnector",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -4351,6 +4781,7 @@
       {
         "name": "YGConnectorInsertBefore",
         "hash": 670978916,
+        "typedef": "InsertBeforeYGConnector",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -4361,6 +4792,7 @@
       {
         "name": "YGConnectorRemoveChild",
         "hash": 712798697,
+        "typedef": "RemoveChildYGConnector",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -4371,6 +4803,7 @@
       {
         "name": "YGConnectorSetClipRRect",
         "hash": 756897793,
+        "typedef": "YGConnectorSetClipRRect",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -4381,6 +4814,7 @@
       {
         "name": "YGConnectorUpdateChildren",
         "hash": 542320778,
+        "typedef": "YGConnectorUpdateChildren",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -4391,6 +4825,7 @@
       {
         "name": "YGConnectorUpdateStackingPaint",
         "hash": 757554881,
+        "typedef": "YGConnectorUpdateStackingPaint",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -4401,6 +4836,7 @@
       {
         "name": "YGNodeAddIntersectionObserver",
         "hash": 507061131,
+        "typedef": "YGNodeAddIntersectionObserver",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -4411,6 +4847,7 @@
       {
         "name": "YGNodeGetBoundingClientRect",
         "hash": 739399143,
+        "typedef": "YGNodeGetBoundingClientRect",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -4421,6 +4858,7 @@
       {
         "name": "YGNodeRemoveIntersectionObserver",
         "hash": 535482992,
+        "typedef": "YGNodeRemoveIntersectionObserver",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -4431,6 +4869,7 @@
       {
         "name": "YGNodeSetIsRepaintBoundary",
         "hash": 367311360,
+        "typedef": "YGNodeSetIsRepaintBoundary",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -4441,6 +4880,7 @@
       {
         "name": "YGNodeSetOnPerformLayout",
         "hash": 756891067,
+        "typedef": "YGNodeSetOnPerformLayout",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -4451,6 +4891,7 @@
       {
         "name": "YGNodeSetupTransform",
         "hash": 620430677,
+        "typedef": "YGNodeSetupTransform",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -4461,6 +4902,7 @@
       {
         "name": "YGNodeTakeSnapshot",
         "hash": 762672341,
+        "typedef": "YGNodeTakeSnapshot",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -4471,6 +4913,7 @@
       {
         "name": "YGNodeTriggerLayoutFinished",
         "hash": 732429999,
+        "typedef": "YGNodeTriggerLayoutFinished",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -4481,6 +4924,7 @@
       {
         "name": "YGNodeUpdateCatchEvent",
         "hash": 754754282,
+        "typedef": "YGNodeUpdateCatchEvent",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -4491,6 +4935,7 @@
       {
         "name": "YGNodeUpdatePointerEvents",
         "hash": 449412672,
+        "typedef": "YGNodeUpdatePointerEvents",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -4501,6 +4946,7 @@
       {
         "name": "YGNodeUpdateTransform",
         "hash": 631804199,
+        "typedef": "YGNodeUpdateTransform",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -4511,6 +4957,7 @@
       {
         "name": "YGNodeUpdateTransformOriginAndAlignment",
         "hash": 740488219,
+        "typedef": "YGNodeUpdateTransformOriginAndAlignment",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",
@@ -4521,6 +4968,7 @@
       {
         "name": "YGNodeUpdateVisibility",
         "hash": 366807044,
+        "typedef": "YGNodeUpdateVisibility",
         "sources": [
           {
             "file": "package:skyline/core/ffi_registry.dart",

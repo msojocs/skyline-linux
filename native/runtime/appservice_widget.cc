@@ -81,8 +81,7 @@ Dart_Handle BuildGradientHandle(const AppStyle& style) {
   const uint8_t center_y_percent = style.gradient_center_y_percent ? 1 : 0;
 
   if (style.gradient_kind == kGradientRadial) {
-    auto* new_radial = reinterpret_cast<NewRadialGradientFn>(
-        FindCallback(g_page->holder->ffi_table, kNewRadialGradientHash));
+    auto* new_radial = PageCallbacks().new_radial_gradient;
     if (new_radial == nullptr) return Dart_Null();
     return new_radial(center_x, center_y, center_x_percent, center_y_percent,
                       static_cast<double>(style.gradient_radius),
@@ -90,8 +89,7 @@ Dart_Handle BuildGradientHandle(const AppStyle& style) {
                       stops.data());
   }
   if (style.gradient_kind == kGradientConic) {
-    auto* new_conic = reinterpret_cast<NewConicGradientFn>(
-        FindCallback(g_page->holder->ffi_table, kNewConicGradientHash));
+    auto* new_conic = PageCallbacks().new_conic_gradient;
     if (new_conic == nullptr) return Dart_Null();
     // NewConicGradient takes its stops as a Dart list of turns.
     Dart_Handle stop_list =
@@ -105,8 +103,7 @@ Dart_Handle BuildGradientHandle(const AppStyle& style) {
                      center_x_percent, center_y_percent, colors, stop_list);
   }
 
-  auto* new_linear = reinterpret_cast<NewLinearGradientFn>(
-      FindCallback(g_page->holder->ffi_table, kNewLinearGradientHash));
+  auto* new_linear = PageCallbacks().new_linear_gradient;
   if (new_linear == nullptr) return Dart_Null();
   // `background-size` only affects the linear layer: radial/conic gradients
   // have no fitting-size parameters in their FFI surface.
@@ -139,8 +136,7 @@ Dart_Handle BuildGradientHandle(const AppStyle& style) {
 Dart_Handle BuildBoxShadowList(const AppStyle& style) {  if (!style.has_shadow || g_page == nullptr || g_page->holder == nullptr) {
     return Dart_Null();
   }
-  auto* new_box_shadow = reinterpret_cast<NewBoxShadowFn>(
-      FindCallback(g_page->holder->ffi_table, kNewBoxShadowHash));
+  auto* new_box_shadow = PageCallbacks().new_box_shadow;
   if (new_box_shadow == nullptr) return Dart_Null();
   Dart_Handle shadow = new_box_shadow(
       style.shadow_color, static_cast<double>(style.shadow_offset_x),
@@ -373,8 +369,7 @@ Dart_Handle WrapSemantics(AppNode* node, Dart_Handle inner) {
   }
   SemanticsInfo info;
   if (!ReadSemanticsInfo(node, &info)) return inner;
-  auto* new_semantics = reinterpret_cast<NewSemanticsFn>(
-      FindCallback(g_page->holder->ffi_table, kNewSemanticsHash));
+  auto* new_semantics = PageCallbacks().new_semantics;
   if (new_semantics == nullptr) return inner;
   Dart_Handle label = Dart_NewStringFromCString(info.label.c_str());
   Dart_Handle role = Dart_NewStringFromCString(info.role.c_str());
@@ -411,14 +406,10 @@ void UpdateNodeSemantics(AppNode* node) {
     return;
   }
   Dart_Handle semantics = Dart_HandleFromPersistent(node->semantics_p);
-  auto* label = reinterpret_cast<SemanticsTextFn>(
-      FindCallback(g_page->holder->ffi_table, kSemanticsLabelHash));
-  auto* role = reinterpret_cast<SemanticsTextFn>(
-      FindCallback(g_page->holder->ffi_table, kSemanticsRoleHash));
-  auto* hidden = reinterpret_cast<SemanticsBoolFn>(
-      FindCallback(g_page->holder->ffi_table, kSemanticsHiddenHash));
-  auto* disable = reinterpret_cast<SemanticsBoolFn>(
-      FindCallback(g_page->holder->ffi_table, kSemanticsDisableHash));
+  auto* label = PageCallbacks().semantics_label;
+  auto* role = PageCallbacks().semantics_role;
+  auto* hidden = PageCallbacks().semantics_hidden;
+  auto* disable = PageCallbacks().semantics_disable;
   if (label != nullptr) {
     Dart_Handle text = Dart_NewStringFromCString(info.label.c_str());
     if (!Dart_IsError(text)) label(semantics, text);
@@ -443,8 +434,7 @@ Dart_Handle WrapSnapshot(AppNode* node, Dart_Handle inner) {
       g_page->holder == nullptr) {
     return inner;
   }
-  auto* new_snapshot = reinterpret_cast<NewSnapshotFn>(
-      FindCallback(g_page->holder->ffi_table, kNewSnapshotHash));
+  auto* new_snapshot = PageCallbacks().new_snapshot;
   if (new_snapshot == nullptr) return inner;
   Dart_Handle snapshot = new_snapshot(
       inner, AttrBool(node, "allowSnapshotting", false) ? 1 : 0);
@@ -489,8 +479,7 @@ Dart_Handle WrapHero(AppNode* node, Dart_Handle inner) {
       g_page->holder == nullptr) {
     return inner;
   }
-  auto* new_hero = reinterpret_cast<NewHeroFn>(
-      FindCallback(g_page->holder->ffi_table, kNewHeroHash));
+  auto* new_hero = PageCallbacks().new_hero;
   if (new_hero == nullptr) return inner;
   const std::string tag = HeroAttrText(node, "tag", "key", "");
   if (tag.empty()) return inner;
@@ -542,8 +531,7 @@ Dart_Handle WrapHero(AppNode* node, Dart_Handle inner) {
 // construct their own widget (swiper) call it too, so a CSS background on the
 // element is not dropped (`.swiper { background-color: white }`).
 Dart_Handle WrapVisualStyle(AppNode* node, Dart_Handle inner,
-                            NewDecoratedBoxFn newDecoratedBox,
-                            NewOpacityFn newOpacity) {
+                            const RuntimeCallbacks& cb) {
   const AppStyle& style = node->style;
   const bool wants_background_image = !style.background_image.empty();
   const bool wants_paint_transition =
@@ -554,8 +542,7 @@ Dart_Handle WrapVisualStyle(AppNode* node, Dart_Handle inner,
                           wants_background_image || style.has_gradient ||
                           wants_paint_transition;
   if (style.clip && g_page != nullptr && g_page->holder != nullptr) {
-    auto* new_clip = reinterpret_cast<NewClipRRectFn>(
-        FindCallback(g_page->holder->ffi_table, kNewClipRRectHash));
+    auto* new_clip = PageCallbacks().new_clip_rrect;
     if (new_clip != nullptr) {
       const double tl = EffectiveCornerRadius(style, 0);
       const double tr = EffectiveCornerRadius(style, 1);
@@ -601,7 +588,7 @@ Dart_Handle WrapVisualStyle(AppNode* node, Dart_Handle inner,
     const uint8_t radius_tr_pct = CornerRadiusPercent(style, 1) ? 1 : 0;
     const uint8_t radius_br_pct = CornerRadiusPercent(style, 2) ? 1 : 0;
     const uint8_t radius_bl_pct = CornerRadiusPercent(style, 3) ? 1 : 0;
-    Dart_Handle decorated = newDecoratedBox(
+    Dart_Handle decorated = cb.new_decorated_box(
         node->address, style.background, widths[3], widths[0], widths[1],
         widths[2], colors[3], colors[0], colors[1], colors[2], styles[3],
         styles[0], styles[1], styles[2], radius_tl, radius_tl, radius_tr,
@@ -611,8 +598,7 @@ Dart_Handle WrapVisualStyle(AppNode* node, Dart_Handle inner,
         0.0, 0.0, 0.0,
         static_cast<uint8_t>(wants_background_image ? style.background_repeat
                                                     : 0),
-        static_cast<uint8_t>(wants_background_image ? style.background_fit
-                                                    : 0),
+        static_cast<uint8_t>(wants_background_image ? style.background_fit : 0),
         0.0, 0.0, 0, 0, gradient, 0, shadows, 0,
         reinterpret_cast<void*>(&BackgroundImagePaint),
         reinterpret_cast<void*>(&BackgroundImageCreate),
@@ -630,7 +616,7 @@ Dart_Handle WrapVisualStyle(AppNode* node, Dart_Handle inner,
   }
   if (style.opacity < 0.999 ||
       (style.transition_mask & kTransitionOpacity) != 0) {
-    Dart_Handle opacity = newOpacity(style.opacity, inner);
+    Dart_Handle opacity = cb.new_opacity(style.opacity, inner);
     if (Dart_IsError(opacity)) {
       ReportDartError("appservice NewOpacity", opacity);
     } else {
@@ -647,15 +633,8 @@ Dart_Handle WrapVisualStyle(AppNode* node, Dart_Handle inner,
 // `add(...)` in `buildTransitions`).  `Dart_NewList` creates a fixed-length
 // list, so `SkylineMultiChildRenderObjectWidget` (Dart side) copies it into a
 // growable list.
-Dart_Handle BuildWidget(AppNode* node, NewYGNodeFn newYGNode,
-                        NewYGConnectorFn newYGConnector, NewTextFn newText,
-                        NewTextSpanFn newTextSpan,
-                        NewDecoratedBoxFn newDecoratedBox,
-                        NewOpacityFn newOpacity, NewScrollViewFn newScrollView,
-                        NewListViewFn newListView, NewGridViewFn newGridView,
-                        NewDirectRenderWidgetFn newDirectRenderWidget,
-                        NewListBuilderFn newListBuilder,
-                        NewGridBuilderFn newGridBuilder, bool is_root) {
+Dart_Handle BuildWidget(AppNode* node, const RuntimeCallbacks& cb,
+                        bool is_root) {
   SKY_DCHECK_UI_THREAD();
   if (node->released || node->style.display_none) {
     return Dart_Null();
@@ -666,8 +645,7 @@ Dart_Handle BuildWidget(AppNode* node, NewYGNodeFn newYGNode,
   if (node->tag == "text") {
     if (node->name == "input" && g_page != nullptr &&
         g_page->holder != nullptr) {
-      auto* newInput = reinterpret_cast<NewInputFn>(FindCallback(
-          g_page->holder->ffi_table, kNewInputHash));
+      auto* newInput = PageCallbacks().new_input;
       if (newInput != nullptr) {
         DeletePersistent(&node->input_widget_p);
         Dart_Handle input_widget = CreateInputStateWidget(newInput, node);
@@ -694,8 +672,8 @@ Dart_Handle BuildWidget(AppNode* node, NewYGNodeFn newYGNode,
         AttrBool(node, "userSelect", AttrBool(node, "selectable", false)) ||
         InsideSelectionContext(node);
     inner = CreateTextWidget(
-        newText, newTextSpan, node->address, text.c_str(), style.font_size,
-        style.color, style.font_weight, style.font_style,
+        cb.new_text, cb.new_text_span, node->address, text.c_str(),
+        style.font_size, style.color, style.font_weight, style.font_style,
         std::isnan(style.letter_spacing) ? std::nan("") : style.letter_spacing,
         line_height, style.text_align, static_cast<int>(style.max_lines),
         style.text_overflow, soft_wrap, user_select, style.font_families,
@@ -747,16 +725,16 @@ Dart_Handle BuildWidget(AppNode* node, NewYGNodeFn newYGNode,
         }
       }
       if (ready) {
-        Dart_Handle content_node = newYGNode(
-            node->address, metrics, 0 /* not root */, 0, 0, 0,
-            1 /* kWidgetTypeYogaNode */, Dart_Null(), 0.0, 0.0, 0.0, 0.0, 1,
-            0, 0, Dart_Null(), Dart_Null(), inner);
+        Dart_Handle content_node =
+            cb.new_yg_node(node->address, metrics, 0 /* not root */, 0, 0, 0,
+                           1 /* kWidgetTypeYogaNode */, Dart_Null(), 0.0, 0.0,
+                           0.0, 0.0, 1, 0, 0, Dart_Null(), Dart_Null(), inner);
         if (Dart_IsError(content_node) || Dart_IsNull(content_node)) {
           ReportDartError("appservice text content node", content_node);
         } else {
           Dart_Handle list = Dart_NewList(1);
           Dart_ListSetAt(list, 0, content_node);
-          Dart_Handle connector = newYGConnector(0, list);
+          Dart_Handle connector = cb.new_yg_connector(0, list);
           if (Dart_IsError(connector) || Dart_IsNull(connector)) {
             ReportDartError("appservice text content connector", connector);
           } else {
@@ -769,14 +747,13 @@ Dart_Handle BuildWidget(AppNode* node, NewYGNodeFn newYGNode,
     // box (the official engine fills `text{background:#EEE}` across the whole
     // border box); the generic wrappers are normally installed by the
     // container branch below, which text nodes never reach.
-    inner = WrapVisualStyle(node, inner, newDecoratedBox, newOpacity);
+    inner = WrapVisualStyle(node, inner, cb);
   } else if (node->name == "native-input" && node->tag == "input" &&
              g_page != nullptr && g_page->holder != nullptr) {
     // Builtin `<input>` renders its native editor here (`native-input` is the
     // input component's shadow child).  The DevTools replay used to keep this
     // widget off-tree, so the grey footer pill had no placeholder text.
-    auto* newInput = reinterpret_cast<NewInputFn>(
-        FindCallback(g_page->holder->ffi_table, kNewInputHash));
+    auto* newInput = PageCallbacks().new_input;
     if (newInput != nullptr) {
       DeletePersistent(&node->input_widget_p);
       Dart_Handle input_widget = CreateInputStateWidget(newInput, node);
@@ -794,10 +771,8 @@ Dart_Handle BuildWidget(AppNode* node, NewYGNodeFn newYGNode,
     // hit-testing and forwards pointer events back through
     // `HandleNativeViewPointerEvent`.
     if (g_page != nullptr && g_page->holder != nullptr) {
-      auto* newTexture = reinterpret_cast<NewTextureFn>(
-          FindCallback(g_page->holder->ffi_table, kNewTextureHash));
-      auto* disposeTexture = reinterpret_cast<TextureDisposeFn>(
-          FindCallback(g_page->holder->ffi_table, kTextureDisposeHash));
+      auto* newTexture = PageCallbacks().new_texture;
+      auto* disposeTexture = PageCallbacks().texture_dispose;
       if (disposeTexture != nullptr) g_texture_dispose = disposeTexture;
       if (newTexture != nullptr) {
         const int view_id =
@@ -821,11 +796,12 @@ Dart_Handle BuildWidget(AppNode* node, NewYGNodeFn newYGNode,
         }
       }
     }
-  } else if (IsImageName(node->name) && newDirectRenderWidget != nullptr) {
+  } else if (IsImageName(node->name) &&
+             cb.new_direct_render_widget != nullptr) {
     // Network images are fetched asynchronously; the widget is installed
     // immediately and repaints after the page is rebuilt on response.
     LoadImageForNode(node);
-    Dart_Handle widget = newDirectRenderWidget(
+    Dart_Handle widget = cb.new_direct_render_widget(
         node->address, reinterpret_cast<void*>(&DirectRenderImagePaint),
         reinterpret_cast<void*>(&DirectRenderImageDispose),
         reinterpret_cast<void*>(&DirectRenderImageCreate),
@@ -840,11 +816,12 @@ Dart_Handle BuildWidget(AppNode* node, NewYGNodeFn newYGNode,
       // `<image>` has no border/paint parameters of its own: the CSS box
       // (background, border and the border-radius clip) is painted by the
       // shared visual wrappers.  Without it avatars keep square corners.
-      inner = WrapVisualStyle(node, inner, newDecoratedBox, newOpacity);
+      inner = WrapVisualStyle(node, inner, cb);
     }
-  } else if (IsBuilderName(node->name) &&
-             ((IsGridBuilderName(node->name) && newGridBuilder != nullptr) ||
-              (IsListBuilderName(node->name) && newListBuilder != nullptr))) {
+  } else if (IsBuilderName(node->name) && ((IsGridBuilderName(node->name) &&
+                                            cb.new_grid_builder != nullptr) ||
+                                           (IsListBuilderName(node->name) &&
+                                            cb.new_list_builder != nullptr))) {
     // `<list-builder>`/`<grid-builder>`: a virtualized sliver.  Items are not
     // built here; the sliver requests them through onBuildChild.
     node->builder_kind = IsGridBuilderName(node->name) ? 1 : 0;
@@ -873,7 +850,7 @@ Dart_Handle BuildWidget(AppNode* node, NewYGNodeFn newYGNode,
     Dart_Handle builder = Dart_Null();
     if (node->builder_kind == 1) {
       // GridBuilderType: aligned = 0, masonry = 1 (opposite of GridViewType).
-      builder = newGridBuilder(
+      builder = cb.new_grid_builder(
           node->address, empty,
           static_cast<uint8_t>(GridIsMasonry(node) ? 1 : 0),
           node->builder_child_count, node->builder_cross_axis_count,
@@ -883,12 +860,12 @@ Dart_Handle BuildWidget(AppNode* node, NewYGNodeFn newYGNode,
           reinterpret_cast<void*>(&OnBuilderBuildChild),
           reinterpret_cast<void*>(&OnBuilderDisposeChild));
     } else {
-      builder = newListBuilder(
+      builder = cb.new_list_builder(
           node->address, empty,
           static_cast<uint8_t>(AttrNumber(node, "type", 0.0)),
           node->builder_child_count, node->builder_child_height,
-          style.padding[0], style.padding[1], style.padding[2], style.padding[3],
-          node->builder_background,
+          style.padding[0], style.padding[1], style.padding[2],
+          style.padding[3], node->builder_background,
           reinterpret_cast<void*>(&OnBuilderBuildChild),
           reinterpret_cast<void*>(&OnBuilderDisposeChild));
     }
@@ -907,8 +884,7 @@ Dart_Handle BuildWidget(AppNode* node, NewYGNodeFn newYGNode,
     return builder;
   } else if (IsSwiperNode(node)) {
     auto* newSwiper = g_page != nullptr && g_page->holder != nullptr
-                          ? reinterpret_cast<NewSwiperFn>(FindCallback(
-                                g_page->holder->ffi_table, kNewSwiperHash))
+                          ? PageCallbacks().new_swiper
                           : nullptr;
     if (newSwiper == nullptr) return Dart_Null();
     std::vector<Dart_Handle> item_widgets;
@@ -925,11 +901,7 @@ Dart_Handle BuildWidget(AppNode* node, NewYGNodeFn newYGNode,
                  &item_metrics, child->abs_x, child->abs_y);
       child->sliver_layout = true;
       WriteLayoutMetrics(item_metrics);
-      Dart_Handle widget =
-          BuildWidget(child, newYGNode, newYGConnector, newText, newTextSpan,
-                      newDecoratedBox, newOpacity, newScrollView, newListView,
-                      newGridView, newDirectRenderWidget, newListBuilder,
-                      newGridBuilder, true);
+      Dart_Handle widget = BuildWidget(child, cb, true);
       if (widget != nullptr && !Dart_IsError(widget)) {
         item_widgets.push_back(widget);
       }
@@ -995,12 +967,9 @@ Dart_Handle BuildWidget(AppNode* node, NewYGNodeFn newYGNode,
             item_widgets.size());
     inner = swiper;
   } else if (IsPickerViewColumnNode(node)) {
-    auto* newPickerColumn =
-        g_page != nullptr && g_page->holder != nullptr
-            ? reinterpret_cast<NewPickerViewColumnFn>(
-                  FindCallback(g_page->holder->ffi_table,
-                               kNewPickerViewColumnHash))
-            : nullptr;
+    auto* newPickerColumn = g_page != nullptr && g_page->holder != nullptr
+                                ? PageCallbacks().new_picker_view_column
+                                : nullptr;
     if (newPickerColumn == nullptr) return Dart_Null();
     const double indicator_height =
         AttrNumber(node, "indicatorHeight", 50.0);
@@ -1020,11 +989,7 @@ Dart_Handle BuildWidget(AppNode* node, NewYGNodeFn newYGNode,
                  child->abs_x, child->abs_y);
       child->sliver_layout = true;
       WriteLayoutMetrics(item_metrics);
-      Dart_Handle widget =
-          BuildWidget(child, newYGNode, newYGConnector, newText, newTextSpan,
-                      newDecoratedBox, newOpacity, newScrollView, newListView,
-                      newGridView, newDirectRenderWidget, newListBuilder,
-                      newGridBuilder, true);
+      Dart_Handle widget = BuildWidget(child, cb, true);
       if (widget != nullptr && !Dart_IsError(widget)) {
         item_widgets.push_back(widget);
       }
@@ -1057,8 +1022,7 @@ Dart_Handle BuildWidget(AppNode* node, NewYGNodeFn newYGNode,
     inner = column;
   } else if (IsSelectionNode(node)) {
     auto* newSelection = g_page != nullptr && g_page->holder != nullptr
-                             ? reinterpret_cast<NewSelectionFn>(FindCallback(
-                                   g_page->holder->ffi_table, kNewSelectionHash))
+                             ? PageCallbacks().new_selection
                              : nullptr;
     if (newSelection == nullptr) return Dart_Null();
     Dart_Handle child = Dart_Null();
@@ -1066,11 +1030,7 @@ Dart_Handle BuildWidget(AppNode* node, NewYGNodeFn newYGNode,
       if (item == nullptr || item->released || item->style.display_none) {
         continue;
       }
-      Dart_Handle widget =
-          BuildWidget(item, newYGNode, newYGConnector, newText, newTextSpan,
-                      newDecoratedBox, newOpacity, newScrollView, newListView,
-                      newGridView, newDirectRenderWidget, newListBuilder,
-                      newGridBuilder, true);
+      Dart_Handle widget = BuildWidget(item, cb, true);
       if (widget != nullptr && !Dart_IsError(widget) && !Dart_IsNull(widget)) {
         child = widget;
         break;
@@ -1094,12 +1054,12 @@ Dart_Handle BuildWidget(AppNode* node, NewYGNodeFn newYGNode,
     inner = selection;
   } else {
     const bool is_scroll_view = IsScrollViewName(node->name) &&
-                                newScrollView != nullptr &&
+                                cb.new_scroll_view != nullptr &&
                                 !IsScrollViewComponentWrapper(node);
     const bool is_list_view =
-        IsListViewName(node->name) && newListView != nullptr;
+        IsListViewName(node->name) && cb.new_list_view != nullptr;
     const bool is_grid_view =
-        IsGridViewName(node->name) && newGridView != nullptr;
+        IsGridViewName(node->name) && cb.new_grid_view != nullptr;
     if (is_list_view || is_grid_view) {
       // `<list-view>`/`<grid-view>` produce a virtualized sliver.  Its items
       // are top-level YGNodes (a sliver cannot host a ParentDataWidget).
@@ -1131,11 +1091,7 @@ Dart_Handle BuildWidget(AppNode* node, NewYGNodeFn newYGNode,
                    &item_metrics, item->abs_x, item->abs_y);
         item->sliver_layout = true;
         WriteLayoutMetrics(item_metrics);
-        Dart_Handle widget =
-            BuildWidget(item, newYGNode, newYGConnector, newText, newTextSpan,
-                        newDecoratedBox, newOpacity, newScrollView, newListView,
-                        newGridView, newDirectRenderWidget, newListBuilder,
-                        newGridBuilder, true);
+        Dart_Handle widget = BuildWidget(item, cb, true);
         if (widget != nullptr && !Dart_IsError(widget)) {
           item_widgets.push_back(widget);
         }
@@ -1147,18 +1103,18 @@ Dart_Handle BuildWidget(AppNode* node, NewYGNodeFn newYGNode,
       }
       Dart_Handle sliver = Dart_Null();
       if (is_list_view) {
-        sliver = newListView(node->address, child_list, style.padding[0],
-                             style.padding[1], style.padding[2], style.padding[3],
-                             style.has_background ? style.background : 0u,
-                             nullptr, nullptr);
+        sliver = cb.new_list_view(
+            node->address, child_list, style.padding[0], style.padding[1],
+            style.padding[2], style.padding[3],
+            style.has_background ? style.background : 0u, nullptr, nullptr);
       } else {
-        sliver = newGridView(
+        sliver = cb.new_grid_view(
             node->address, child_list, static_cast<uint8_t>(grid_type),
             cross_axis_count, static_cast<float>(grid_main_spacing),
             static_cast<float>(grid_cross_spacing),
             static_cast<float>(AttrNumber(node, "maxCrossAxisExtent", 0.0)),
-            style.padding[0], style.padding[1], style.padding[2], style.padding[3],
-            style.has_background ? style.background : 0u);
+            style.padding[0], style.padding[1], style.padding[2],
+            style.padding[3], style.has_background ? style.background : 0u);
       }
       if (Dart_IsError(sliver)) {
         ReportDartError("appservice list/grid view", sliver);
@@ -1181,15 +1137,14 @@ Dart_Handle BuildWidget(AppNode* node, NewYGNodeFn newYGNode,
       }
       // Standalone list/grid: host the sliver in a customScrollView so it can
       // scroll like a regular scroll-view.
-      if (newScrollView != nullptr && !Dart_IsError(inner)) {
+      if (cb.new_scroll_view != nullptr && !Dart_IsError(inner)) {
         Dart_Handle children = Dart_NewList(1);
         Dart_ListSetAt(children, 0, inner);
         NativeGestureRecognizerNative recognizer =
             MakeScrollGestureRecognizer(node->id, false);
-        Dart_Handle scroll = newScrollView(
+        Dart_Handle scroll = cb.new_scroll_view(
             node->address, node->id, 3 /* ScrollViewType.custom */, 0, 1, 0.0,
-            0.0, 0, 50.0, 50.0, 0, 0.0, 0u, 0, 0, 0, 0, 0, 0, 0, 150.0, 80.0,
-            1,
+            0.0, 0, 50.0, 50.0, 0, 0.0, 0u, 0, 0, 0, 0, 0, 0, 0, 150.0, 80.0, 1,
             1, 0, 0, 0, 0.0,
             const_cast<NativeGestureRecognizerNative*>(&recognizer), 1,
             Dart_Null(), 0, 0.0, style.padding[0], style.padding[1],
@@ -1226,10 +1181,8 @@ Dart_Handle BuildWidget(AppNode* node, NewYGNodeFn newYGNode,
       NewStickyHeaderFn scroll_sticky_header = nullptr;
       NewStickySectionFn scroll_sticky_section = nullptr;
       if (is_scroll_view && g_page != nullptr && g_page->holder != nullptr) {
-        scroll_sticky_header = reinterpret_cast<NewStickyHeaderFn>(
-            FindCallback(g_page->holder->ffi_table, kNewStickyHeaderHash));
-        scroll_sticky_section = reinterpret_cast<NewStickySectionFn>(
-            FindCallback(g_page->holder->ffi_table, kNewStickySectionHash));
+        scroll_sticky_header = PageCallbacks().new_sticky_header;
+        scroll_sticky_section = PageCallbacks().new_sticky_section;
       }
       for (AppNode* child : node->children) {
         if (child->released || child->style.display_none) continue;
@@ -1270,12 +1223,7 @@ Dart_Handle BuildWidget(AppNode* node, NewYGNodeFn newYGNode,
                 !IsGridViewName(grand->name) && !IsBuilderName(grand->name)) {
               ResetNodeLayoutToOrigin(grand);
             }
-            Dart_Handle item =
-                BuildWidget(grand, newYGNode, newYGConnector, newText,
-                            newTextSpan, newDecoratedBox, newOpacity,
-                            newScrollView, newListView, newGridView,
-                            newDirectRenderWidget, newListBuilder,
-                            newGridBuilder, true);
+            Dart_Handle item = BuildWidget(grand, cb, true);
             if (item == nullptr || Dart_IsError(item) || Dart_IsNull(item)) {
               SKY_LOG(kDebug, kLogOps, "sticky grand #%u/%s build failed",
                       grand->id, grand->name.c_str());
@@ -1324,11 +1272,7 @@ Dart_Handle BuildWidget(AppNode* node, NewYGNodeFn newYGNode,
           ResetNodeLayoutToOrigin(child);
           ApplySliverMargins(child);
         }
-        Dart_Handle widget =
-            BuildWidget(child, newYGNode, newYGConnector, newText, newTextSpan,
-                        newDecoratedBox, newOpacity, newScrollView, newListView,
-                        newGridView, newDirectRenderWidget, newListBuilder,
-                        newGridBuilder, is_scroll_view);
+        Dart_Handle widget = BuildWidget(child, cb, is_scroll_view);
         if (widget == nullptr) continue;
         child_widgets.push_back(widget);
         child_nodes.push_back(child);
@@ -1350,11 +1294,7 @@ Dart_Handle BuildWidget(AppNode* node, NewYGNodeFn newYGNode,
                                              fixed->measured_w,
                                              fixed->measured_h});
           WriteLayoutMetrics(fixed_metrics);
-          Dart_Handle widget =
-              BuildWidget(fixed, newYGNode, newYGConnector, newText,
-                          newTextSpan, newDecoratedBox, newOpacity, newScrollView,
-                          newListView, newGridView, newDirectRenderWidget,
-                          newListBuilder, newGridBuilder, false);
+          Dart_Handle widget = BuildWidget(fixed, cb, false);
           if (widget != nullptr && !Dart_IsError(widget)) {
             child_widgets.push_back(widget);
           }
@@ -1473,11 +1413,7 @@ Dart_Handle BuildWidget(AppNode* node, NewYGNodeFn newYGNode,
                        sibling->abs_y);
             sibling->sliver_layout = true;
             WriteLayoutMetrics(header_metrics);
-            Dart_Handle header_widget = BuildWidget(
-                sibling, newYGNode, newYGConnector, newText, newTextSpan,
-                newDecoratedBox, newOpacity, newScrollView, newListView,
-                newGridView, newDirectRenderWidget, newListBuilder,
-                newGridBuilder, true);
+            Dart_Handle header_widget = BuildWidget(sibling, cb, true);
             if (header_widget != nullptr && !Dart_IsError(header_widget) &&
                 !Dart_IsNull(header_widget)) {
               refresher_header = header_widget;
@@ -1505,7 +1441,7 @@ Dart_Handle BuildWidget(AppNode* node, NewYGNodeFn newYGNode,
         const double two_level_close_threshold =
             AttrNumber(node, "refresherTwoLevelCloseThreshold",
                        AttrNumber(node, "twoLevelCloseThreshold", 80.0));
-        Dart_Handle scroll = newScrollView(
+        Dart_Handle scroll = cb.new_scroll_view(
             node->address, node->id, scroll_type, scroll_x_attr ? 1 : 0,
             scroll_y_attr ? 1 : 0, AttrNumber(node, "scrollTop", 0.0),
             AttrNumber(node, "scrollLeft", 0.0), 0,
@@ -1517,10 +1453,8 @@ Dart_Handle BuildWidget(AppNode* node, NewYGNodeFn newYGNode,
                              0u),
             refresher_style_index,
             AttrBool(node, "refresherTriggered", false) ? 1 : 0, 0, 0, 0,
-            two_level_enabled ? 1 : 0,
-            two_level_triggered ? 1 : 0,
-            two_level_threshold,
-            two_level_close_threshold,
+            two_level_enabled ? 1 : 0, two_level_triggered ? 1 : 0,
+            two_level_threshold, two_level_close_threshold,
             AttrBool(node, "scrollEnabled", true) ? 1 : 0,
             AttrBool(node, "bounces", true) ? 1 : 0, 0, 0, 0, 0.0,
             const_cast<NativeGestureRecognizerNative*>(&recognizer), 1,
@@ -1563,7 +1497,7 @@ Dart_Handle BuildWidget(AppNode* node, NewYGNodeFn newYGNode,
             break;
           }
         }
-        Dart_Handle connector = newYGConnector(stacking ? 1 : 0, list);
+        Dart_Handle connector = cb.new_yg_connector(stacking ? 1 : 0, list);
         if (Dart_IsError(connector)) {
           ReportDartError("appservice NewYGConnector", connector);
         } else {
@@ -1572,14 +1506,14 @@ Dart_Handle BuildWidget(AppNode* node, NewYGNodeFn newYGNode,
         }
       }
     }
-    inner = WrapVisualStyle(node, inner, newDecoratedBox, newOpacity);
+    inner = WrapVisualStyle(node, inner, cb);
   }
 
   // SkylineSwiper has no background/border parameters; without this wrapper a
   // CSS background on the swiper element (`.product-list-wrapper{background:
   // white}`) never paints, unlike the official engine.
   if (IsSwiperNode(node)) {
-    inner = WrapVisualStyle(node, inner, newDecoratedBox, newOpacity);
+    inner = WrapVisualStyle(node, inner, cb);
   }
 
   // `concreteWidgetType` drives YGNodeRenderObject.hitTestChildren: containers
@@ -1596,7 +1530,7 @@ Dart_Handle BuildWidget(AppNode* node, NewYGNodeFn newYGNode,
   if (node->tag != "text") {
     if (node->tag == "texture") {
       concrete_type = kWidgetTypeTexture;
-    } else if (node->name == "scrollview" && newScrollView != nullptr) {
+    } else if (node->name == "scrollview" && cb.new_scroll_view != nullptr) {
       concrete_type = kWidgetTypeScrollView;
     } else if (node->connector != nullptr) {
       concrete_type = kWidgetTypeYGConnector;
@@ -1624,10 +1558,10 @@ Dart_Handle BuildWidget(AppNode* node, NewYGNodeFn newYGNode,
       return Dart_Null();
     }
   }
-  Dart_Handle yoga_node = newYGNode(
+  Dart_Handle yoga_node = cb.new_yg_node(
       node->address, buffer, is_root ? 1 : 0, 0, 0, 0, concrete_type,
-      Dart_Null(), 0.0, 0.0, 0.0, 0.0, 1, 0,
-      style.pointer_events_none ? 1 : 0, Dart_Null(), yoga_connector, inner);
+      Dart_Null(), 0.0, 0.0, 0.0, 0.0, 1, 0, style.pointer_events_none ? 1 : 0,
+      Dart_Null(), yoga_connector, inner);
   if (style.pointer_events_none) {
     SKY_LOG(kDebug, kLogRuntime, "pointer-events:none id=%u addr=0x%lx",
             node->id, static_cast<long>(node->address));
@@ -1639,10 +1573,9 @@ Dart_Handle BuildWidget(AppNode* node, NewYGNodeFn newYGNode,
   // CSS transform: hand the column-major matrix to the YGNode and rotate/scale
   // around the element centre (CSS transform-origin default).
   if (style.has_transform && g_page != nullptr && g_page->holder != nullptr) {
-    auto* setup = reinterpret_cast<YGNodeSetupTransformFn>(
-        FindCallback(g_page->holder->ffi_table, kYGNodeSetupTransformHash));
-    auto* origin = reinterpret_cast<YGNodeTransformOriginFn>(
-        FindCallback(g_page->holder->ffi_table, kYGNodeTransformOriginHash));
+    auto* setup = PageCallbacks().yg_node_setup_transform;
+    auto* origin =
+        PageCallbacks().yg_node_update_transform_origin_and_alignment;
     Dart_Handle matrix = Dart_NewTypedData(Dart_TypedData_kFloat64, 16);
     if (setup != nullptr && !Dart_IsError(matrix)) {
       Dart_TypedData_Type data_type = Dart_TypedData_kInvalid;

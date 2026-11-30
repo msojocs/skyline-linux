@@ -37,6 +37,8 @@
     "spec:show": "node test/oracle/show.js",
     "spec:symbols": "node tools/extract-kernel-symbols.js --write",
     "spec:symbols:check": "node tools/extract-kernel-symbols.js --check",
+    "ffi:gen": "node tools/gen-ffi.js",
+    "ffi:check": "node tools/gen-ffi.js --check",
     "test:reference": "SKYLINE_LINUX_SKYLINE_ADDON=reference/skyline-node.js node --test test/contract.test.js",
     "env:check": "node tools/check-env.js",
     "env:doc": "node tools/env-doc.js",

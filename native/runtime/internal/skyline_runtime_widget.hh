@@ -6,7 +6,10 @@
 namespace appservice {
 Dart_Handle BuildBoxShadowList(const AppStyle& style);
 Dart_Handle BuildGradientHandle(const AppStyle& style);
-Dart_Handle BuildWidget(AppNode* node, NewYGNodeFn newYGNode, NewYGConnectorFn newYGConnector, NewTextFn newText, NewTextSpanFn newTextSpan, NewDecoratedBoxFn newDecoratedBox, NewOpacityFn newOpacity, NewScrollViewFn newScrollView, NewListViewFn newListView, NewGridViewFn newGridView, NewDirectRenderWidgetFn newDirectRenderWidget, NewListBuilderFn newListBuilder, NewGridBuilderFn newGridBuilder, bool is_root);
+// Materializes `node` with the widget constructors in `cb` (the page holder's
+// callbacks).
+Dart_Handle BuildWidget(AppNode* node, const RuntimeCallbacks& cb,
+                        bool is_root);
 bool IsSemanticsAttribute(const char* name);
 void UpdateNodeSemantics(AppNode* node);
 }  // namespace appservice

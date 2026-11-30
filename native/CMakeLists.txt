@@ -202,7 +202,10 @@ set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
   "${SKYLINE_RUNTIME_DIR}/sources.txt")
 
 add_library(skyline_runtime SHARED ${SKYLINE_RUNTIME_SOURCES})
+# Runtime headers are included relative to native/runtime (`ffi/...`,
+# `internal/...`), like the engine copy (patch-skyline-runtime.sh).
 target_include_directories(skyline_runtime PRIVATE
+  "${SKYLINE_RUNTIME_DIR}"
   "${CMAKE_CURRENT_SOURCE_DIR}/include")
 set_target_properties(skyline_runtime PROPERTIES
   PREFIX "lib"

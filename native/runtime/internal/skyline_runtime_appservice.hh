@@ -542,6 +542,20 @@ extern bool g_collect_fixed_nodes;
 extern AppNode* g_fixed_root_node;
 
 extern OpPage* g_page;
+// Callbacks registered by the page's runtime holder (none before a page
+// exists).
+inline const RuntimeCallbacks& PageCallbacks() {
+  return CallbacksOf(g_page != nullptr ? g_page->holder : nullptr);
+}
+// DevTools automation also works before a page exists: it falls back to the
+// holder the live bridge uses.
+inline const RuntimeCallbacks& AutomationCallbacks() {
+  if (g_page != nullptr && g_page->holder != nullptr &&
+      g_page->holder->ffi_table != nullptr) {
+    return g_page->holder->ffi_table->callbacks;
+  }
+  return CallbacksOf(&g_fallback_holder);
+}
 extern std::unordered_map<intptr_t, uint32_t> g_scroll_view_ids;
 extern std::unordered_map<intptr_t, uint32_t> g_swiper_ids;
 extern std::unordered_map<intptr_t, uint32_t> g_picker_column_ids;

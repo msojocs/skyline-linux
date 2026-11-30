@@ -240,45 +240,27 @@ bool ApplyTargetedUpdates(RuntimeHolder* holder) {
   AppNode* root = FindNode(g_page->root_id);
   if (root == nullptr) return false;
 
-  auto* update_color = reinterpret_cast<DecoratedBoxUpdateColorFn>(
-      FindCallback(holder->ffi_table, kDecoratedBoxUpdateColorHash));
-  auto* update_border = reinterpret_cast<DecoratedBoxUpdateBorderFn>(
-      FindCallback(holder->ffi_table, kDecoratedBoxUpdateBorderHash));
-  auto* update_shadow = reinterpret_cast<DecoratedBoxUpdateShadowFn>(
-      FindCallback(holder->ffi_table, kDecoratedBoxUpdateShadowHash));
-  auto* update_radius = reinterpret_cast<DecoratedBoxUpdateRadiusFn>(
-      FindCallback(holder->ffi_table, kDecoratedBoxUpdateBorderSideRadiusHash));
-  auto* update_gradient = reinterpret_cast<DecoratedBoxUpdateGradientFn>(
-      FindCallback(holder->ffi_table, kDecoratedBoxUpdateGradientHash));
-  auto* clear_gradient = reinterpret_cast<DecoratedBoxClearGradientFn>(
-      FindCallback(holder->ffi_table, kDecoratedBoxClearGradientHash));
-  auto* update_clip_radius = reinterpret_cast<ClipRRectUpdateRadiusFn>(
-      FindCallback(holder->ffi_table, kClipRRectUpdateRadiusHash));
-  auto* update_opacity = reinterpret_cast<OpacityUpdateFn>(
-      FindCallback(holder->ffi_table, kOpacityUpdateHash));
-  auto* mark_needs_layout = reinterpret_cast<MarkYGNodeNeedsLayoutFn>(
-      FindCallback(holder->ffi_table, kMarkYGNodeNeedsLayoutHash));
+  const RuntimeCallbacks& cb = CallbacksOf(holder);
+  auto* update_color = cb.decorated_box_update_color;
+  auto* update_border = cb.decorated_box_update_border;
+  auto* update_shadow = cb.decorated_box_update_shadow;
+  auto* update_radius = cb.decorated_box_update_border_side_radius;
+  auto* update_gradient = cb.decorated_box_update_gradient;
+  auto* clear_gradient = cb.decorated_box_clear_gradient;
+  auto* update_clip_radius = cb.clip_rrect_update_radius;
+  auto* update_opacity = cb.opacity_update_opacity;
+  auto* mark_needs_layout = cb.mark_yg_node_needs_layout;
   TextUpdateCallbacks text;
-  text.text = reinterpret_cast<TextSpanUpdateTextFn>(
-      FindCallback(holder->ffi_table, kTextSpanUpdateTextHash));
-  text.color = reinterpret_cast<TextSpanUpdateTextColorFn>(
-      FindCallback(holder->ffi_table, kTextSpanUpdateTextColorHash));
-  text.font_size = reinterpret_cast<TextSpanUpdateFontSizeFn>(
-      FindCallback(holder->ffi_table, kTextSpanUpdateFontSizeHash));
-  text.font_weight = reinterpret_cast<TextSpanUpdateFontWeightFn>(
-      FindCallback(holder->ffi_table, kTextSpanUpdateFontWeightHash));
-  text.font_style = reinterpret_cast<TextSpanUpdateFontStyleFn>(
-      FindCallback(holder->ffi_table, kTextSpanUpdateFontStyleHash));
-  text.line_height = reinterpret_cast<TextSpanUpdateLineHeightFn>(
-      FindCallback(holder->ffi_table, kTextSpanUpdateLineHeightHash));
-  text.letter_spacing = reinterpret_cast<TextSpanUpdateLetterSpacingFn>(
-      FindCallback(holder->ffi_table, kTextSpanUpdateLetterSpacingHash));
-  text.apply = reinterpret_cast<TextApplyUpdateFn>(
-      FindCallback(holder->ffi_table, kTextApplyUpdateHash));
-  text.align = reinterpret_cast<TextUpdateTextAlignFn>(
-      FindCallback(holder->ffi_table, kTextUpdateTextAlignHash));
-  text.max_lines = reinterpret_cast<TextUpdateMaxLinesFn>(
-      FindCallback(holder->ffi_table, kTextUpdateMaxLinesHash));
+  text.text = cb.text_span_update_text;
+  text.color = cb.text_span_update_text_color;
+  text.font_size = cb.text_span_update_font_size;
+  text.font_weight = cb.text_span_update_font_weight;
+  text.font_style = cb.text_span_update_font_style;
+  text.line_height = cb.text_span_update_line_height;
+  text.letter_spacing = cb.text_span_update_letter_spacing;
+  text.apply = cb.text_apply_update;
+  text.align = cb.text_update_text_align;
+  text.max_lines = cb.text_update_max_lines;
   if (mark_needs_layout == nullptr) {
     return false;
   }
@@ -463,9 +445,7 @@ bool ApplyTargetedUpdates(RuntimeHolder* holder) {
         // background image; mark it dirty so the onPaint callback re-runs.
         if (!after.background_image.empty() &&
             !SameBackgroundBox(before, after)) {
-          auto* mark_paint = reinterpret_cast<void (*)(Dart_Handle)>(
-              FindCallback(holder->ffi_table,
-                           kBackgroundImageMarkNeedPaintHash));
+          auto* mark_paint = cb.background_image_mark_need_paint;
           if (mark_paint != nullptr) mark_paint(decorated);
         }
       }
@@ -496,9 +476,7 @@ bool ApplyTargetedUpdates(RuntimeHolder* holder) {
         rects_dirty = true;
         if (node->yoga_node_p != nullptr && g_page != nullptr &&
             g_page->holder != nullptr) {
-          auto* update = reinterpret_cast<YGNodeUpdatePointerEventsFn>(
-              FindCallback(g_page->holder->ffi_table,
-                           kYGNodeUpdatePointerEventsHash));
+          auto* update = PageCallbacks().yg_node_update_pointer_events;
           if (update != nullptr) {
             update(Dart_HandleFromPersistent(node->yoga_node_p),
                    after.pointer_events_none ? 1 : 0);
@@ -529,10 +507,9 @@ bool ApplyTargetedUpdates(RuntimeHolder* holder) {
       }
       if (transform_changed && node->yoga_node_p != nullptr &&
           g_page != nullptr && g_page->holder != nullptr) {
-        auto* setup = reinterpret_cast<YGNodeSetupTransformFn>(FindCallback(
-            g_page->holder->ffi_table, kYGNodeSetupTransformHash));
-        auto* origin = reinterpret_cast<YGNodeTransformOriginFn>(FindCallback(
-            g_page->holder->ffi_table, kYGNodeTransformOriginHash));
+        auto* setup = PageCallbacks().yg_node_setup_transform;
+        auto* origin =
+            PageCallbacks().yg_node_update_transform_origin_and_alignment;
         if (setup != nullptr) {
           Dart_Handle matrix = Dart_NewTypedData(Dart_TypedData_kFloat64, 16);
           if (!Dart_IsError(matrix)) {
@@ -560,10 +537,7 @@ bool ApplyTargetedUpdates(RuntimeHolder* holder) {
             }
             if (node->tag == "text" && node->text_widget_p != nullptr) {
               auto* paragraph_mark =
-                  reinterpret_cast<RenderParagraphNativeMarkNeedsLayoutFn>(
-                      FindCallback(
-                          g_page->holder->ffi_table,
-                          kRenderParagraphNativeMarkNeedsLayoutHash));
+                  PageCallbacks().render_paragraph_native_mark_needs_layout;
               if (paragraph_mark != nullptr) {
                 paragraph_mark(
                     Dart_HandleFromPersistent(node->text_widget_p));
@@ -674,37 +648,13 @@ void RebuildAppServicePage(RuntimeHolder* holder) {
   AppNode* root = FindNode(g_page->root_id);
   if (root == nullptr) return;
 
-  auto* newYGNode = reinterpret_cast<NewYGNodeFn>(
-      FindCallback(holder->ffi_table, kNewYGNodeHash));
-  auto* newYGConnector = reinterpret_cast<NewYGConnectorFn>(
-      FindCallback(holder->ffi_table, kNewYGConnectorHash));
-  auto* newText =
-      reinterpret_cast<NewTextFn>(FindCallback(holder->ffi_table, kNewTextHash));
-  auto* newTextSpan = reinterpret_cast<NewTextSpanFn>(
-      FindCallback(holder->ffi_table, kNewTextSpanHash));
-  auto* newDecoratedBox = reinterpret_cast<NewDecoratedBoxFn>(
-      FindCallback(holder->ffi_table, kNewDecoratedBoxHash));
-  auto* newOpacity = reinterpret_cast<NewOpacityFn>(
-      FindCallback(holder->ffi_table, kNewOpacityHash));
-  auto* newScrollView = reinterpret_cast<NewScrollViewFn>(
-      FindCallback(holder->ffi_table, kNewScrollViewHash));
-  auto* newListView = reinterpret_cast<NewListViewFn>(
-      FindCallback(holder->ffi_table, kNewListViewHash));
-  auto* newGridView = reinterpret_cast<NewGridViewFn>(
-      FindCallback(holder->ffi_table, kNewGridViewHash));
-  auto* newDirectRenderWidget = reinterpret_cast<NewDirectRenderWidgetFn>(
-      FindCallback(holder->ffi_table, kNewDirectRenderWidgetHash));
-  auto* newListBuilder = reinterpret_cast<NewListBuilderFn>(
-      FindCallback(holder->ffi_table, kNewListBuilderHash));
-  auto* newGridBuilder = reinterpret_cast<NewGridBuilderFn>(
-      FindCallback(holder->ffi_table, kNewGridBuilderHash));
-  auto* updateChildren = reinterpret_cast<ConnectorUpdateChildrenFn>(
-      FindCallback(holder->ffi_table, kYGConnectorUpdateChildrenHash));
-  auto* markNeedsLayout = reinterpret_cast<MarkYGNodeNeedsLayoutFn>(
-      FindCallback(holder->ffi_table, kMarkYGNodeNeedsLayoutHash));
-  if (newYGNode == nullptr || newYGConnector == nullptr || newText == nullptr ||
-      newTextSpan == nullptr || newDecoratedBox == nullptr ||
-      newOpacity == nullptr || updateChildren == nullptr) {
+  const RuntimeCallbacks& cb = CallbacksOf(holder);
+  auto* updateChildren = cb.yg_connector_update_children;
+  auto* markNeedsLayout = cb.mark_yg_node_needs_layout;
+  if (cb.new_yg_node == nullptr || cb.new_yg_connector == nullptr ||
+      cb.new_text == nullptr || cb.new_text_span == nullptr ||
+      cb.new_decorated_box == nullptr || cb.new_opacity == nullptr ||
+      updateChildren == nullptr) {
     SKY_LOG(kWarning, kLogRuntime, "appservice flush: callbacks missing");
     return;
   }
@@ -750,11 +700,7 @@ void RebuildAppServicePage(RuntimeHolder* holder) {
   for (AppNode* child : root->children) {
     if (child->released || child->style.display_none) continue;
     if (DeferFixedChild(child)) continue;
-    Dart_Handle widget = BuildWidget(child, newYGNode, newYGConnector, newText,
-                                     newTextSpan, newDecoratedBox, newOpacity,
-                                     newScrollView, newListView, newGridView,
-                                     newDirectRenderWidget, newListBuilder,
-                                     newGridBuilder, false);
+    Dart_Handle widget = BuildWidget(child, cb, false);
     if (widget != nullptr && !Dart_IsError(widget)) widgets.push_back(widget);
   }
   for (size_t i = 0; i < g_deferred_fixed_nodes.size(); i++) {
@@ -766,11 +712,7 @@ void RebuildAppServicePage(RuntimeHolder* holder) {
     fixed_metrics.push_back(NodeMetric{fixed, fixed->abs_x, fixed->abs_y,
                                        fixed->measured_w, fixed->measured_h});
     WriteLayoutMetrics(fixed_metrics);
-    Dart_Handle widget =
-        BuildWidget(fixed, newYGNode, newYGConnector, newText, newTextSpan,
-                    newDecoratedBox, newOpacity, newScrollView, newListView,
-                    newGridView, newDirectRenderWidget, newListBuilder,
-                    newGridBuilder, false);
+    Dart_Handle widget = BuildWidget(fixed, cb, false);
     SKY_LOG(kDebug, kLogOps, "rebuild fixed #%u/%s widget=%s", fixed->id,
             fixed->name.c_str(),
             widget != nullptr && !Dart_IsError(widget) ? "ok" : "failed");

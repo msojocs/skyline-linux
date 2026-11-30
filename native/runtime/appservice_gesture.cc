@@ -116,25 +116,23 @@ void InstallScrollCallbacks(AppNode* node) {
     return;
   }
   g_scroll_view_ids[node->address] = node->id;
-  FfiTable* table = g_page->holder->ffi_table;
+  const RuntimeCallbacks& cb = PageCallbacks();
   Dart_Handle handle = Dart_HandleFromPersistent(node->scroll_view_p);
   bool start = false;
   bool scroll = false;
   bool end = false;
-  if (void* callback =
-          FindCallback(table, kScrollViewUpdateOnScrollStartHash)) {
-    reinterpret_cast<ScrollViewUpdateOnScrollStartFn>(callback)(
+  if (cb.scroll_view_update_on_scroll_start != nullptr) {
+    cb.scroll_view_update_on_scroll_start(
         handle, reinterpret_cast<void*>(&ScrollStartEvent));
     start = true;
   }
-  if (void* callback = FindCallback(table, kScrollViewUpdateOnScrollHash)) {
-    reinterpret_cast<ScrollViewUpdateOnScrollFn>(callback)(
-        handle, reinterpret_cast<void*>(&ScrollEvent));
+  if (cb.scroll_view_update_on_scroll != nullptr) {
+    cb.scroll_view_update_on_scroll(handle,
+                                    reinterpret_cast<void*>(&ScrollEvent));
     scroll = true;
   }
-  if (void* callback =
-          FindCallback(table, kScrollViewUpdateOnScrollEndHash)) {
-    reinterpret_cast<ScrollViewUpdateOnScrollEndFn>(callback)(
+  if (cb.scroll_view_update_on_scroll_end != nullptr) {
+    cb.scroll_view_update_on_scroll_end(
         handle, reinterpret_cast<void*>(&ScrollEndEvent));
     end = true;
   }
@@ -222,18 +220,18 @@ void InstallSwiperCallbacks(AppNode* node) {
     return;
   }
   g_swiper_ids[node->address] = node->id;
-  FfiTable* table = g_page->holder->ffi_table;
+  const RuntimeCallbacks& cb = PageCallbacks();
   Dart_Handle handle = Dart_HandleFromPersistent(node->swiper_p);
   bool change = false;
   bool scroll = false;
-  if (void* callback = FindCallback(table, kSwiperUpdateOnChangeHash)) {
-    reinterpret_cast<SwiperUpdateOnChangeFn>(callback)(
-        handle, reinterpret_cast<void*>(&SwiperOnChange));
+  if (cb.swiper_update_on_change != nullptr) {
+    cb.swiper_update_on_change(handle,
+                               reinterpret_cast<void*>(&SwiperOnChange));
     change = true;
   }
-  if (void* callback = FindCallback(table, kSwiperUpdateOnScrollHash)) {
-    reinterpret_cast<SwiperUpdateOnScrollFn>(callback)(
-        handle, reinterpret_cast<void*>(&SwiperOnScroll));
+  if (cb.swiper_update_on_scroll != nullptr) {
+    cb.swiper_update_on_scroll(handle,
+                               reinterpret_cast<void*>(&SwiperOnScroll));
     scroll = true;
   }
   SKY_LOG(kDebug, kLogRuntime,
@@ -247,25 +245,23 @@ void InstallPickerColumnCallbacks(AppNode* node) {
     return;
   }
   g_picker_column_ids[node->address] = node->id;
-  FfiTable* table = g_page->holder->ffi_table;
+  const RuntimeCallbacks& cb = PageCallbacks();
   Dart_Handle handle = Dart_HandleFromPersistent(node->picker_column_p);
   bool change = false;
   bool start = false;
   bool end = false;
-  if (void* callback =
-          FindCallback(table, kPickerViewColumnUpdateOnChangeHash)) {
-    reinterpret_cast<PickerViewColumnUpdateOnChangeFn>(callback)(
+  if (cb.picker_view_column_update_on_change != nullptr) {
+    cb.picker_view_column_update_on_change(
         handle, reinterpret_cast<void*>(&PickerColumnOnChange));
     change = true;
   }
-  if (void* callback =
-          FindCallback(table, kPickerViewColumnUpdateOnStartHash)) {
-    reinterpret_cast<PickerViewColumnUpdateOnStartFn>(callback)(
+  if (cb.picker_view_column_update_on_start != nullptr) {
+    cb.picker_view_column_update_on_start(
         handle, reinterpret_cast<void*>(&PickerColumnOnStart));
     start = true;
   }
-  if (void* callback = FindCallback(table, kPickerViewColumnUpdateOnEndHash)) {
-    reinterpret_cast<PickerViewColumnUpdateOnEndFn>(callback)(
+  if (cb.picker_view_column_update_on_end != nullptr) {
+    cb.picker_view_column_update_on_end(
         handle, reinterpret_cast<void*>(&PickerColumnOnEnd));
     end = true;
   }
@@ -287,16 +283,11 @@ void AnimateSwiperTo(uint32_t node_id, uint32_t page, bool animated) {
   // `<swiper duration="0">` must therefore be a jump, not an animation.
   const bool use_animation =
       animated && AttrNumber(node, "duration", 500.0) > 0.0;
-  void* callback = FindCallback(
-      g_page->holder->ffi_table,
-      use_animation ? kSwiperAnimateToPageHash : kSwiperJumpToPageHash);
+  const RuntimeCallbacks& cb = PageCallbacks();
+  auto* callback =
+      use_animation ? cb.swiper_animate_to_page : cb.swiper_jump_to_page;
   if (callback == nullptr) return;
-  Dart_Handle handle = Dart_HandleFromPersistent(node->swiper_p);
-  if (use_animation) {
-    reinterpret_cast<SwiperAnimateToPageFn>(callback)(handle, page);
-  } else {
-    reinterpret_cast<SwiperJumpToPageFn>(callback)(handle, page);
-  }
+  callback(Dart_HandleFromPersistent(node->swiper_p), page);
   char buffer[32];
   std::snprintf(buffer, sizeof(buffer), "%u", page);
   node->attrs["current"] = buffer;
@@ -309,11 +300,9 @@ void SetPickerColumnCurrent(uint32_t node_id, uint32_t current) {
   if (g_page == nullptr || g_page->holder == nullptr) return;
   AppNode* node = FindNode(node_id);
   if (node == nullptr || node->picker_column_p == nullptr) return;
-  void* callback = FindCallback(g_page->holder->ffi_table,
-                                kPickerViewColumnUpdateCurrentHash);
+  auto* callback = PageCallbacks().picker_view_column_update_current;
   if (callback == nullptr) return;
-  reinterpret_cast<PickerViewColumnUpdateCurrentFn>(callback)(
-      Dart_HandleFromPersistent(node->picker_column_p), current);
+  callback(Dart_HandleFromPersistent(node->picker_column_p), current);
   char buffer[32];
   std::snprintf(buffer, sizeof(buffer), "%u", current);
   node->attrs["value"] = buffer;
@@ -335,16 +324,10 @@ void SetInputFocus(uint32_t node_id, bool focus) {
             focus ? "focus" : "blur", node_id);
     return;
   }
-  void* callback = FindCallback(
-      g_page->holder->ffi_table,
-      focus ? kInputFocusManuallyHash : kInputBlurManuallyHash);
+  const RuntimeCallbacks& cb = PageCallbacks();
+  auto* callback = focus ? cb.input_focus_manually : cb.input_blur_manually;
   if (callback == nullptr) return;
-  Dart_Handle handle = Dart_HandleFromPersistent(node->input_widget_p);
-  if (focus) {
-    reinterpret_cast<InputFocusManuallyFn>(callback)(handle);
-  } else {
-    reinterpret_cast<InputBlurManuallyFn>(callback)(handle);
-  }
+  callback(Dart_HandleFromPersistent(node->input_widget_p));
   SKY_LOG(kDebug, kLogRuntime, "Input%sManually: id=%u",
           focus ? "Focus" : "Blur", node_id);
   EmitWidgetEvent(node_id, focus ? kWidgetInputFocus : kWidgetInputBlur, 0.0,
@@ -390,14 +373,13 @@ void SetRefresherTriggered(uint32_t node_id, bool open, bool two_level) {
   if (g_page == nullptr || g_page->holder == nullptr) return;
   AppNode* node = FindNode(node_id);
   if (node == nullptr || node->scroll_view_p == nullptr) return;
-  void* callback = FindCallback(
-      g_page->holder->ffi_table,
-      two_level ? kScrollViewRequestRefresherTwoLevelHash
-                : kScrollViewRequestRefresherRefreshHash);
+  const RuntimeCallbacks& cb = PageCallbacks();
+  auto* callback = two_level ? cb.scroll_view_request_refresher_two_level
+                             : cb.scroll_view_request_refresher_refresh;
   if (callback == nullptr) return;
   Dart_Handle easing = Dart_NewStringFromCString("default");
-  reinterpret_cast<ScrollViewRequestRefresherFn>(callback)(
-      Dart_HandleFromPersistent(node->scroll_view_p), open ? 1 : 0, 300, easing);
+  callback(Dart_HandleFromPersistent(node->scroll_view_p), open ? 1 : 0, 300,
+           easing);
   char buffer[16];
   std::snprintf(buffer, sizeof(buffer), "%d", open ? 1 : 0);
   node->attrs["refresherTriggered"] = buffer;
@@ -418,8 +400,7 @@ void RegisterIntersectionObserver(uint32_t node_id, uint32_t unique_id,
     SKY_LOG(kInfo, kLogRuntime, "intersection add: no yoga node #%u", node_id);
     return;
   }
-  void* callback = FindCallback(g_page->holder->ffi_table,
-                                kYGNodeAddIntersectionObserverHash);
+  auto* callback = PageCallbacks().yg_node_add_intersection_observer;
   if (callback == nullptr) return;
   Dart_Handle yoga = Dart_HandleFromPersistent(node->yoga_node_p);
   Dart_Handle root = Dart_Null();
@@ -431,8 +412,7 @@ void RegisterIntersectionObserver(uint32_t node_id, uint32_t unique_id,
   for (size_t i = 0; i < thresholds.size(); i++) {
     Dart_ListSetAt(list, static_cast<intptr_t>(i), Dart_NewDouble(thresholds[i]));
   }
-  reinterpret_cast<YGNodeAddIntersectionObserverFn>(callback)(
-      yoga, unique_id, root, top, right, bottom, left, list);
+  callback(yoga, unique_id, root, top, right, bottom, left, list);
   g_intersection_unique_nodes[unique_id] = node_id;
   g_intersection_node_observers[node_id].insert(unique_id);
   SKY_LOG(kInfo, kLogRuntime,
@@ -444,11 +424,9 @@ void UnregisterIntersectionObserver(uint32_t node_id, uint32_t unique_id) {
   SKY_DCHECK_UI_THREAD();
   if (g_page == nullptr || g_page->holder == nullptr) return;
   AppNode* node = FindNode(node_id);
-  void* callback = FindCallback(g_page->holder->ffi_table,
-                                kYGNodeRemoveIntersectionObserverHash);
+  auto* callback = PageCallbacks().yg_node_remove_intersection_observer;
   if (node != nullptr && node->yoga_node_p != nullptr && callback != nullptr) {
-    reinterpret_cast<YGNodeRemoveIntersectionObserverFn>(callback)(
-        Dart_HandleFromPersistent(node->yoga_node_p), unique_id);
+    callback(Dart_HandleFromPersistent(node->yoga_node_p), unique_id);
   }
   g_intersection_unique_nodes.erase(unique_id);
   auto found = g_intersection_node_observers.find(node_id);
@@ -545,12 +523,10 @@ void InstallSelectionCallbacks(AppNode* node) {
     return;
   }
   g_selection_ids[node->address] = node->id;
-  void* callback = FindCallback(g_page->holder->ffi_table,
-                                kSelectionUpdateOnSelectionChangeHash);
+  auto* callback = PageCallbacks().selection_update_on_selection_change;
   if (callback != nullptr) {
-    reinterpret_cast<SelectionUpdateOnSelectionChangeFn>(callback)(
-        Dart_HandleFromPersistent(node->selection_p), node->address,
-        reinterpret_cast<void*>(&SelectionOnChangeCallback));
+    callback(Dart_HandleFromPersistent(node->selection_p), node->address,
+             reinterpret_cast<void*>(&SelectionOnChangeCallback));
   }
   SKY_LOG(kInfo, kLogRuntime, "selection callbacks installed #%u", node->id);
 }
@@ -571,12 +547,10 @@ void SetSelectionRange(uint32_t selection_id, uint32_t start_id,
         selection_id, start_id, end_id);
     return;
   }
-  void* callback =
-      FindCallback(g_page->holder->ffi_table, kSelectionSetRangeHash);
+  auto* callback = PageCallbacks().selection_set_range;
   if (callback == nullptr) return;
-  reinterpret_cast<SelectionSetRangeFn>(callback)(
-      Dart_HandleFromPersistent(selection->selection_p), start->address,
-      start_offset, end->address, end_offset);
+  callback(Dart_HandleFromPersistent(selection->selection_p), start->address,
+           start_offset, end->address, end_offset);
   SKY_LOG(kDebug, kLogRuntime,
           "selection setRange: selection=#%u start=#%u:%d end=#%u:%d",
           selection_id, start_id, start_offset, end_id != 0 ? end_id : start_id,
@@ -588,13 +562,8 @@ void SetSelectionRange(uint32_t selection_id, uint32_t start_id,
 void SetPageNavigateBackInterception(int32_t page_id, bool enabled) {
   SKY_DCHECK_UI_THREAD();
   g_navigate_back_interception[page_id] = enabled;
-  if (g_page != nullptr && g_page->holder != nullptr) {
-    void* callback = FindCallback(g_page->holder->ffi_table,
-                                  kSetNavigateBackInterceptionHash);
-    if (callback != nullptr) {
-      reinterpret_cast<SetNavigateBackInterceptionFn>(callback)(
-          page_id, enabled ? 1 : 0);
-    }
+  if (auto* callback = PageCallbacks().set_navigate_back_interception) {
+    callback(page_id, enabled ? 1 : 0);
   }
   SKY_LOG(kInfo, kLogRuntime, "navigate back interception: page=%d enabled=%d",
           page_id, enabled ? 1 : 0);

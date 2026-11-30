@@ -79,43 +79,15 @@ void MaterializeBuilderItem(RuntimeHolder* holder, intptr_t address,
   AppNode* item = FindBuilderItemNode(builder, index);
   if (item == nullptr) return;
 
-  auto* newYGNode = reinterpret_cast<NewYGNodeFn>(
-      FindCallback(holder->ffi_table, kNewYGNodeHash));
-  auto* newYGConnector = reinterpret_cast<NewYGConnectorFn>(
-      FindCallback(holder->ffi_table, kNewYGConnectorHash));
-  auto* newText =
-      reinterpret_cast<NewTextFn>(FindCallback(holder->ffi_table, kNewTextHash));
-  auto* newTextSpan = reinterpret_cast<NewTextSpanFn>(
-      FindCallback(holder->ffi_table, kNewTextSpanHash));
-  auto* newDecoratedBox = reinterpret_cast<NewDecoratedBoxFn>(
-      FindCallback(holder->ffi_table, kNewDecoratedBoxHash));
-  auto* newOpacity = reinterpret_cast<NewOpacityFn>(
-      FindCallback(holder->ffi_table, kNewOpacityHash));
-  auto* newScrollView = reinterpret_cast<NewScrollViewFn>(
-      FindCallback(holder->ffi_table, kNewScrollViewHash));
-  auto* newListView = reinterpret_cast<NewListViewFn>(
-      FindCallback(holder->ffi_table, kNewListViewHash));
-  auto* newGridView = reinterpret_cast<NewGridViewFn>(
-      FindCallback(holder->ffi_table, kNewGridViewHash));
-  auto* newDirectRenderWidget = reinterpret_cast<NewDirectRenderWidgetFn>(
-      FindCallback(holder->ffi_table, kNewDirectRenderWidgetHash));
-  auto* newListBuilder = reinterpret_cast<NewListBuilderFn>(
-      FindCallback(holder->ffi_table, kNewListBuilderHash));
-  auto* newGridBuilder = reinterpret_cast<NewGridBuilderFn>(
-      FindCallback(holder->ffi_table, kNewGridBuilderHash));
-  auto* newItem =
-      builder->builder_kind == 1
-          ? reinterpret_cast<NewListBuilderItemFn>(
-                FindCallback(holder->ffi_table, kNewGridBuilderItemHash))
-          : reinterpret_cast<NewListBuilderItemFn>(
-                FindCallback(holder->ffi_table, kNewListBuilderItemHash));
-  auto* append = reinterpret_cast<BuilderMutateChildFn>(
-      FindCallback(holder->ffi_table, builder->builder_kind == 1
-                                          ? kGridBuilderAppendChildHash
-                                          : kListBuilderAppendChildHash));
-  if (newYGNode == nullptr || newYGConnector == nullptr || newText == nullptr ||
-      newTextSpan == nullptr || newDecoratedBox == nullptr ||
-      newOpacity == nullptr || newItem == nullptr || append == nullptr) {
+  const RuntimeCallbacks& cb = CallbacksOf(holder);
+  const bool grid = builder->builder_kind == 1;
+  auto* newItem = grid ? cb.new_grid_builder_item : cb.new_list_builder_item;
+  auto* append =
+      grid ? cb.grid_builder_append_child : cb.list_builder_append_child;
+  if (cb.new_yg_node == nullptr || cb.new_yg_connector == nullptr ||
+      cb.new_text == nullptr || cb.new_text_span == nullptr ||
+      cb.new_decorated_box == nullptr || cb.new_opacity == nullptr ||
+      newItem == nullptr || append == nullptr) {
     return;
   }
 
@@ -141,11 +113,7 @@ void MaterializeBuilderItem(RuntimeHolder* holder, intptr_t address,
   item->sliver_layout = true;
   WriteLayoutMetrics(metrics);
 
-  Dart_Handle widget =
-      BuildWidget(item, newYGNode, newYGConnector, newText, newTextSpan,
-                  newDecoratedBox, newOpacity, newScrollView, newListView,
-                  newGridView, newDirectRenderWidget, newListBuilder,
-                  newGridBuilder, true);
+  Dart_Handle widget = BuildWidget(item, cb, true);
   if (widget == nullptr || Dart_IsError(widget)) return;
   Dart_Handle children = Dart_NewList(1);
   Dart_ListSetAt(children, 0, widget);
@@ -164,10 +132,8 @@ void MaterializeBuilderItem(RuntimeHolder* holder, intptr_t address,
       pivot = Dart_HandleFromPersistent(entry.second);
     }
   }
-  auto* insert_before = reinterpret_cast<BuilderInsertBeforeFn>(FindCallback(
-      holder->ffi_table, builder->builder_kind == 1
-                             ? kGridBuilderInsertBeforeHash
-                             : kListBuilderInsertBeforeHash));
+  auto* insert_before =
+      grid ? cb.grid_builder_insert_before : cb.list_builder_insert_before;
   if (pivot != nullptr && insert_before != nullptr) {
     insert_before(builder_widget, item_widget, pivot);
     SKY_LOG(kDebug, kLogRuntime, "%s: #%u index=%d before=%d",
@@ -223,10 +189,9 @@ void OnBuilderDisposeChild(intptr_t address, int32_t index) {
     AppNode* builder = found->second;
     auto item = builder->builder_items.find(index);
     if (item == builder->builder_items.end()) return;
-    auto* remove = reinterpret_cast<BuilderMutateChildFn>(FindCallback(
-        holder->ffi_table, builder->builder_kind == 1
-                               ? kGridBuilderRemoveChildHash
-                               : kListBuilderRemoveChildHash));
+    const RuntimeCallbacks& cb = CallbacksOf(holder);
+    auto* remove = builder->builder_kind == 1 ? cb.grid_builder_remove_child
+                                              : cb.list_builder_remove_child;
     if (remove != nullptr && builder->builder_p != nullptr) {
       remove(Dart_HandleFromPersistent(builder->builder_p),
              Dart_HandleFromPersistent(item->second));
@@ -274,47 +239,15 @@ Dart_Handle RebuildBuilderItemContent(RuntimeHolder* holder, AppNode* builder,
   item->sliver_layout = true;
   WriteLayoutMetrics(metrics);
 
-  auto* newYGNode = reinterpret_cast<NewYGNodeFn>(
-      FindCallback(holder->ffi_table, kNewYGNodeHash));
-  auto* newYGConnector = reinterpret_cast<NewYGConnectorFn>(
-      FindCallback(holder->ffi_table, kNewYGConnectorHash));
-  auto* newText =
-      reinterpret_cast<NewTextFn>(FindCallback(holder->ffi_table, kNewTextHash));
-  auto* newTextSpan = reinterpret_cast<NewTextSpanFn>(
-      FindCallback(holder->ffi_table, kNewTextSpanHash));
-  auto* newDecoratedBox = reinterpret_cast<NewDecoratedBoxFn>(
-      FindCallback(holder->ffi_table, kNewDecoratedBoxHash));
-  auto* newOpacity = reinterpret_cast<NewOpacityFn>(
-      FindCallback(holder->ffi_table, kNewOpacityHash));
-  auto* newScrollView = reinterpret_cast<NewScrollViewFn>(
-      FindCallback(holder->ffi_table, kNewScrollViewHash));
-  auto* newListView = reinterpret_cast<NewListViewFn>(
-      FindCallback(holder->ffi_table, kNewListViewHash));
-  auto* newGridView = reinterpret_cast<NewGridViewFn>(
-      FindCallback(holder->ffi_table, kNewGridViewHash));
-  auto* newDirectRenderWidget = reinterpret_cast<NewDirectRenderWidgetFn>(
-      FindCallback(holder->ffi_table, kNewDirectRenderWidgetHash));
-  auto* newListBuilder = reinterpret_cast<NewListBuilderFn>(
-      FindCallback(holder->ffi_table, kNewListBuilderHash));
-  auto* newGridBuilder = reinterpret_cast<NewGridBuilderFn>(
-      FindCallback(holder->ffi_table, kNewGridBuilderHash));
-  auto* update_children = reinterpret_cast<BuilderUpdateChildrenFn>(FindCallback(
-      holder->ffi_table, builder->builder_kind == 1
-                             ? kGridBuilderItemUpdateChildrenHash
-                             : kListBuilderItemUpdateChildrenHash));
-  auto* new_item = reinterpret_cast<NewListBuilderItemFn>(FindCallback(
-      holder->ffi_table, builder->builder_kind == 1
-                             ? kNewGridBuilderItemHash
-                             : kNewListBuilderItemHash));
-  auto* mark_needs_layout = reinterpret_cast<MarkYGNodeNeedsLayoutFn>(
-      FindCallback(holder->ffi_table, kMarkYGNodeNeedsLayoutHash));
-  if (newYGNode == nullptr || new_item == nullptr) return nullptr;
+  const RuntimeCallbacks& cb = CallbacksOf(holder);
+  const bool grid = builder->builder_kind == 1;
+  auto* update_children = grid ? cb.grid_builder_item_update_children
+                               : cb.list_builder_item_update_children;
+  auto* new_item = grid ? cb.new_grid_builder_item : cb.new_list_builder_item;
+  auto* mark_needs_layout = cb.mark_yg_node_needs_layout;
+  if (cb.new_yg_node == nullptr || new_item == nullptr) return nullptr;
 
-  Dart_Handle widget =
-      BuildWidget(item, newYGNode, newYGConnector, newText, newTextSpan,
-                  newDecoratedBox, newOpacity, newScrollView, newListView,
-                  newGridView, newDirectRenderWidget, newListBuilder,
-                  newGridBuilder, true);
+  Dart_Handle widget = BuildWidget(item, cb, true);
   if (widget == nullptr || Dart_IsError(widget)) return nullptr;
   Dart_Handle children = Dart_NewList(1);
   Dart_ListSetAt(children, 0, widget);
@@ -337,6 +270,7 @@ Dart_Handle RebuildBuilderItemContent(RuntimeHolder* holder, AppNode* builder,
 // whole attached subtree.  Returns true when at least one callback was issued.
 bool SyncAppServiceBuilders(RuntimeHolder* holder) {
   if (g_page == nullptr || holder == nullptr) return false;
+  const RuntimeCallbacks& cb = CallbacksOf(holder);
   AppNode* root = FindNode(g_page->root_id);
   if (root != nullptr) ResolveStyles(root, nullptr);
   if (root != nullptr) ComputeInlineWhitespace(root);
@@ -360,9 +294,8 @@ bool SyncAppServiceBuilders(RuntimeHolder* holder) {
                               static_cast<double>(
                                   builder->builder_synced_child_count))));
     if (child_count != builder->builder_synced_child_count) {
-      auto* update = reinterpret_cast<BuilderUpdateIntFn>(FindCallback(
-          holder->ffi_table, grid ? kGridBuilderUpdateChildCountHash
-                                  : kListBuilderUpdateChildCountHash));
+      auto* update = grid ? cb.grid_builder_update_child_count
+                          : cb.list_builder_update_child_count;
       if (update != nullptr) {
         update(builder_widget, child_count);
         builder->builder_child_count = child_count;
@@ -379,8 +312,7 @@ bool SyncAppServiceBuilders(RuntimeHolder* holder) {
       const int cross = std::max(
           1, static_cast<int>(AttrNumber(builder, "crossAxisCount", 2.0)));
       if (cross != builder->builder_synced_cross_axis_count) {
-        auto* update = reinterpret_cast<BuilderUpdateIntFn>(FindCallback(
-            holder->ffi_table, kGridBuilderUpdateCrossAxisCountHash));
+        auto* update = cb.grid_builder_update_cross_axis_count;
         if (update != nullptr) {
           update(builder_widget, cross);
           builder->builder_cross_axis_count = cross;
@@ -394,8 +326,7 @@ bool SyncAppServiceBuilders(RuntimeHolder* holder) {
       const float main_spacing =
           static_cast<float>(GridMainGap(builder));
       if (std::fabs(main_spacing - builder->builder_synced_main_spacing) > 0.01f) {
-        auto* update = reinterpret_cast<BuilderUpdateFloatFn>(FindCallback(
-            holder->ffi_table, kGridBuilderUpdateMainAxisSpacingHash));
+        auto* update = cb.grid_builder_update_main_axis_spacing;
         if (update != nullptr) {
           update(builder_widget, main_spacing);
           builder->builder_main_spacing = main_spacing;
@@ -407,8 +338,7 @@ bool SyncAppServiceBuilders(RuntimeHolder* holder) {
           static_cast<float>(GridCrossGap(builder));
       if (std::fabs(cross_spacing - builder->builder_synced_cross_spacing) >
           0.01f) {
-        auto* update = reinterpret_cast<BuilderUpdateFloatFn>(FindCallback(
-            holder->ffi_table, kGridBuilderUpdateCrossAxisSpacingHash));
+        auto* update = cb.grid_builder_update_cross_axis_spacing;
         if (update != nullptr) {
           update(builder_widget, cross_spacing);
           builder->builder_cross_spacing = cross_spacing;
@@ -420,8 +350,7 @@ bool SyncAppServiceBuilders(RuntimeHolder* holder) {
           AttrNumber(builder, "maxCrossAxisExtent", 0.0));
       if (std::fabs(max_extent - builder->builder_synced_max_cross_extent) >
           0.01f) {
-        auto* update = reinterpret_cast<BuilderUpdateFloatFn>(FindCallback(
-            holder->ffi_table, kGridBuilderUpdateMaxCrossAxisExtentHash));
+        auto* update = cb.grid_builder_update_max_cross_axis_extent;
         if (update != nullptr) {
           update(builder_widget, max_extent);
           builder->builder_max_cross_extent = max_extent;
@@ -434,8 +363,7 @@ bool SyncAppServiceBuilders(RuntimeHolder* holder) {
           static_cast<float>(AttrNumber(builder, "childHeight", 0.0));
       if (std::fabs(child_height - builder->builder_synced_child_height) >
           0.01f) {
-        auto* update = reinterpret_cast<BuilderUpdateFloatFn>(FindCallback(
-            holder->ffi_table, kListBuilderUpdateChildHeightHash));
+        auto* update = cb.list_builder_update_child_height;
         if (update != nullptr) {
           update(builder_widget, child_height);
           builder->builder_child_height = child_height;
@@ -451,9 +379,8 @@ bool SyncAppServiceBuilders(RuntimeHolder* holder) {
     const uint32_t background =
         builder->style.has_background ? builder->style.background : 0u;
     if (background != builder->builder_synced_background) {
-      auto* update = reinterpret_cast<BuilderUpdateColorFn>(FindCallback(
-          holder->ffi_table, grid ? kGridBuilderUpdateBackgroundColorHash
-                                  : kListBuilderUpdateBackgroundColorHash));
+      auto* update = grid ? cb.grid_builder_update_background_color
+                          : cb.list_builder_update_background_color;
       if (update != nullptr) {
         update(builder_widget, background);
         builder->builder_background = background;
@@ -489,9 +416,8 @@ bool SyncAppServiceBuilders(RuntimeHolder* holder) {
       const int declared_index = static_cast<int>(
           AttrNumber(item, "index", static_cast<double>(index)));
       if (declared_index != index) {
-        auto* update_index = reinterpret_cast<BuilderUpdateIntFn>(FindCallback(
-            holder->ffi_table, grid ? kGridBuilderItemUpdateIndexHash
-                                    : kListBuilderItemUpdateIndexHash));
+        auto* update_index = grid ? cb.grid_builder_item_update_index
+                                  : cb.list_builder_item_update_index;
         if (update_index != nullptr) {
           update_index(Dart_HandleFromPersistent(item_handle->second),
                        declared_index);
@@ -519,9 +445,8 @@ bool SyncAppServiceBuilders(RuntimeHolder* holder) {
     for (int index : removed) {
       auto item = builder->builder_items.find(index);
       if (item == builder->builder_items.end()) continue;
-      auto* remove = reinterpret_cast<BuilderMutateChildFn>(FindCallback(
-          holder->ffi_table, grid ? kGridBuilderRemoveChildHash
-                                  : kListBuilderRemoveChildHash));
+      auto* remove =
+          grid ? cb.grid_builder_remove_child : cb.list_builder_remove_child;
       if (remove != nullptr) {
         remove(builder_widget, Dart_HandleFromPersistent(item->second));
       }
@@ -537,10 +462,8 @@ bool SyncAppServiceBuilders(RuntimeHolder* holder) {
     if (content_updates > 0) {
       // Hand Flutter one consistent item list; this is the callback that makes
       // the rebuilt item widgets visible to the sliver.
-      auto* update_children = reinterpret_cast<BuilderUpdateChildrenFn>(
-          FindCallback(holder->ffi_table, grid
-                                                ? kGridBuilderUpdateChildrenHash
-                                                : kListBuilderUpdateChildrenHash));
+      auto* update_children = grid ? cb.grid_builder_update_children
+                                   : cb.list_builder_update_children;
       if (update_children != nullptr) {
         std::vector<Dart_Handle> handles;
         handles.reserve(builder->builder_items.size());

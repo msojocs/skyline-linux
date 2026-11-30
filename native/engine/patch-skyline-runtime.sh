@@ -186,7 +186,7 @@ config_block = (
     f"{config_begin}\n"
     f"config(\"skyline_runtime_config\") {{\n"
     f"  defines = [ \"SKYLINE_EMBEDDED=1\" ]\n"
-    f"  include_dirs = [ \"skyline_runtime/include\" ]\n"
+    f"  include_dirs = [ \"skyline_runtime\", \"skyline_runtime/include\" ]\n"
     f"}}\n"
     f"{config_end}\n"
 )

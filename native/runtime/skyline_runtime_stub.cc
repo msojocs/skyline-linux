@@ -16,8 +16,9 @@
 //   * return types MUST match the Dart `lookupFunction` native signature,
 //     because the value is read from a specific register / struct-return slot.
 //
-// Keep the export list in sync with `spec/kernel-symbols.json`; the
-// `skyline-runtime` test checks it.
+// `SKYLINE_FFI_CHECK(Name)` after each export compares its signature with the
+// lookupFunction type recorded in `spec/kernel-symbols.json`
+// (ffi/skyline_ffi_exports.hh); test/ffi.test.js makes sure none is missing.
 #include "internal/skyline_runtime_module.hh"
 
 // Fingerprint of the runtime sources compiled into this binary.  The engine
@@ -115,36 +116,44 @@ SKYLINE_EXPORT extern "C" intptr_t InitDartAPIDLSkyline(void* data) {
 #endif
 #endif
 }
+SKYLINE_FFI_CHECK(InitDartAPIDLSkyline);
 
 SKYLINE_EXPORT extern "C" intptr_t AllocateFfiTable() {
   auto* table = new FfiTable();
   return AsHandle(table);
 }
+SKYLINE_FFI_CHECK(AllocateFfiTable);
 
 SKYLINE_EXPORT extern "C" void Register(void* table_ptr, int32_t hash, void* function) {
   auto* table = static_cast<FfiTable*>(table_ptr);
-  if (table == nullptr || table->count >= 4096) {
-    return;
-  }
-  table->entries[table->count++] = FfiEntry{static_cast<uint32_t>(hash), function};
+  if (table == nullptr) return;
+  const uint32_t key = static_cast<uint32_t>(hash);
+  if (!table->entries.emplace(key, function).second) return;
+#ifdef SKYLINE_EMBEDDED
+  table->callbacks.Set(key, function);
+#endif
 }
+SKYLINE_FFI_CHECK(Register);
 
 SKYLINE_EXPORT extern "C" intptr_t RuntimeHolderSetFfiTable(void* holder_ptr, void* table_ptr) {
   HolderOrFallback(holder_ptr)->ffi_table = static_cast<FfiTable*>(table_ptr);
   return 0;
 }
+SKYLINE_FFI_CHECK(RuntimeHolderSetFfiTable);
 
 SKYLINE_EXPORT extern "C" intptr_t CreateRuntimeHolder() {
   auto* holder = new RuntimeHolder();
   g_known_holders.push_back(holder);
   return AsHandle(holder);
 }
+SKYLINE_FFI_CHECK(CreateRuntimeHolder);
 
 SKYLINE_EXPORT extern "C" intptr_t ShareRuntimeFromRuntimeShell(void* holder_ptr, void* /*holder_object*/) {
   auto* runtime = new Runtime();
   runtime->holder = HolderOrFallback(holder_ptr);
   return AsHandle(runtime);
 }
+SKYLINE_FFI_CHECK(ShareRuntimeFromRuntimeShell);
 
 SKYLINE_EXPORT extern "C" intptr_t CreateWindow(
     void* /*runtime_ptr*/, int32_t id, void* /*ffi_table_ptr*/,
@@ -158,6 +167,7 @@ SKYLINE_EXPORT extern "C" intptr_t CreateWindow(
   window->id = id;
   return AsHandle(window);
 }
+SKYLINE_FFI_CHECK(CreateWindow);
 
 SKYLINE_EXPORT extern "C" intptr_t CreateEmptyWindow(
     void* /*runtime_ptr*/, int32_t id, void* /*ffi_table_ptr*/,
@@ -166,6 +176,7 @@ SKYLINE_EXPORT extern "C" intptr_t CreateEmptyWindow(
   window->id = id;
   return AsHandle(window);
 }
+SKYLINE_FFI_CHECK(CreateEmptyWindow);
 
 SKYLINE_EXPORT extern "C" void SetCurrentDartIsolate(void* holder_ptr) {
   RuntimeHolder* holder = HolderOrFallback(holder_ptr);
@@ -174,17 +185,12 @@ SKYLINE_EXPORT extern "C" void SetCurrentDartIsolate(void* holder_ptr) {
   g_isolate = Dart_CurrentIsolate();
 #endif
 }
+SKYLINE_FFI_CHECK(SetCurrentDartIsolate);
 
-void* FindCallback(FfiTable* table, uint32_t hash) {
-  if (table == nullptr) {
-    return nullptr;
-  }
-  for (uint32_t i = 0; i < table->count; ++i) {
-    if (table->entries[i].hash == hash) {
-      return table->entries[i].function;
-    }
-  }
-  return nullptr;
+void* FindCallback(const FfiTable* table, uint32_t hash) {
+  if (table == nullptr) return nullptr;
+  const auto found = table->entries.find(hash);
+  return found == table->entries.end() ? nullptr : found->second;
 }
 
 #ifdef SKYLINE_EMBEDDED
@@ -216,7 +222,7 @@ SKYLINE_EXPORT extern "C" void NotifyFlutterReady(void* holder_ptr) {
             "NotifyFlutterReady: RunApplication not registered");
   }
 }
-
+SKYLINE_FFI_CHECK(NotifyFlutterReady);
 
 // ---------------------------------------------------------------------------
 // Logging
@@ -227,22 +233,27 @@ SKYLINE_EXPORT extern "C" void LogVerbose(void* tag, void* message) {
   LogTwo(skyline::log::Level::kDebug, "skyline-runtime:V",
          static_cast<SkylineHandle>(tag), static_cast<SkylineHandle>(message));
 }
+SKYLINE_FFI_CHECK(LogVerbose);
 SKYLINE_EXPORT extern "C" void LogDebug(void* tag, void* message) {
   LogTwo(skyline::log::Level::kDebug, "skyline-runtime:D",
          static_cast<SkylineHandle>(tag), static_cast<SkylineHandle>(message));
 }
+SKYLINE_FFI_CHECK(LogDebug);
 SKYLINE_EXPORT extern "C" void LogInfo(void* tag, void* message) {
   LogTwo(skyline::log::Level::kInfo, "skyline-runtime:I",
          static_cast<SkylineHandle>(tag), static_cast<SkylineHandle>(message));
 }
+SKYLINE_FFI_CHECK(LogInfo);
 SKYLINE_EXPORT extern "C" void LogWarning(void* tag, void* message) {
   LogTwo(skyline::log::Level::kWarning, "skyline-runtime:W",
          static_cast<SkylineHandle>(tag), static_cast<SkylineHandle>(message));
 }
+SKYLINE_FFI_CHECK(LogWarning);
 SKYLINE_EXPORT extern "C" void LogError(void* tag, void* message) {
   LogTwo(skyline::log::Level::kError, "skyline-runtime:E",
          static_cast<SkylineHandle>(tag), static_cast<SkylineHandle>(message));
 }
+SKYLINE_FFI_CHECK(LogError);
 
 // ---------------------------------------------------------------------------
 // Input / routing platform channels
@@ -350,6 +361,7 @@ SKYLINE_EXPORT extern "C" void HandleMouseEvent(void* /*runtime_ptr*/,
       mouse->type != nullptr ? mouse->type : "?", mouse->client_x,
       mouse->client_y, mouse->screen_x, mouse->screen_y);
 }
+SKYLINE_FFI_CHECK(HandleMouseEvent);
 
 SKYLINE_EXPORT extern "C" void HandleTouchEvent(void* /*runtime_ptr*/,
                                                 void* event) {
@@ -367,6 +379,7 @@ SKYLINE_EXPORT extern "C" void HandleTouchEvent(void* /*runtime_ptr*/,
           first != nullptr ? first->client_x : 0.0,
           first != nullptr ? first->client_y : 0.0);
 }
+SKYLINE_FFI_CHECK(HandleTouchEvent);
 
 #ifdef SKYLINE_EMBEDDED
 SKYLINE_EXPORT extern "C" void HandleNativeViewPointerEvent(
@@ -389,11 +402,13 @@ SKYLINE_EXPORT extern "C" void HandleNativeViewPointerEvent(
           pointer->delta_y, pointer->pressure,
           static_cast<long>(pointer->time_stamp_microseconds));
 }
+SKYLINE_FFI_CHECK(HandleNativeViewPointerEvent);
 #else
 // Native views only exist in the embedded runtime; keep the export for the
 // standalone DL-only library.
 SKYLINE_EXPORT extern "C" void HandleNativeViewPointerEvent(
     void* /*runtime_ptr*/, int64_t /*view_id*/, void* /*event*/) {}
+SKYLINE_FFI_CHECK(HandleNativeViewPointerEvent);
 #endif
 
 SKYLINE_EXPORT extern "C" void HandlePageRoute(void* /*runtime_ptr*/,
@@ -420,6 +435,7 @@ SKYLINE_EXPORT extern "C" void HandlePageRoute(void* /*runtime_ptr*/,
   appservice::EmitJsonEvent(json);
 #endif
 }
+SKYLINE_FFI_CHECK(HandlePageRoute);
 
 #ifdef SKYLINE_EMBEDDED
 // Called by the Dart route when a gesture-driven pop starts/finishes.  The
@@ -472,6 +488,7 @@ SKYLINE_EXPORT extern "C" void NotifyNavigateBackByGesture(
           window_id, page_id);
 #endif
 }
+SKYLINE_FFI_CHECK(NotifyNavigateBackByGesture);
 
 SKYLINE_EXPORT extern "C" void NotifyNavigateBackDoneByGesture(
     void* /*runtime_ptr*/, void* window_ptr, int32_t page_id) {
@@ -489,12 +506,14 @@ SKYLINE_EXPORT extern "C" void NotifyNavigateBackDoneByGesture(
   appservice::EmitJsonEvent(buffer);
 #endif
 }
+SKYLINE_FFI_CHECK(NotifyNavigateBackDoneByGesture);
 
 SKYLINE_EXPORT extern "C" void HandlePageRouteDone(void* /*runtime_ptr*/,
                                                    int32_t page_id) {
   if (!SKY_LOG_ENABLED(kDebug)) return;
   SKY_LOG(kDebug, kLogRuntime, "HandlePageRouteDone: pageId=%d", page_id);
 }
+SKYLINE_FFI_CHECK(HandlePageRouteDone);
 
 SKYLINE_EXPORT extern "C" void NotifyUserGestureInProgressChange(
     void* /*runtime_ptr*/, void* name, uint8_t in_progress) {
@@ -503,6 +522,7 @@ SKYLINE_EXPORT extern "C" void NotifyUserGestureInProgressChange(
   SKY_LOG(kDebug, kLogRuntime, "NotifyUserGestureInProgressChange: %s=%d",
           text != nullptr ? text : "?", static_cast<int>(in_progress));
 }
+SKYLINE_FFI_CHECK(NotifyUserGestureInProgressChange);
 
 // ---------------------------------------------------------------------------
 // Feature toggles
@@ -514,12 +534,15 @@ SKYLINE_EXPORT extern "C" uint8_t GetFeatureToggle(const char* feature) {
   (void)feature;
   return 0;
 }
+SKYLINE_FFI_CHECK(GetFeatureToggle);
 
 // ---------------------------------------------------------------------------
 // Generic void exports (arguments ignored)
 // ---------------------------------------------------------------------------
 
-#define SKYLINE_VOID_STUB(name) SKYLINE_EXPORT extern "C" void name(...) {}
+#define SKYLINE_VOID_STUB(name)               \
+  SKYLINE_EXPORT extern "C" void name(...) {} \
+  SKYLINE_FFI_CHECK(name);
 
 // clang-format off
 SKYLINE_VOID_STUB(BorderPaint)
@@ -582,7 +605,9 @@ SKYLINE_VOID_STUB(YogaTriggerIntersectionObservers)
 // Generic pointer exports (no layout/paint state yet)
 // ---------------------------------------------------------------------------
 
-#define SKYLINE_PTR_STUB(name) SKYLINE_EXPORT extern "C" intptr_t name(...) { return 0; }
+#define SKYLINE_PTR_STUB(name)                               \
+  SKYLINE_EXPORT extern "C" intptr_t name(...) { return 0; } \
+  SKYLINE_FFI_CHECK(name);
 
 // clang-format off
 SKYLINE_PTR_STUB(GridViewMountChild)
@@ -599,6 +624,7 @@ SKYLINE_PTR_STUB(ScrollViewMountChild)
 SKYLINE_EXPORT extern "C" void* GetSplashCacheImage(...) {
   return nullptr;  // no splash cache in the stub runtime
 }
+SKYLINE_FFI_CHECK(GetSplashCacheImage);
 
 // ---------------------------------------------------------------------------
 // Scalar / struct returns
@@ -610,6 +636,7 @@ SKYLINE_EXPORT extern "C" double AdjustDecelerationVelocity(
   // later milestone.
   return velocity;
 }
+SKYLINE_FFI_CHECK(AdjustDecelerationVelocity);
 
 SKYLINE_EXPORT extern "C" int32_t ShouldAcceptGesture(void* /*runtime*/,
                                                      int32_t handler_id) {
@@ -617,6 +644,7 @@ SKYLINE_EXPORT extern "C" int32_t ShouldAcceptGesture(void* /*runtime*/,
   // `worklet:should-accept-gesture` is not replayed: accept the recognizer.
   return 1;
 }
+SKYLINE_FFI_CHECK(ShouldAcceptGesture);
 
 #ifdef SKYLINE_EMBEDDED
 namespace {
@@ -715,14 +743,17 @@ SKYLINE_EXPORT extern "C" int32_t ShouldGestureResponse(
   SKY_LOG(kDebug, kLogRuntime, "ShouldGestureResponse: %d -> 1", handler_id);
   return 1;
 }
+SKYLINE_FFI_CHECK(ShouldGestureResponse);
 
 SKYLINE_EXPORT extern "C" uint8_t LayoutParagraphHitTestChildren(...) {
   return 0;
 }
+SKYLINE_FFI_CHECK(LayoutParagraphHitTestChildren);
 
 SKYLINE_EXPORT extern "C" SkylineLayoutSize LayoutParagraphPerformLayout(...) {
   return SkylineLayoutSize{0.0, 0.0};
 }
+SKYLINE_FFI_CHECK(LayoutParagraphPerformLayout);
 
 SKYLINE_EXPORT extern "C" SkylineDryLayoutResult YogaCalculateDryLayout(
     intptr_t /*nodeAddress*/, double maxWidth, double maxHeight) {
@@ -733,6 +764,7 @@ SKYLINE_EXPORT extern "C" SkylineDryLayoutResult YogaCalculateDryLayout(
   return SkylineDryLayoutResult{0.0f, 0.0f};
 #endif
 }
+SKYLINE_FFI_CHECK(YogaCalculateDryLayout);
 
 namespace {
 
@@ -768,6 +800,7 @@ void AppendHeroRect(std::string* json, const char* name,
 SKYLINE_EXPORT extern "C" void YogaCalculateLayout(intptr_t /*nodeAddress*/,
                                                    double /*maxWidth*/,
                                                    double /*maxHeight*/) {}
+SKYLINE_FFI_CHECK(YogaCalculateLayout);
 #endif
 
 // Dart's `SkylineHero` calls this while a route transition (push, pop or a
@@ -820,3 +853,4 @@ SKYLINE_EXPORT extern "C" SkylineNativeRect HandleHeroOnFrame(
 #endif
   return result;
 }
+SKYLINE_FFI_CHECK(HandleHeroOnFrame);
