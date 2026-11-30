@@ -11,8 +11,9 @@
 // hooks are still used on a best-effort basis after the warning.
 function createSdkCompat(log) {
   // Base library versions the bridge was verified against: the vendor library
-  // of the pinned DevTools (WXLIB_VERSION in native/engine/REVISION).
-  const VERIFIED_VERSIONS = ['2.25.3'];
+  // of the pinned DevTools (WXLIB_VERSION in native/engine/REVISION) and the
+  // versions the awesome-skyline examples ran on in the real DevTools.
+  const VERIFIED_VERSIONS = ['2.25.3', '3.16.2', '3.17.6', '3.18.1'];
   // DevTools message command that answers createWindow
   // (SKYLINE_CREATE_WINDOW_RESPONSE).
   const CREATE_WINDOW_RESPONSE = 'SAC6';

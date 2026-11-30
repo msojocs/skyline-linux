@@ -213,7 +213,8 @@ test('bootstrap: an unverified base library version is reported once', () => {
   assert.equal(sandbox.__skylineDebug.sdk.verified, false);
   assert.deepEqual(warningsOf(logs), [
     'base library 3.13.0 is not verified with the Skyline bridge ' +
-      '(verified: 2.25.3); missing hooks: appFrame, messager, instanceWindow',
+      '(verified: 2.25.3, 3.16.2, 3.17.6, 3.18.1); missing hooks: appFrame, ' +
+      'messager, instanceWindow',
   ]);
 });
 
