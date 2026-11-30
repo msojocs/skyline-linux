@@ -1,5 +1,5 @@
 function installWorkletCore(ctx) {
-  const { state, api, log } = ctx;
+  const { state, api, scheduler, log } = ctx;
   const { workletEventHandlers, workletMappers } = state;
 
   // The miniprogram SDK builds worklets with `module.createWorklet(fn)()`,
@@ -59,7 +59,7 @@ function installWorkletCore(ctx) {
         }
         notify();
         if (!finished) {
-          setTimeout(tick, 16);
+          scheduler.requestFrame(tick);
           return;
         }
         animation = null;
@@ -71,7 +71,7 @@ function installWorkletCore(ctx) {
           }
         }
       };
-      setTimeout(tick, 16);
+      scheduler.requestFrame(tick);
     }
     return {
       get value() { return current; },

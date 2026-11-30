@@ -1,5 +1,5 @@
 function installShellPrototype(ctx) {
-  const { native, state, api, log } = ctx;
+  const { native, state, api, events, log } = ctx;
   const {
     rasterizedCallbacks, opsByWindow, windowSizes, attachedRoots,
     attachedRootStack,
@@ -110,6 +110,7 @@ function installShellPrototype(ctx) {
           normalized[2] > 0 && normalized[3] > 0) {
         windowSizes.set(windowId, { width: normalized[2], height: normalized[3] });
       }
+      events.emit('window-created', windowId);
       // Resolve the extension's createWindow promise immediately so it emits
       // requireRenderContext; the response gate holds CREATE_WINDOW_RESPONSE
       // until the app_sub_render frame is ready.
@@ -119,7 +120,8 @@ function installShellPrototype(ctx) {
         }
       }, 0);
       return created;
-    }],    ['destroyWindow', function (...args) {
+    }],
+    ['destroyWindow', function (...args) {
       // Match the official module: exactly one window id, and an unknown id is
       // an error rather than a silent no-op.  Number('x') is NaN, which the
       // official error message renders as 0.

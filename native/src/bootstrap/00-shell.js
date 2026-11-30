@@ -1,5 +1,5 @@
 function installShell(ctx) {
-  const { native, state, log } = ctx;
+  const { native, state, scheduler, log } = ctx;
   const { rasterizedCallbacks } = state;
   const shellCallbacks = ctx.shell.callbacks;
 
@@ -398,31 +398,26 @@ function installShell(ctx) {
       return false;
     }
   }
-  function ensureFramePump() {
-    if (state.framePumpTimer !== null || rasterizedCallbacks.size === 0 ||
-        !framePumpEligible()) {
-      return;
-    }
-    state.framePumpTimer = setInterval(() => {
-      const now = Date.now();
-      let active = false;
-      for (const [windowId, entry] of rasterizedCallbacks) {
-        if (now - entry.lastPresent > FRAME_PUMP_IDLE_MS) continue;
-        active = true;
-        try {
-          entry.callback({ window_id: windowId });
-        } catch (error) {
-          log.swallow('framePump.callback', error);
-        }
+  function replayRasterizedFrames(now) {
+    let active = false;
+    for (const [windowId, entry] of rasterizedCallbacks) {
+      if (now - entry.lastPresent > FRAME_PUMP_IDLE_MS) continue;
+      active = true;
+      try {
+        entry.callback({ window_id: windowId });
+      } catch (error) {
+        log.swallow('framePump.callback', error);
       }
-      if (!active) stopFramePump();
-    }, FRAME_PUMP_INTERVAL_MS);
+    }
+    return active;
+  }
+  scheduler.define('frames', FRAME_PUMP_INTERVAL_MS, replayRasterizedFrames);
+  function ensureFramePump() {
+    if (rasterizedCallbacks.size === 0 || !framePumpEligible()) return;
+    scheduler.wake('frames');
   }
   function stopFramePump() {
-    if (state.framePumpTimer !== null) {
-      clearInterval(state.framePumpTimer);
-      state.framePumpTimer = null;
-    }
+    scheduler.sleep('frames');
   }
 
   ctx.provide({

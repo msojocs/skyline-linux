@@ -1,32 +1,14 @@
 function installTail(ctx) {
-  const { state, api, log } = ctx;
-  const { liveContexts } = state;
+  const { api, scheduler, events, log } = ctx;
 
-  // The official PageContext applies each mutation immediately; our bridge
-  // batches ops until an explicit flush.  The miniprogram SDK does not call
-  // render()/flush() for ordinary setData updates, so coalesce them here.
-  const liveFlushTimer = setInterval(() => {
-    api.backfillHeroAttributes();
-    for (const context of liveContexts) {
-      if (context.rendered && context.ops.length > 0) {
-        try {
-          context.flush();
-        } catch (error) {
-          log.swallow('liveFlush', error);
-        }
-      }
-    }
-  }, 16);
-  if (liveFlushTimer && typeof liveFlushTimer.unref === 'function') {
-    liveFlushTimer.unref();
-  }
-
-  api.installWorkletUIModules();
-  const workletModuleTimer = setInterval(api.installWorkletUIModules, 100);
-  setTimeout(() => {
-    clearInterval(workletModuleTimer);
-    api.installWorkletUIModules();
-  }, 20000);
+  // The worklet UI module has to reach every realm the SDK runs worklets in,
+  // and the frames appear while windows and pages are created.  Retry the
+  // injection for a while after start-up and after each of those events.
+  const restartWorkletModules = scheduler.repeatFor('workletModules', 100,
+    20000, api.installWorkletUIModules);
+  events.on('window-created', restartWorkletModules);
+  events.on('page-context-created', restartWorkletModules);
+  restartWorkletModules();
 
   const gateInstalled = api.installCreateWindowResponseGate();
   log.info(`createWindow response gate installed=${gateInstalled}`);

@@ -9,7 +9,6 @@ function createBootstrapState() {
     renderContextPolling: false,
     // window id -> { callback, lastPresent } for the pageframe frame pump.
     rasterizedCallbacks: new Map(),
-    framePumpTimer: null,
 
     // -- live SkylineGlobal bridge --------------------------------------------
     nextBridgeTag: 0,
@@ -25,8 +24,9 @@ function createBootstrapState() {
     // queries resolve the viewport rect from the backend context's
     // clientWidth/clientHeight.
     windowSizes: new Map(),
-    // PageContexts whose initial render finished; incremental DOM mutations
-    // (setData -> class/style/attribute updates) are flushed on the next tick.
+    // PageContexts until release().  Once a context rendered, its incremental
+    // DOM mutations (setData -> class/style/attribute updates) wake the
+    // scheduler's `liveFlush` task.
     liveContexts: new Set(),
 
     // -- gesture handlers -----------------------------------------------------
@@ -41,7 +41,6 @@ function createBootstrapState() {
     workletEventHandlers: new Map(),
     workletMappers: new Map(),
     nextWorkletMapperId: 1,
-    workletMapperScheduled: false,
 
     // -- event registries -----------------------------------------------------
     // Scroll event callbacks registered by the builtin scroll-view component.

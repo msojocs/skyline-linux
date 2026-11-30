@@ -5,12 +5,15 @@
 //
 //   window  becomes the context's `window` (the DevTools page world)
 //   native  overrides merged into the native mock
+//   timers  'auto' (default) or 'manual', see fake-timers.js
 //
 // The returned sinks capture what the bootstrap registered with the addon;
-// `logs` collects every `native.log(message, level)` line.
+// `logs` collects every `native.log(message, level)` line and `timers`
+// controls the context's virtual clock and timer queue.
 
 const vm = require('node:vm');
 const { loadBootstrapSource } = require('./bootstrap-source');
+const { createFakeTimers } = require('./fake-timers');
 
 const bootstrapSource = loadBootstrapSource();
 
@@ -81,22 +84,18 @@ function loadBootstrap(options = {}) {
     },
     ...options.native,
   };
+  const timers = createFakeTimers({ mode: options.timers });
   const sandbox = {
     __skylineNative: native,
     console,
-    // Run scheduled work immediately: the bootstrap only uses timers for
-    // coalescing flushes and the setData render callback.
-    setTimeout(callback) { callback(); return 0; },
-    clearTimeout() {},
-    setInterval() { return { unref() {} }; },
-    clearInterval() {},
+    ...timers.globals,
   };
   if (options.window) sandbox.window = options.window;
   vm.createContext(sandbox);
   vm.runInContext(bootstrapSource, sandbox, { filename: 'bootstrap.js' });
   return {
     sandbox, sink, widgetSink, jsonSink, httpSink, httpCompletions, calls,
-    appliedOps, logs,
+    appliedOps, logs, timers,
   };
 }
 

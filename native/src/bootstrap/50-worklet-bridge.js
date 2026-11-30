@@ -1,5 +1,5 @@
 function installWorkletBridge(ctx) {
-  const { native, state, log } = ctx;
+  const { native, state, scheduler, log } = ctx;
   const {
     workletMappers, bridgeElements, attachedRoots, detachedPortals,
   } = state;
@@ -202,6 +202,8 @@ function installWorkletBridge(ctx) {
     }
   }
 
+  // Scheduler task: returns true while a mapper is still waiting for its
+  // selector to resolve.
   function runWorkletMappers() {
     let pending = false;
     for (const entry of Array.from(workletMappers.values())) {
@@ -209,16 +211,12 @@ function installWorkletBridge(ctx) {
       executeWorkletMapper(entry);
       if (entry.dirty) pending = true;
     }
-    if (pending) scheduleWorkletMapperFrame();
+    return pending;
   }
+  scheduler.define('workletMappers', 16, runWorkletMappers);
 
   function scheduleWorkletMapperFrame() {
-    if (state.workletMapperScheduled) return;
-    state.workletMapperScheduled = true;
-    setTimeout(() => {
-      state.workletMapperScheduled = false;
-      runWorkletMappers();
-    }, 16);
+    scheduler.wake('workletMappers');
   }
 
   function stopWorkletMapper(mapperId) {
@@ -267,19 +265,19 @@ function installWorkletBridge(ctx) {
           frame = windowId;
         }
         if (typeof frame !== 'function') return 0;
-        return setTimeout(() => {
+        return scheduler.requestFrame(() => {
           try {
             frame(Date.now());
           } catch (error) {
             log.swallow('worklet.requestFrame', error);
           }
-        }, 16);
+        });
       },
       cancelFrame(windowId, frameId) {
         const id = typeof windowId === 'number' && frameId === undefined
           ? windowId
           : frameId;
-        if (id) clearTimeout(id);
+        if (id) scheduler.cancelFrame(id);
       },
       scrollTo() {},
       snapshotChangeMode() {},

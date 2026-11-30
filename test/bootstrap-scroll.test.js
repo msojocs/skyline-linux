@@ -722,7 +722,7 @@ test('bootstrap: worklet mappers drive applyAnimatedStyle updates', () => {
     return values[values.length - 1];
   };
   assert.match(styleOf(other), /opacity: 0?\.5;/, 'scoped target updates');
-  // The scoped mapper runs while the harness' synchronous setTimeout is still
+  // The scoped mapper runs while the harness' auto-draining timers are still
   // inside startMapper (before addAnimatedStyle assigns the owner), so the
   // sibling may carry the initial opacity; what matters is that later updates
   // no longer reach it.

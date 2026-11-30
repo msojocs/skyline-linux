@@ -1,9 +1,41 @@
 function installPageContext(ctx) {
-  const { native, state, api, log } = ctx;
+  const { native, state, api, scheduler, events, log } = ctx;
   const {
     compiledStyleSheets, liveContexts, attachedRoots, appBarRoots,
     attachedRootStack, detachedPortals,
   } = state;
+
+  // The official PageContext applies each mutation immediately; our bridge
+  // batches ops until an explicit flush.  The miniprogram SDK does not call
+  // render()/flush() for ordinary setData updates, so every op a rendered
+  // context records wakes this task, which coalesces them into one batch.
+  function flushLiveContexts() {
+    api.backfillHeroAttributes();
+    for (const context of liveContexts) {
+      if (context.rendered && context.ops.length > 0) {
+        try {
+          context.flush();
+        } catch (error) {
+          log.swallow('liveFlush', error);
+        }
+      }
+    }
+    return false;
+  }
+  scheduler.define('liveFlush', 16, flushLiveContexts);
+
+  // The context's op buffer.  BridgeElements push into the same array, so the
+  // wake-up lives on its `push`.
+  function liveOps(context) {
+    const ops = [];
+    Object.defineProperty(ops, 'push', {
+      value(...items) {
+        if (context.rendered) scheduler.wake('liveFlush');
+        return Array.prototype.push.apply(this, items);
+      },
+    });
+    return ops;
+  }
 
   class BridgePageContext {
     constructor(id, windowId, featureFlags) {
@@ -17,7 +49,7 @@ function installPageContext(ctx) {
       // Sharing one per-window buffer mixed the page and app-bar trees in the
       // same batch, so the native replay could not tell which root a batch
       // belonged to and materialised the app bar as an extra page route.
-      this.ops = [];
+      this.ops = liveOps(this);
       this.sent = false;
       this.flushing = false;
       this.flushTimer = null;
@@ -34,6 +66,7 @@ function installPageContext(ctx) {
       this.ops.push({ op: 'createContext', id, windowId,
                       flags: this.featureFlags });
       log.info(`PageContext(${id}) window=${windowId}`);
+      events.emit('page-context-created', this);
     }
     createElement(tag, name) {
       const node = new api.BridgeElement(tag, name, this.ops, this.windowId);
@@ -133,6 +166,9 @@ function installPageContext(ctx) {
       this.ops.push({ op: 'startRender' });
       this.rendered = true;
       this.flush();
+      // One more live flush picks up share-element data that settles right
+      // after the first render (see backfillHeroAttributes).
+      scheduler.wake('liveFlush');
       if (typeof callback === 'function') setTimeout(callback, 0);
     }
     setAsTab() {

@@ -1,5 +1,5 @@
 function installConsoleFilter(ctx) {
-  const { state, log } = ctx;
+  const { state, scheduler, events, log } = ctx;
 
   // The DevTools simulator does not implement Skyline native views (map,
   // canvas, video, camera).  The mini-program base library reports that
@@ -9,9 +9,12 @@ function installConsoleFilter(ctx) {
   // error; keep it out of the simulator console while forwarding every other
   // error unchanged.  The render context is an `app_sub_render` iframe and its
   // console object may be replaced when the frame reloads, so re-check the
-  // context frames periodically and re-wrap only when the marker is gone.
+  // context frames for a while after start-up and after every window or page
+  // context creation, re-wrapping only when the marker is gone.
   const DEVTOOLS_NATIVE_VIEW_NOTICE =
     '开发者工具暂未支持 Skyline 下的 canvas 组件调试';
+  const FILTER_RETRY_MS = 250;
+  const FILTER_RETRY_WINDOW_MS = 20000;
 
   function contextFrameMaps() {
     const globals = [];
@@ -83,10 +86,9 @@ function installConsoleFilter(ctx) {
     }
   }
 
-  installConsoleNoticeFilters();
-  const consoleNoticeFilterTimer = setInterval(installConsoleNoticeFilters, 250);
-  if (consoleNoticeFilterTimer &&
-      typeof consoleNoticeFilterTimer.unref === 'function') {
-    consoleNoticeFilterTimer.unref();
-  }
+  const restartConsoleNoticeFilters = scheduler.repeatFor('consoleFilter',
+    FILTER_RETRY_MS, FILTER_RETRY_WINDOW_MS, installConsoleNoticeFilters);
+  events.on('window-created', restartConsoleNoticeFilters);
+  events.on('page-context-created', restartConsoleNoticeFilters);
+  restartConsoleNoticeFilters();
 }

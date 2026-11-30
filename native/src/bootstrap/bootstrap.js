@@ -11,6 +11,9 @@
 //   provide  publishes an installer's exports into `api`
 //   log      createBootstrapLog(): info/warn/debug lines and `swallow` for
 //            errors the bootstrap absorbs instead of throwing into the SDK
+//   scheduler createFramePump(): the one on-demand pump for recurring work
+//            (frame replay, live flush, mappers, animation frames, retries)
+//   events   createEventBus(): lifecycle events between the parts
 function runSkylineBootstrap(native) {
   if (!native) throw new Error('native Skyline bridge is missing');
   const ctx = createBootstrapContext(native);
@@ -32,9 +35,12 @@ function runSkylineBootstrap(native) {
 
 function createBootstrapContext(native) {
   const api = Object.create(null);
+  const log = createBootstrapLog(native);
   return {
     native,
-    log: createBootstrapLog(native),
+    log,
+    scheduler: createFramePump(log),
+    events: createEventBus(log),
     state: createBootstrapState(),
     shell: { callbacks: Object.create(null) },
     api,
