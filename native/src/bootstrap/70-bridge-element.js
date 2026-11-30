@@ -6,6 +6,7 @@ function installBridgeElement(ctx) {
     heroElements, refresherPullingCallbacks, refresherWillRefreshCallbacks,
     refresherRefreshCallbacks, refresherRestoreCallbacks,
     refresherAbortCallbacks, refresherStatusCallbacks, bridgeElements,
+    builderBuildChildCallbacks, builderDisposeChildCallbacks,
   } = state;
 
   class BridgeElement {
@@ -510,6 +511,22 @@ function installBridgeElement(ctx) {
         refresherStatusCallbacks.delete(this.viewTag);
       }
     }
+    // list-builder / grid-builder: the component creates the item subtree
+    // for an index the native builder requests, and removes it on dispose.
+    onBuildChild(callback) {
+      if (typeof callback === 'function') {
+        builderBuildChildCallbacks.set(this.viewTag, callback);
+      } else {
+        builderBuildChildCallbacks.delete(this.viewTag);
+      }
+    }
+    onDisposeChild(callback) {
+      if (typeof callback === 'function') {
+        builderDisposeChildCallbacks.set(this.viewTag, callback);
+      } else {
+        builderDisposeChildCallbacks.delete(this.viewTag);
+      }
+    }
     setIntersectionListener(options, callback) {
       if (this._intersection && typeof native.removeIntersectionObserver === 'function') {
         native.removeIntersectionObserver(this.windowId, this.viewTag,
@@ -554,6 +571,8 @@ function installBridgeElement(ctx) {
       refresherRestoreCallbacks.delete(this.viewTag);
       refresherAbortCallbacks.delete(this.viewTag);
       refresherStatusCallbacks.delete(this.viewTag);
+      builderBuildChildCallbacks.delete(this.viewTag);
+      builderDisposeChildCallbacks.delete(this.viewTag);
       if (this._intersection && typeof native.removeIntersectionObserver === 'function') {
         native.removeIntersectionObserver(this.windowId, this.viewTag,
                                           this._intersection.uniqueId);

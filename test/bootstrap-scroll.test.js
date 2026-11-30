@@ -814,6 +814,30 @@ test('bootstrap: share-element hero frames reach the onFrame worklet', () => {
   assert.equal(sandbox.__skylineDebug.heroFrameEvents.length, 1);
 });
 
+test('bootstrap: builder item requests reach the onBuildChild registrations', () => {
+  // The base library's list-builder / grid-builder creates an item subtree
+  // only when the native builder asks for its index, through callbacks it
+  // registers on the backend element.
+  const { sandbox, jsonSink } = loadBootstrap();
+  const context = new sandbox.SkylineGlobal.PageContext(4, 4);
+  const builder = context.createElement('empty', 'listbuilder');
+  const built = [];
+  const disposed = [];
+  builder.onBuildChild((index) => built.push(index));
+  builder.onDisposeChild((index) => disposed.push(index));
+  jsonSink.value(JSON.stringify({ type: 'builderBuildChild', nodeId: builder.viewTag, index: 3 }));
+  jsonSink.value(JSON.stringify({ type: 'builderDisposeChild', nodeId: builder.viewTag, index: 0 }));
+  // Other builders' requests do not reach this element.
+  jsonSink.value(JSON.stringify({ type: 'builderBuildChild', nodeId: builder.viewTag + 1, index: 7 }));
+  assert.deepEqual(built, [3]);
+  assert.deepEqual(disposed, [0]);
+  assert.equal(sandbox.__skylineDebug.builderEvents.length, 3);
+
+  builder.onBuildChild(null);
+  jsonSink.value(JSON.stringify({ type: 'builderBuildChild', nodeId: builder.viewTag, index: 4 }));
+  assert.deepEqual(built, [3], 'a cleared registration is not called');
+});
+
 test('bootstrap: share-element props are backfilled from component data', () => {
   // glass-easel runs the builtin component's property observers before its
   // backend element exists, so `transition-on-gesture`/`rect-tween-type`/

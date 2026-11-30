@@ -121,6 +121,10 @@ struct NodeBuilder {
   std::unordered_map<int, Dart_PersistentHandle> items;
   std::unordered_map<int, DomNode*> item_nodes;
   std::unordered_set<int> pending;
+  // Indexes asked of JS (`builderBuildChild`) whose item node has not arrived
+  // yet, and indexes Flutter disposed whose node JS has not removed yet.
+  std::unordered_set<int> requested;
+  std::unordered_set<int> disposed;
   // Last synced metadata and content signature, used for fine-grained updates.
   int synced_child_count = 0;
   float synced_child_height = 0.0f;

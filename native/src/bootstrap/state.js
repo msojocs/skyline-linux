@@ -77,6 +77,12 @@ function createBootstrapState() {
     refresherRestoreCallbacks: new Map(),
     refresherAbortCallbacks: new Map(),
     refresherStatusCallbacks: new Map(),
+    // list-builder / grid-builder item callbacks (`onBuildChild` /
+    // `onDisposeChild`): the native builder asks JS for the item subtree of an
+    // index and reports the items Flutter disposed.
+    builderBuildChildCallbacks: new Map(),
+    builderDisposeChildCallbacks: new Map(),
+    builderEvents: [],
     nextIntersectionId: 0,
     // All mirrored backend elements by view tag (native events carry the tag).
     bridgeElements: new Map(),

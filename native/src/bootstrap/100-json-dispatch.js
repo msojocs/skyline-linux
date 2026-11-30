@@ -4,7 +4,8 @@ function installJsonDispatch(ctx) {
     workletEventHandlers, intersectionEvents, selectionEvents,
     navigateBackIntercepts, accessibilityEvents, snapshotEvents,
     userGestureEvents, heroFrameEvents, bridgeElements, runtimeTouchCallbacks,
-    attachedRoots, attachedRootStack, lastTouchPoint,
+    attachedRoots, attachedRootStack, lastTouchPoint, builderEvents,
+    builderBuildChildCallbacks, builderDisposeChildCallbacks,
   } = state;
   const shellCallbacks = ctx.shell.callbacks;
 
@@ -161,6 +162,23 @@ function installJsonDispatch(ctx) {
         } catch (error) {
           log.info(`hero frame worklet failed: ${error && error.message}`);
         }
+      }
+      return;
+    }
+    // A list/grid builder needs the item subtree of `index` (or Flutter
+    // disposed it).  The component's callback updates its displayList, and
+    // the resulting ops reach the runtime through the live flush.
+    if (event.type === 'builderBuildChild' || event.type === 'builderDisposeChild') {
+      builderEvents.push(event);
+      if (builderEvents.length > 240) builderEvents.shift();
+      const callbacks = event.type === 'builderBuildChild'
+        ? builderBuildChildCallbacks : builderDisposeChildCallbacks;
+      const callback = callbacks.get(tag);
+      if (typeof callback !== 'function') return;
+      try {
+        callback(Number(event.index) || 0);
+      } catch (error) {
+        log.info(`${event.type} callback failed: ${error && error.message}`);
       }
       return;
     }

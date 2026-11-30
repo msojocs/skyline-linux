@@ -69,19 +69,42 @@ uint64_t NodeContentSignature(const DomNode* node) {
   return hash;
 }
 
-void MaterializeBuilderItem(RuntimeHolder* holder, intptr_t address,
+namespace {
+
+// Builder item requests and disposals for the JS side: the base library
+// registers `onBuildChild` / `onDisposeChild` on the builder element and
+// creates or removes the item subtree in a later batch.  Without a JSON sink
+// (recorded fixtures) these are no-ops.
+void EmitBuilderEvent(const char* type, const DomNode* builder, int index) {
+  EmitJsonEvent(std::string("{\"type\":\"") + type +
+                "\",\"nodeId\":" + std::to_string(builder->id) +
+                ",\"index\":" + std::to_string(index) + "}");
+}
+
+}  // namespace
+
+// Mounts the item node for `index`; true when it was mounted.  A missing node
+// is requested from JS once and mounted by the batch that creates it.
+bool MaterializeBuilderItem(RuntimeHolder* holder, intptr_t address,
                             int index) {
-  if (g_page == nullptr) return;
+  if (g_page == nullptr) return false;
   const auto& by_address = g_page->builders.by_address;
   auto found = by_address.find(address);
-  if (found == by_address.end() || found->second == nullptr) return;
+  if (found == by_address.end() || found->second == nullptr) return false;
   DomNode* builder = found->second;
   NodeBuilder& state = BuilderOf(builder);
-  if (builder->released || state.builder_p == nullptr) return;
-  if (state.items.count(index) != 0) return;
+  if (builder->released || state.builder_p == nullptr) return false;
+  if (state.items.count(index) != 0) return false;
   state.pending.erase(index);
   DomNode* item = FindBuilderItemNode(builder, index);
-  if (item == nullptr) return;
+  if (item == nullptr) {
+    if (state.requested.insert(index).second) {
+      EmitBuilderEvent("builderBuildChild", builder, index);
+      SKY_LOG(kDebug, kLogRuntime, "builder request: #%u index=%d",
+              builder->id, index);
+    }
+    return false;
+  }
 
   const RuntimeCallbacks& cb = CallbacksOf(holder);
   const bool grid = state.kind == 1;
@@ -92,7 +115,7 @@ void MaterializeBuilderItem(RuntimeHolder* holder, intptr_t address,
       cb.new_text == nullptr || cb.new_text_span == nullptr ||
       cb.new_decorated_box == nullptr || cb.new_opacity == nullptr ||
       newItem == nullptr || append == nullptr) {
-    return;
+    return false;
   }
 
   const MediaEnvironment media = SharedMedia();
@@ -119,13 +142,13 @@ void MaterializeBuilderItem(RuntimeHolder* holder, intptr_t address,
   WriteLayoutMetrics(metrics);
 
   Dart_Handle widget = BuildWidget(item, cb, true);
-  if (widget == nullptr || Dart_IsError(widget)) return;
+  if (widget == nullptr || Dart_IsError(widget)) return false;
   Dart_Handle children = Dart_NewList(1);
   Dart_ListSetAt(children, 0, widget);
   Dart_Handle item_widget = newItem(children, index);
   if (item_widget == nullptr || Dart_IsError(item_widget)) {
     ReportDartError("appservice builder item", item_widget);
-    return;
+    return false;
   }
   Dart_Handle builder_widget = Dart_HandleFromPersistent(state.builder_p);
   Dart_Handle pivot = nullptr;
@@ -155,9 +178,15 @@ void MaterializeBuilderItem(RuntimeHolder* holder, intptr_t address,
   state.items[index] = Dart_NewPersistentHandle(item_widget);
   state.item_nodes[index] = item;
   state.item_signatures[index] = NodeContentSignature(item);
+  state.requested.erase(index);
+  state.disposed.erase(index);
+  // Items created after the page build have no baseline yet; without one the
+  // next targeted update would fall back to a page rebuild.
+  RecordStyleBaseline(item);
   SKY_LOG(kDebug, kLogRuntime, "builder mount: #%u index=%d (%gx%g)",
           builder->id, index, static_cast<double>(item->measured_w),
           static_cast<double>(item->measured_h));
+  return true;
 }
 
 void OnBuilderBuildChild(intptr_t address, int32_t index) {
@@ -208,6 +237,8 @@ void OnBuilderDisposeChild(intptr_t address, int32_t index) {
     state.items.erase(item);
     state.item_nodes.erase(index);
     state.item_signatures.erase(index);
+    state.disposed.insert(index);
+    EmitBuilderEvent("builderDisposeChild", builder, index);
     SKY_LOG(kDebug, kLogRuntime, "builder dispose: #%u index=%d", builder->id,
             index);
   });
@@ -269,6 +300,7 @@ Dart_Handle RebuildBuilderItemContent(RuntimeHolder* holder, DomNode* builder,
   if (update_children != nullptr) update_children(updated, children);
   if (mark_needs_layout != nullptr) mark_needs_layout(updated);
   state.item_signatures[index] = NodeContentSignature(item);
+  RecordStyleBaseline(item);
   SKY_LOG(kDebug, kLogRuntime, "%s: #%u index=%d",
           state.kind == 1 ? "GridBuilderItemUpdateChildren"
                           : "ListBuilderItemUpdateChildren",
@@ -380,14 +412,34 @@ bool SyncBuilderMetadata(const RuntimeCallbacks& cb, DomNode* builder,
   return changed;
 }
 
-// Re-indexes, rebuilds (item-level callbacks) and removes the builder's
-// materialized items, then hands Flutter the updated item list; true when a
-// callback was issued.
+// Mounts requested items whose node arrived, forgets disposed items JS has
+// removed, re-indexes, rebuilds (item-level callbacks) and removes the
+// builder's materialized items, then hands Flutter the updated item list;
+// true when the builder absorbed a change.
 bool SyncBuilderItems(RuntimeHolder* holder, const RuntimeCallbacks& cb,
                       DomNode* builder, NodeBuilder& state,
                       Dart_Handle builder_widget) {
   const bool grid = state.kind == 1;
   bool changed = false;
+
+  std::vector<int> arrived;
+  for (int index : state.requested) {
+    if (FindBuilderItemNode(builder, index) != nullptr) {
+      arrived.push_back(index);
+    }
+  }
+  std::sort(arrived.begin(), arrived.end());
+  for (int index : arrived) {
+    changed |= MaterializeBuilderItem(holder, builder->address, index);
+  }
+  for (auto it = state.disposed.begin(); it != state.disposed.end();) {
+    if (FindBuilderItemNode(builder, *it) == nullptr) {
+      it = state.disposed.erase(it);
+      changed = true;
+    } else {
+      ++it;
+    }
+  }
 
   std::vector<int> indexes;
   indexes.reserve(state.items.size());
@@ -487,7 +539,8 @@ bool SyncBuilderItems(RuntimeHolder* holder, const RuntimeCallbacks& cb,
 }  // namespace
 
 // Applies post-attach builder metadata/item changes without rebuilding the
-// whole attached subtree.  Returns true when at least one callback was issued.
+// whole attached subtree.  Returns true when the builders absorbed a change
+// (a callback was issued, or a disposed item's node went away).
 bool SyncAppServiceBuilders(RuntimeHolder* holder) {
   if (g_page == nullptr || holder == nullptr) return false;
   // Most pages have no materialized builder: skip the style pass.

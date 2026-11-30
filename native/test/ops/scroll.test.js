@@ -557,6 +557,69 @@ test('appservice ops: list-builder mounts items on demand', {
   assert.deepEqual(pixelAt(pixels, 10, 210), [255, 255, 255, 255]);
 });
 
+// Live list-builders start empty: the base library creates an item subtree
+// only when the native builder asks for its index (`builderBuildChild`), and
+// the batch that delivers it mounts the item without rebuilding the page.
+test('appservice ops: list-builder mounts requested items when they arrive', {
+  skip: opsSkip,
+  timeout: 60000,
+}, () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'skyline-list-request-'));
+  const ops = path.join(dir, 'list-request.ops.json');
+  const items = [];
+  for (let index = 0; index < 6; index++) {
+    const item = 100 + index;
+    const cell = 200 + index;
+    items.push(
+      { op: 'createElement', id: item, tag: 'empty', name: 'listbuilderitem' },
+      { op: 'setAttribute', id: item, name: 'index', value: String(index) },
+      { op: 'createElement', id: cell, tag: 'empty', name: 'view' },
+      { op: 'addClass', id: cell, prefix: 'built', name: 1 },
+      { op: 'addClass', id: cell, prefix: index % 2 === 0 ? 'r' : 'g', name: 1 },
+      { op: 'appendChild', id: item, child: cell },
+      { op: 'appendChild', id: 4, child: item },
+    );
+  }
+  fs.writeFileSync(ops, JSON.stringify({
+    ops: [
+      { op: 'appendStyleSheet', index: 1,
+        css: '.built{width:320px;height:40px;} .r{background:#FF0000;} .g{background:#00FF00;}' },
+      { op: 'createElement', id: 2, tag: 'empty', name: 'page' },
+      { op: 'createElement', id: 3, tag: 'empty', name: 'scrollview' },
+      { op: 'setStyle', id: 3, value: 'width:320px;height:200px;' },
+      { op: 'setAttributes', id: 3, attrs: { scrollY: true, scrollEnabled: true } },
+      { op: 'createElement', id: 4, tag: 'empty', name: 'listbuilder' },
+      { op: 'setAttributes', id: 4, attrs: { childCount: 20, childHeight: 40, type: 0 } },
+      { op: 'appendChild', id: 3, child: 4 },
+      { op: 'appendChild', id: 2, child: 3 },
+      { op: 'createElement', id: 1, tag: 'empty', name: 'body' },
+      { op: 'appendChild', id: 1, child: 2 },
+      { op: 'attach', root: 1 },
+      { op: 'startRender' },
+    ],
+    updates: [{ afterMs: 400, ops: items }],
+  }));
+  try {
+    const { result, logs, pixels } = runOps(ops, {
+      debugLogs: true,
+      timeoutMs: 1800,
+      frames: 0,
+    });
+    assert.equal(result.status, 0, `skyline_host failed (status ${result.status}):\n${logs}`);
+    assert.match(logs, /builder request: #4 index=0/);
+    assert.match(logs, /builder mount: #4 index=0/);
+    assert.match(logs, /builder mount: #4 index=4/);
+    assert.ok(!/appservice flush:/.test(logs),
+      `arriving builder items should not rebuild the page:\n${logs}`);
+    assert.ok(pixels, 'no frame was captured');
+    assert.deepEqual(pixelAt(pixels, 10, 10), [255, 0, 0, 255]);
+    assert.deepEqual(pixelAt(pixels, 10, 50), [0, 255, 0, 255]);
+    assert.deepEqual(pixelAt(pixels, 10, 210), [255, 255, 255, 255]);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test('appservice ops: fixed nodes stay pinned inside a scrollview', {
   skip: opsSkip,
   timeout: 60000,

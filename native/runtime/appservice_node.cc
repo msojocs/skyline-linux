@@ -84,6 +84,8 @@ void ResetNodeHandlesSelf(DomNode* node, bool include_layout) {
     builder->item_nodes.clear();
     builder->item_signatures.clear();
     builder->pending.clear();
+    builder->requested.clear();
+    builder->disposed.clear();
     DeletePersistent(&builder->builder_p);
   }
   g_page->targets.images.erase(node->address);
