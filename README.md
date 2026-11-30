@@ -123,7 +123,7 @@ npm run l5:windows -- --only <夹具>   # 采集官方引擎帧，见 dev-workfl
 | [docs/phase-3-dart-ui-compat.md](docs/phase-3-dart-ui-compat.md) | 私有 `dart:ui` 兼容层与 kernel 重编译 |
 | [docs/native-roadmap.md](docs/native-roadmap.md) | 原生实现的分阶段计划（历史记录） |
 | [docs/phase-3-tasks.md](docs/phase-3-tasks.md) | 阶段 3 任务清单（已冻结） |
-| [docs/refactoring-plan.md](docs/refactoring-plan.md) | 重构方案与各阶段完成状态 |
+| [docs/refactoring-plan.md](docs/refactoring-plan.md) | 重构的剩余任务 |
 | [native/README.md](native/README.md) | N-API 模块的构建与结构 |
 | [native/engine/README.md](native/engine/README.md) | 引擎版本固定、fetch/build/patch/stage 脚本 |
 | [AGENT.MD](AGENT.MD) | 给代码助手的工作约定 |

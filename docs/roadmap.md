@@ -3,12 +3,8 @@
 `docs/phase-3-tasks.md` 冻结之后，未完成的工作在这里跟踪。完成的条目移入
 [CHANGELOG.md](CHANGELOG.md) 并从本文删除。逐夹具的像素结果与候选缺口以
 [conformance-gaps.md](conformance-gaps.md) 为准（`npm run gaps:update` 生成），这里
-只列需要立项的工作。
-
-## 合入 master 之前
-
-- [ ] master 的 CI 同样从 `build-deps` 下载引擎与 AOT，而该 release 已按本分支
-      重新发布，master 源码与新产物的组合没有验证：合入前不要单独推送 master。
+只列需要立项的工作。重构的剩余任务与合入前事项见
+[refactoring-plan.md](refactoring-plan.md)。
 
 ## 一致性
 
@@ -34,15 +30,8 @@
 
 ## 运行时
 
-- [ ] `appservice_page.cc` 中每个路由的 `SkylinePageConfig` 是函数内 `static`，
-      新的 attach 会覆盖仍被旧路由持有的指针（重构方案 3.9 第 2 条）。
-- [ ] `g_page` 与节点表仍是 UI 线程独占的全局量，视口尺寸仍在 `[common]` 的
-      全局量中，没有搬进 `RuntimeState`。
 - [ ] 节点在页面存续期间不释放；`previous_style` 以 `StyleBaseline` 旁路表跨批次
       保留。
-- [ ] sticky 仍在流布局中处理，没有单独的子算法；装饰链是函数
-      `DecorateContent`，不是表。
-- [ ] `BatchPolicy` 中仍有 3 处录制 / 实时来源的差异（见重构方案 P4 状态）。
 - [ ] native view（`<texture>`）的真实原生内容：Linux 目前是占位 slot。
 - [ ] N-API 多 view 与运行时 resize：契约没有对应 JS 方法，每个窗口固定一个
       implicit view（独立宿主的 `--resize-script` 已验证）。
@@ -65,8 +54,3 @@
       日志正则断言，按需改为结构化断言。
 - [ ] debug 引擎测试在 CI 中全部跳过：考虑自托管 runner 运行 `test:ops`、
       `test:golden`、`test:l5`。
-- [ ] 在 debug 宿主上用 ASan 运行 ops 测试（引擎本身没有插桩）。
-- [ ] 逐个审查 addon 中 napi 调用的返回值（目前只在 helper 中统一处理）。
-- [ ] GitHub Actions 只按主版本 tag 固定，没有固定到 commit。
-- [ ] bootstrap 没有类型检查：`@ts-check` / `tsc` 需要 typescript
-      devDependency，与“零 npm 依赖、测试离线运行”冲突，暂不做。

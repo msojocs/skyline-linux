@@ -1,8 +1,7 @@
 'use strict';
 
 // Runtime behaviour of the bootstrap that is not tied to one widget: error
-// reporting through ctx.log, the on-demand scheduler and the SDK version probe
-// (P5 of docs/refactoring-plan.md).
+// reporting through ctx.log, the on-demand scheduler and the SDK version probe.
 
 const test = require('node:test');
 const assert = require('node:assert/strict');

@@ -12,10 +12,6 @@ const { execFileSync } = require('node:child_process');
 const repoRoot = path.resolve(__dirname, '..');
 const scripts = require('../package.json').scripts;
 
-// The refactoring plan quotes commands it proposed; its status notes record
-// which ones were built under another name or dropped.
-const PROPOSALS = new Set(['docs/refactoring-plan.md']);
-
 function markdownFiles() {
   return execFileSync('git', ['ls-files', '--cached', '--others', '--exclude-standard', '*.md', '*.MD'], {
     cwd: repoRoot,
@@ -43,7 +39,7 @@ test('docs: relative Markdown links resolve', () => {
 
 test('docs: every `npm run` script exists in package.json', () => {
   const missing = [];
-  for (const file of markdownFiles().filter(file => !PROPOSALS.has(file))) {
+  for (const file of markdownFiles()) {
     const text = fs.readFileSync(path.join(repoRoot, file), 'utf8');
     for (const [, name] of text.matchAll(/npm run ([a-z0-9][a-z0-9:_-]*[a-z0-9])/gi)) {
       if (!Object.hasOwn(scripts, name)) missing.push(`${file}: npm run ${name}`);

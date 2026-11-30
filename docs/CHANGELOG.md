@@ -1,7 +1,7 @@
 # 变更记录
 
 按日期记录项目进展；每天的提交细节见 `git log`。测试数量以 CI 摘要与本地运行输出
-为准，这里不记录。重构方案各阶段的完成状态见
+为准，这里不记录。重构的剩余任务见
 [refactoring-plan.md](refactoring-plan.md)，阶段 3 的逐项记录见
 [phase-3-tasks.md](phase-3-tasks.md)（已冻结），待办见 [roadmap.md](roadmap.md)。
 
