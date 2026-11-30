@@ -1,6 +1,7 @@
 #pragma once
 #include "skyline_runtime_abi.hh"
 #ifdef SKYLINE_EMBEDDED
+#include "session/ops_session.hh"
 #include "skyline_runtime_builder.hh"
 #include "skyline_runtime_css.hh"
 #include "skyline_runtime_embedded.hh"
