@@ -171,7 +171,7 @@ void OnBuilderBuildChild(intptr_t address, int32_t index) {
     return;
   }
   runner->PostTask([holder, address, index]() {
-    DemoPageApiScope scope;
+    DartApiScope scope;
     MaterializeBuilderItem(holder, address, index);
   });
 }
@@ -182,9 +182,10 @@ void OnBuilderDisposeChild(intptr_t address, int32_t index) {
   auto runner = UiTaskRunner();
   if (!runner) return;
   runner->PostTask([holder, address, index]() {
-    DemoPageApiScope scope;
+    DartApiScope scope;
     auto found = g_builders_by_address.find(address);
-    if (found == g_builders_by_address.end() || found->second == nullptr) return;
+    if (found == g_builders_by_address.end() || found->second == nullptr)
+      return;
     AppNode* builder = found->second;
     auto item = builder->builder_items.find(index);
     if (item == builder->builder_items.end()) return;

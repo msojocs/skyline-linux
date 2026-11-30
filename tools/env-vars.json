@@ -13,6 +13,7 @@
   },
   "notVariables": {
     "SKYLINE_EMBEDDED": "预处理宏：引擎内嵌运行时的编译开关（BUILD.gn defines）",
+    "SKYLINE_RUNTIME_DEMO": "预处理宏：debug 引擎编入合成演示页（native/runtime/demo，BUILD.gn defines）",
     "SKYLINE_HOST_RESULT": "skyline_host 在 stdout 输出的结果行标记"
   },
   "variables": [
@@ -50,14 +51,14 @@
       "type": "string",
       "default": "",
       "components": ["runtime"],
-      "description": "合成演示页：`text`、`card` 或任意值（条纹页）；以 `{` 或 `@` 开头时视为页面描述 JSON。"
+      "description": "合成演示页：`text`、`card` 或任意值（条纹页）；以 `{` 或 `@` 开头时视为页面描述 JSON。只有 debug 引擎编入演示页（SKYLINE_RUNTIME_DEMO），release 引擎忽略并告警。"
     },
     {
       "name": "SKYLINE_STUB_PAGE_JSON",
       "type": "string",
       "default": "",
       "components": ["runtime"],
-      "description": "合成演示页的描述 JSON（`@<文件>` 或内联），优先于 SKYLINE_STUB_PAGE。"
+      "description": "合成演示页的描述 JSON（`@<文件>` 或内联），优先于 SKYLINE_STUB_PAGE。仅 debug 引擎。"
     },
     {
       "name": "SKYLINE_DUMP_OPS",

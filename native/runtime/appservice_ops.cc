@@ -32,6 +32,17 @@ const char* MemberText(const rapidjson::Value& object, const char* key,
   return member->value.GetString();
 }
 
+// Numbers (and booleans as 0/1) read as float: the replay has always narrowed
+// op arguments to float, and layout-visible values depend on it.
+float MemberNumber(const rapidjson::Value& object, const char* key,
+                   float fallback) {
+  const auto member = object.FindMember(key);
+  if (member == object.MemberEnd()) return fallback;
+  if (member->value.IsBool()) return member->value.GetBool() ? 1.0f : 0.0f;
+  if (!member->value.IsNumber()) return fallback;
+  return static_cast<float>(member->value.GetDouble());
+}
+
 // `raw_name` comes straight from the op stream; it is stored and compared in
 // its canonical form (CanonicalAttrName).
 void ApplyNodeAttribute(AppNode* node, const char* raw_name,

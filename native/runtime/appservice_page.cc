@@ -2,8 +2,72 @@
 
 #include "internal/skyline_runtime_module.hh"
 #include "internal/skyline_runtime_page.hh"
+#ifdef SKYLINE_RUNTIME_DEMO
+#include "demo/demo_pages.hh"
+#endif
 
 namespace appservice {
+
+// `descriptor` is the JSON text itself or `@<path>` naming a file.
+bool ReadDescriptor(const char* descriptor, std::string* out) {
+  if (descriptor[0] != '@') {
+    *out = descriptor;
+    return true;
+  }
+  std::ifstream file(descriptor + 1);
+  if (!file) {
+    return false;
+  }
+  out->assign(std::istreambuf_iterator<char>(file),
+              std::istreambuf_iterator<char>());
+  return true;
+}
+
+namespace {
+bool g_startup_page_created = false;
+}  // namespace
+
+// The page a host asks for at startup: a recorded op fixture
+// (SKYLINE_APP_SERVICE_OPS) or, on debug engines, a synthetic stub page
+// (SKYLINE_STUB_PAGE).  The DevTools sets neither and drives the page through
+// the live bridge instead.
+void CreateStartupPage(RuntimeHolder* holder) {
+  const char* ops_descriptor =
+      config::IsSet(config::kAppServiceOps)
+          ? config::String(config::kAppServiceOps).c_str()
+          : nullptr;
+  const char* stub_page = config::IsSet(config::kStubPage)
+                              ? config::String(config::kStubPage).c_str()
+                              : nullptr;
+  if (ops_descriptor == nullptr && stub_page == nullptr) return;
+  if (g_startup_page_created || holder == nullptr) return;
+  if (Dart_CurrentIsolate() == nullptr && g_isolate == nullptr) {
+    SKY_LOG(kWarning, kLogRuntime, "demo page: no isolate available");
+    return;
+  }
+  DartApiScope scope;
+  const RuntimeCallbacks& cb = CallbacksOf(holder);
+  if (cb.new_decorated_box == nullptr || cb.new_yg_node == nullptr ||
+      cb.create_page_route == nullptr) {
+    SKY_LOG(kWarning, kLogRuntime,
+            "demo page callbacks not registered (decorated=%p yg=%p route=%p)",
+            reinterpret_cast<void*>(cb.new_decorated_box),
+            reinterpret_cast<void*>(cb.new_yg_node),
+            reinterpret_cast<void*>(cb.create_page_route));
+    return;
+  }
+  g_startup_page_created = true;
+  if (ops_descriptor != nullptr) {
+    ApplyOpsPage(holder, ops_descriptor);
+    return;
+  }
+#ifdef SKYLINE_RUNTIME_DEMO
+  CreateStubPage(holder, stub_page);
+#else
+  SKY_LOG(kWarning, kLogRuntime,
+          "SKYLINE_STUB_PAGE needs a debug engine (no synthetic pages here)");
+#endif
+}
 
 // The page element is the `wx-x name=page` node under the attach host.  Its
 // resolved CSS background is the route's content background (WeChat applies
@@ -416,7 +480,7 @@ void ApplyOpsPage(RuntimeHolder* holder, const char* descriptor) {
                 (Dart_CurrentIsolate() == nullptr && g_isolate == nullptr)) {
               return;
             }
-            DemoPageApiScope scope;
+            DartApiScope scope;
             const RuntimeCallbacks& cb = CallbacksOf(holder);
             bool structural = false;
             bool needs_flush = false;

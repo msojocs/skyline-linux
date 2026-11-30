@@ -150,6 +150,151 @@ Dart_Handle BuildBoxShadowList(const AppStyle& style) {  if (!style.has_shadow |
   return list;
 }
 
+// -- text widgets ------------------------------------------------------------
+
+// No-op native callbacks passed to NewText.  They are only invoked when the
+// text needs a dirty notification / native paragraph; neither affects the
+// Flutter-rendered text path (enableNativeParagraph=false).
+extern "C" void TextNoopMarkDirty(intptr_t /*ptr*/) {}
+extern "C" void TextNoopCreateParagraph(intptr_t /*ptr*/,
+                                        Dart_Handle /*paragraph*/,
+                                        float /*maxWidth*/,
+                                        uint8_t /*isDryLayout*/) {}
+
+// True when the (whitespace-normalized) run consists only of emoji
+// codepoints, ZWJ/skin-tone/keycap modifiers and spaces.  The FFI has no
+// primary `fontFamily` argument, so emoji-only runs get a marker-prefixed
+// color-emoji family that app_compat/ffi-registry.patch turns into
+// TextStyle.fontFamily (the SkParagraph FontCollection patch lets that family
+// win over DejaVu's monochrome U+2764).  Mixed text keeps the previous
+// default-font behaviour.
+bool IsEmojiOnlyText(const char* value) {
+  if (value == nullptr || *value == '\0') return false;
+  const unsigned char* p = reinterpret_cast<const unsigned char*>(value);
+  bool saw_emoji = false;
+  while (*p != 0) {
+    uint32_t codepoint = *p;
+    if (codepoint < 0x80) {
+      ++p;
+      if (codepoint == ' ' || codepoint == '\t' || codepoint == '\n' ||
+          codepoint == '\r') {
+        continue;
+      }
+      return false;
+    }
+    size_t length = 0;
+    if ((codepoint & 0xE0) == 0xC0) {
+      length = 2;
+      codepoint &= 0x1Fu;
+    } else if ((codepoint & 0xF0) == 0xE0) {
+      length = 3;
+      codepoint &= 0x0Fu;
+    } else if ((codepoint & 0xF8) == 0xF0) {
+      length = 4;
+      codepoint &= 0x07u;
+    } else {
+      return false;
+    }
+    for (size_t i = 1; i < length; ++i) {
+      if ((p[i] & 0xC0) != 0x80) return false;
+      codepoint = (codepoint << 6) | (p[i] & 0x3Fu);
+    }
+    p += length;
+    const bool emoji =
+        (codepoint >= 0x00A9 && codepoint <= 0x00AE) || codepoint == 0x203C ||
+        codepoint == 0x2049 || codepoint == 0x2122 || codepoint == 0x2139 ||
+        (codepoint >= 0x2190 && codepoint <= 0x21FF) ||
+        (codepoint >= 0x2300 && codepoint <= 0x23FF) ||
+        (codepoint >= 0x25A0 && codepoint <= 0x25FF) ||
+        (codepoint >= 0x2600 && codepoint <= 0x27BF) ||
+        (codepoint >= 0x2900 && codepoint <= 0x297F) ||
+        (codepoint >= 0x2B00 && codepoint <= 0x2BFF) || codepoint == 0x3030 ||
+        codepoint == 0x303D || codepoint == 0x3297 || codepoint == 0x3299 ||
+        codepoint == 0x200D || codepoint == 0x20E3 || codepoint == 0xFE0E ||
+        codepoint == 0xFE0F || (codepoint >= 0x1F000 && codepoint <= 0x1FAFF) ||
+        (codepoint >= 0x1F1E6 && codepoint <= 0x1F1FF) ||
+        (codepoint >= 0x1F3FB && codepoint <= 0x1F3FF);
+    if (!emoji) return false;
+    saw_emoji = true;
+  }
+  return saw_emoji;
+}
+
+Dart_Handle CreateTextWidget(NewTextFn newText, NewTextSpanFn newTextSpan,
+                             intptr_t address, const char* value,
+                             double fontSize, uint32_t color, int fontWeight,
+                             int fontStyle, double letterSpacing,
+                             double lineHeight, int textAlign, int maxLines,
+                             int overflow, bool softWrap, bool userSelect,
+                             const std::vector<std::string>& fontFamilies,
+                             Dart_Handle* out_span) {
+  Dart_Handle text_handle = Dart_NewStringFromCString(value);
+  Dart_Handle no_children = Dart_NewList(0);
+  if (Dart_IsError(text_handle) || Dart_IsError(no_children)) {
+    return Dart_IsError(text_handle) ? text_handle : no_children;
+  }
+  // Public engines do not apply the private TextStyle flags, but they do honour
+  // the public `fontFamilyFallback` list.  The CSS families come first (the
+  // first is the preferred family); common CJK/system families follow so
+  // Chinese text does not fall back to tofu when the host has them.
+  Dart_Handle fallback = Dart_Null();
+  {
+    static const char* kFallbackFamilies[] = {
+        "Noto Sans CJK SC", "Noto Sans CJK", "Noto Sans", "DejaVu Sans"};
+    std::vector<std::string> families;
+    // A leading U+0001 marks a primary family (the FFI has no fontFamily
+    // argument); app_compat/ffi-registry.patch strips the marker into
+    // TextStyle's fontFamily and keeps the rest as the fallback chain.
+    if (IsEmojiOnlyText(value)) {
+      families.push_back(std::string(1, '\x01') + "Noto Color Emoji");
+    }
+    for (const std::string& family : fontFamilies) {
+      if (family.empty()) continue;
+      if (std::find(families.begin(), families.end(), family) ==
+          families.end()) {
+        families.push_back(family);
+      }
+    }
+    for (const char* family : kFallbackFamilies) {
+      if (std::find(families.begin(), families.end(), family) ==
+          families.end()) {
+        families.push_back(family);
+      }
+    }
+    Dart_Handle list = Dart_NewList(static_cast<intptr_t>(families.size()));
+    if (!Dart_IsError(list)) {
+      for (size_t i = 0; i < families.size(); i++) {
+        Dart_Handle family = Dart_NewStringFromCString(families[i].c_str());
+        if (!Dart_IsError(family)) {
+          Dart_ListSetAt(list, static_cast<intptr_t>(i), family);
+        }
+      }
+      fallback = list;
+    }
+  }
+  const double nan = std::nan("");
+  Dart_Handle span = newTextSpan(
+      address, text_handle, color, 0, 0, 0, 0, 0.0, nullptr, 0, fontSize,
+      static_cast<uint8_t>(fontWeight), static_cast<uint8_t>(fontStyle),
+      fallback, std::isnan(lineHeight) ? nan : lineHeight,
+      std::isnan(letterSpacing) ? nan : letterSpacing, nan,
+      // Skyline's default WordBreak is breakAll (the official engine breaks
+      // long English words at the character that overflows).
+      1, Dart_Null(), no_children);
+  if (Dart_IsError(span)) {
+    return span;
+  }
+  if (out_span != nullptr) *out_span = span;
+  Dart_Handle spans = Dart_NewList(1);
+  Dart_ListSetAt(spans, 0, span);
+  return newText(address, reinterpret_cast<void*>(&TextNoopMarkDirty),
+                 reinterpret_cast<void*>(&TextNoopCreateParagraph),
+                 static_cast<uint8_t>(textAlign), 1 /* ltr */,
+                 static_cast<uint8_t>(overflow), softWrap ? 1 : 0,
+                 static_cast<uint32_t>(maxLines), userSelect ? 1 : 0,
+                 userSelect ? 1 : 0, 0 /* Flutter text */, spans);
+}
+
 // -- native input handle -----------------------------------------------------
 //
 // The replay renders text nodes directly, but the real SkylineInput widget is

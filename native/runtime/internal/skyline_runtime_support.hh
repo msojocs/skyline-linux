@@ -10,9 +10,9 @@ void ReportDartError(const char* what, Dart_Handle handle);
 
 // Enters the root isolate/scope for the posted UI task; released on every exit
 // path (including constructor errors) so later tasks can re-enter safely.
-class DemoPageApiScope {
+class DartApiScope {
  public:
-  DemoPageApiScope() {
+  DartApiScope() {
     if (Dart_CurrentIsolate() == nullptr && g_isolate != nullptr) {
       Dart_EnterIsolate(g_isolate);
       entered_isolate_ = true;
@@ -20,7 +20,7 @@ class DemoPageApiScope {
     Dart_EnterScope();
   }
 
-  ~DemoPageApiScope() {
+  ~DartApiScope() {
     Dart_ExitScope();
     if (entered_isolate_) {
       Dart_ExitIsolate();
@@ -44,7 +44,7 @@ void PostToUiIfReady(Fn fn) {
   }
   if (!runner) return;
   runner->PostTask([fn]() {
-    DemoPageApiScope scope;
+    DartApiScope scope;
     fn();
   });
 }

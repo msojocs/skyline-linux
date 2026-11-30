@@ -193,14 +193,6 @@ void* FindCallback(const FfiTable* table, uint32_t hash) {
   return found == table->entries.end() ? nullptr : found->second;
 }
 
-#ifdef SKYLINE_EMBEDDED
-void CreateDemoPage(RuntimeHolder* holder);
-void CreateTextPage(RuntimeHolder* holder);
-void CreateJsonPage(RuntimeHolder* holder, const char* descriptor);
-void CreateAppServiceOpsPage(RuntimeHolder* holder, const char* descriptor);
-void ScheduleCreateDemoPage(RuntimeHolder* holder);
-#endif
-
 // Defined with the live DevTools page bridge at the end of this file.
 void ApplyPendingLiveOpsOnUi();
 
@@ -214,7 +206,7 @@ SKYLINE_EXPORT extern "C" void NotifyFlutterReady(void* holder_ptr) {
     SKY_LOG(kInfo, kLogRuntime, "NotifyFlutterReady -> RunApplication");
     reinterpret_cast<void (*)()>(callback)();
 #ifdef SKYLINE_EMBEDDED
-    ScheduleCreateDemoPage(holder);
+    ScheduleStartupPage(holder);
     ApplyPendingLiveOpsOnUi();
 #endif
   } else {
@@ -793,9 +785,10 @@ void AppendHeroRect(std::string* json, const char* name,
 
 }  // namespace
 
-// The synthetic-page layout callback lives with the demo pages (embedded
-// build).  The DL-only library still exports the lookup symbol.
-#ifndef SKYLINE_EMBEDDED
+// The synthetic stub pages (demo/demo_pages.cc, debug engines only) lay
+// themselves out here; op pages write their layout buffers directly, so every
+// other build exports a no-op.
+#if !defined(SKYLINE_EMBEDDED) || !defined(SKYLINE_RUNTIME_DEMO)
 SKYLINE_EXPORT extern "C" void YogaCalculateLayout(intptr_t /*nodeAddress*/,
                                                    double /*maxWidth*/,
                                                    double /*maxHeight*/) {}

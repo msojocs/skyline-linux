@@ -6,6 +6,8 @@
 namespace appservice {
 void ApplyLiveOpsBatch(RuntimeHolder* holder, const char* descriptor);
 void ApplyOpsPage(RuntimeHolder* holder, const char* descriptor);
+void CreateStartupPage(RuntimeHolder* holder);
+bool ReadDescriptor(const char* descriptor, std::string* out);
 void HandleKeyInput(RuntimeHolder* holder, int32_t kind, uint32_t logical, const std::string& text);
 void ScrollNodeTo(uint32_t node_id, double top);
 void ScrollIntoView(uint32_t scroll_node_id, uint32_t target_node_id,

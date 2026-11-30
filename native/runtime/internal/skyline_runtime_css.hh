@@ -9,6 +9,7 @@ bool CornerRadiusPercent(const AppStyle& style, int corner);
 bool HasAnyRadius(const AppStyle& style);
 bool HasBorder(const AppStyle& style);
 bool ParseCssColor(const std::string& raw, uint32_t* out);
+uint32_t ParseColorString(const char* value, uint32_t fallback);
 bool ParseNumber(const std::string& value, double* out);
 // Safe-area insets (top, right, bottom, left) pushed by the DevTools'
 // `SkylineShell.setSafeAreaEdgeInsets`; `env(safe-area-inset-*)` resolves to

@@ -26,7 +26,7 @@ void ScheduleLiveOps(std::string payload, int attempt) {
                               .count();
     SKY_LOG(kDebug, kLogRuntime, "live ops begin delay=%lldms bytes=%zu",
             static_cast<long long>(delay_ms), payload.size());
-    DemoPageApiScope scope;
+    DartApiScope scope;
     if (g_isolate == nullptr || g_fallback_holder.ffi_table == nullptr) {
       if (attempt < 20) {
         runner->PostDelayedTask(
@@ -245,7 +245,7 @@ SKYLINE_EXPORT extern "C" void UpdateAccessibility(void* /*runtime_ptr*/,
   auto runner = UiTaskRunner();
   if (runner) {
     runner->PostTask([]() {
-      DemoPageApiScope scope;
+      DartApiScope scope;
       const bool bold = appservice::QueryAccessibilityBoldText();
       g_accessibility_bold_text.store(bold ? 1 : 0);
       SKY_LOG(kInfo, kLogRuntime, "AccessibilityBoldTextEnabled: %d",
@@ -466,7 +466,7 @@ SKYLINE_EXPORT extern "C" void SkylineScrollNodeTo(uint32_t node_id,
   }
   if (!runner) return;
   runner->PostTask([node_id, top]() {
-    DemoPageApiScope scope;
+    DartApiScope scope;
     appservice::ScrollNodeTo(node_id, top);
   });
 }
@@ -484,7 +484,7 @@ SKYLINE_EXPORT extern "C" void SkylineScrollIntoView(
   if (!runner) return;
   runner->PostTask([scroll_node_id, target_node_id, within_extent, animated,
                     offset, alignment]() {
-    DemoPageApiScope scope;
+    DartApiScope scope;
     appservice::ScrollIntoView(scroll_node_id, target_node_id,
                                within_extent != 0, animated != 0, offset,
                                alignment);
@@ -509,7 +509,7 @@ SKYLINE_EXPORT extern "C" void SkylineApplyLiveOps(const char* json,
   // Called from the Electron renderer thread: hop onto the engine UI thread
   // before touching the fml message loop or the Dart isolate.
   runner->PostTask([payload = std::move(payload)]() mutable {
-    DemoPageApiScope scope;
+    DartApiScope scope;
     ScheduleLiveOps(std::move(payload), 0);
   });
 }
@@ -533,7 +533,7 @@ SKYLINE_EXPORT extern "C" void DispatchSkylineKeyEvent(int32_t kind,
   if (Dart_CurrentIsolate() != nullptr) {
     // Called with the isolate already entered (the 'skyline/keyboard'
     // channel handler skyline_host drives).
-    DemoPageApiScope scope;
+    DartApiScope scope;
     handle();
     return;
   }
@@ -541,18 +541,12 @@ SKYLINE_EXPORT extern "C" void DispatchSkylineKeyEvent(int32_t kind,
   if (!runner) return;
   // Runs inline when the caller already is on the UI thread.
   fml::TaskRunner::RunNowOrPostTask(runner, [handle]() {
-    DemoPageApiScope scope;
+    DartApiScope scope;
     handle();
   });
 }
 
-
-void CreateAppServiceOpsPage(RuntimeHolder* holder, const char* descriptor) {
-  appservice::ApplyOpsPage(holder, descriptor);
-}
-
-
-void ScheduleCreateDemoPage(RuntimeHolder* holder) {
+void ScheduleStartupPage(RuntimeHolder* holder) {
 #pragma GCC diagnostic push
 #pragma GCC diagnostic ignored "-Wdeprecated-declarations"
   auto task_runner = fml::MessageLoop::GetCurrent().GetTaskRunner();
@@ -561,5 +555,5 @@ void ScheduleCreateDemoPage(RuntimeHolder* holder) {
     SKY_LOG(kWarning, kLogRuntime, "demo page: no UI task runner");
     return;
   }
-  task_runner->PostTask([holder]() { CreateDemoPage(holder); });
+  task_runner->PostTask([holder]() { appservice::CreateStartupPage(holder); });
 }

@@ -628,7 +628,7 @@ void SetSwiperGestureActive(bool active) {
   // rebuilt Swiper reads its initial page.
   runner->PostDelayedTask(
       [holder]() {
-        DemoPageApiScope scope;
+        DartApiScope scope;
         RebuildAppServicePage(holder);
       },
       fml::TimeDelta::FromMilliseconds(120));
@@ -799,7 +799,7 @@ void FlushAppServicePage(RuntimeHolder* holder, bool structural) {
           g_deferred_rebuild_pending = false;
           return;
         }
-        DemoPageApiScope scope;
+        DartApiScope scope;
         g_deferred_rebuild_pending = false;
         RebuildAppServicePage(holder);
       },
@@ -1009,7 +1009,7 @@ void ScheduleTransitionTick(RuntimeHolder* holder) {
   runner->PostDelayedTask(
       [holder]() {
         if (Dart_CurrentIsolate() == nullptr && g_isolate == nullptr) return;
-        DemoPageApiScope scope;
+        DartApiScope scope;
         AdvanceTransitions(holder);
       },
       fml::TimeDelta::FromMilliseconds(16));
@@ -1084,7 +1084,7 @@ void SchedulePendingAnimatedStyles(RuntimeHolder* holder) {
         [holder, entry]() {
           if (g_page == nullptr) return;
           if (Dart_CurrentIsolate() == nullptr && g_isolate == nullptr) return;
-          DemoPageApiScope scope;
+          DartApiScope scope;
           AppNode* node = FindNode(entry.node_id);
           if (node == nullptr || node->released) return;
           AppStyle style = node->style;

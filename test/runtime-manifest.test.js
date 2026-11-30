@@ -45,7 +45,8 @@ test('runtime manifest: every listed file exists and is listed once', () => {
 
 test('runtime manifest: every runtime source is listed', () => {
   const sections = manifest();
-  const listed = new Set([...(sections.get('common') ?? []), ...(sections.get('embedded') ?? [])]);
+  const listed = new Set([...(sections.get('common') ?? []), ...(sections.get('embedded') ?? []),
+    ...(sections.get('demo') ?? [])]);
   for (const file of runtimeFiles()) {
     assert.ok(listed.has(file), `${file} is not listed in sources.txt`);
   }
@@ -81,7 +82,7 @@ test('runtime manifest: shared headers included by the runtime are listed', () =
 });
 
 test('runtime manifest: every embedded module uses the shared declaration header', () => {
-  for (const file of manifest().get('embedded') ?? []) {
+  for (const file of [...(manifest().get('embedded') ?? []), ...(manifest().get('demo') ?? [])]) {
     if (!file.endsWith('.cc')) continue;
     const source = fs.readFileSync(path.join(runtimeDir, file), 'utf8');
     assert.ok(source.includes('#include "internal/skyline_runtime_module.hh"'),

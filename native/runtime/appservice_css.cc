@@ -160,6 +160,28 @@ bool ParseLength(const std::string& raw, float* px, float* percent) {
   return ParseSimpleLength(value, px, percent);
 }
 
+// `#RRGGBB` / `#AARRGGBB` (the `#` is optional) as used by builtin component
+// attributes such as `indicator-color`; six digits or fewer get an opaque
+// alpha.  Not a CSS color parser: names and rgb() fall back.
+uint32_t ParseColorString(const char* value, uint32_t fallback) {
+  if (value == nullptr || *value == '\0') {
+    return fallback;
+  }
+  const char* p = value;
+  if (*p == '#') {
+    p++;
+  }
+  char* end = nullptr;
+  const unsigned long parsed = std::strtoul(p, &end, 16);
+  if (end == p) {
+    return fallback;
+  }
+  if (std::strlen(p) <= 6) {
+    return 0xFF000000u | static_cast<uint32_t>(parsed & 0xFFFFFFu);
+  }
+  return static_cast<uint32_t>(parsed);
+}
+
 uint32_t NamedColor(const std::string& name) {
   if (name == "transparent") return 0x00000000u;
   if (name == "black") return 0xFF000000u;

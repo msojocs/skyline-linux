@@ -172,10 +172,9 @@ intptr_t AsHandle(T* value) {
 void ApplyPendingLiveOpsOnUi();
 
 #ifdef SKYLINE_EMBEDDED
-// Synthetic/recorded page entry points defined in embedded_runtime.cc.
-void CreateDemoPage(RuntimeHolder* holder);
-void CreateTextPage(RuntimeHolder* holder);
-void CreateJsonPage(RuntimeHolder* holder, const char* descriptor);
-void CreateAppServiceOpsPage(RuntimeHolder* holder, const char* descriptor);
-void ScheduleCreateDemoPage(RuntimeHolder* holder);
+// Posts the page a host asked for at startup (a recorded op fixture or a
+// synthetic stub page) to the UI task runner.  Defined in
+// appservice_bridge.cc; the page itself is built by appservice::
+// CreateStartupPage.
+void ScheduleStartupPage(RuntimeHolder* holder);
 #endif

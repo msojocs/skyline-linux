@@ -17,8 +17,8 @@
 | 变量 | 类型 | 默认值 | 组件 | 说明 |
 | --- | --- | --- | --- | --- |
 | `SKYLINE_APP_SERVICE_OPS` | string | — | runtime | Dart 应用就绪后回放的录制 ops：`@<文件>` 或内联 JSON。独立 skyline_host 测试通过它加载夹具。 |
-| `SKYLINE_STUB_PAGE` | string | — | runtime | 合成演示页：`text`、`card` 或任意值（条纹页）；以 `{` 或 `@` 开头时视为页面描述 JSON。 |
-| `SKYLINE_STUB_PAGE_JSON` | string | — | runtime | 合成演示页的描述 JSON（`@<文件>` 或内联），优先于 SKYLINE_STUB_PAGE。 |
+| `SKYLINE_STUB_PAGE` | string | — | runtime | 合成演示页：`text`、`card` 或任意值（条纹页）；以 `{` 或 `@` 开头时视为页面描述 JSON。只有 debug 引擎编入演示页（SKYLINE_RUNTIME_DEMO），release 引擎忽略并告警。 |
+| `SKYLINE_STUB_PAGE_JSON` | string | — | runtime | 合成演示页的描述 JSON（`@<文件>` 或内联），优先于 SKYLINE_STUB_PAGE。仅 debug 引擎。 |
 | `SKYLINE_DUMP_OPS` | path | — | runtime | 把每批实时 ops 写入该目录（`ops-NNN.json`），用于把 DevTools 中的页面转成夹具。 |
 | `SKYLINE_LAYOUT_DEBUG_ID` | int | `0` | runtime | 输出该节点 id 的测量与布局细节（0 表示不输出）。 |
 | `SKYLINE_LAYOUT_DUMP` | path | — | runtime | 结构化布局快照（layout golden）的追加输出文件，见 tools/layout-golden.js。 |

@@ -2,7 +2,9 @@
 #
 # [common] is compiled into the standalone libskyline.so (Dart API DL only) and
 # the engine's embedded runtime.  [embedded] is compiled only into the engine
-# embedder target, which defines SKYLINE_EMBEDDED=1.  The embedded replay is
+# embedder target, which defines SKYLINE_EMBEDDED=1.  [demo] (the synthetic
+# SKYLINE_STUB_PAGE pages) is added to debug engines only, together with
+# SKYLINE_RUNTIME_DEMO=1.  The embedded replay is
 # split into `appservice_*` modules; `skyline_runtime_stub.cc` keeps the
 # bootstrap/ABI surface and the exported no-op stubs shared by both builds.
 #
@@ -41,7 +43,6 @@ internal/skyline_runtime_ffi.hh
 internal/skyline_runtime_appservice.hh
 internal/skyline_runtime_embedded.hh
 internal/skyline_runtime_support.hh
-internal/skyline_runtime_demo.hh
 internal/skyline_runtime_css.hh
 internal/skyline_runtime_selector.hh
 internal/skyline_runtime_node.hh
@@ -55,7 +56,6 @@ internal/skyline_runtime_update.hh
 internal/skyline_runtime_page.hh
 
 appservice_support.cc
-appservice_demo.cc
 appservice_model.cc
 appservice_css.cc
 appservice_selector.cc
@@ -70,3 +70,7 @@ appservice_update.cc
 appservice_page.cc
 appservice_bridge.cc
 appservice_channel.cc
+
+[demo]
+demo/demo_pages.hh
+demo/demo_pages.cc

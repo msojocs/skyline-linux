@@ -6,6 +6,9 @@
 #   bash native/engine/patch-skyline-runtime.sh [--check] [--no-build]
 #                                                 [--runtime-mode debug|release]
 #
+# The [demo] files (synthetic SKYLINE_STUB_PAGE pages) are added to debug
+# engines only, with SKYLINE_RUNTIME_DEMO=1.
+#
 # The embedded build has the full Dart API (statically linked), so it can call
 # the real `package:skyline` widget constructors (NewYGNode/NewDecoratedBox/
 # CreatePageRoute).  The runtime sources are copied from `native/runtime`
@@ -94,7 +97,8 @@ if [ "$check_only" -eq 1 ]; then
     [ -f "$runtime_dest/$rel" ] || die "missing copied runtime file: $rel"
     cmp -s "$runtime_root/$rel" "$runtime_dest/$rel" ||
       die "stale copied runtime file: $rel (run without --check)"
-  done < <(list_runtime_sources common; list_runtime_sources embedded)
+  done < <(list_runtime_sources common; list_runtime_sources embedded
+           list_runtime_sources demo)
   while IFS= read -r rel; do
     [ -n "$rel" ] || continue
     [ -f "$runtime_dest/$rel" ] || die "missing copied shared file: $rel"
@@ -129,7 +133,7 @@ embedder_dir = Path(sys.argv[3])
 native_root = runtime_root.parent
 manifest = runtime_root / "sources.txt"
 
-sections = {"common": [], "embedded": [], "shared": []}
+sections = {"common": [], "embedded": [], "shared": [], "demo": []}
 section = None
 for raw in manifest.read_text(encoding="utf-8").splitlines():
     line = raw.strip()
@@ -145,8 +149,11 @@ for raw in manifest.read_text(encoding="utf-8").splitlines():
         raise SystemExit(f"runtime source outside a section: {line}")
     sections[section].append(line)
 
-all_files = sections["common"] + sections["embedded"] + sections["shared"]
-cc_files = [name for name in all_files if name.endswith(".cc")]
+all_files = (sections["common"] + sections["embedded"] + sections["shared"] +
+             sections["demo"])
+cc_files = [name for name in all_files
+            if name.endswith(".cc") and name not in sections["demo"]]
+demo_cc_files = [name for name in sections["demo"] if name.endswith(".cc")]
 if not cc_files:
     raise SystemExit("sources.txt lists no translation units")
 
@@ -188,6 +195,9 @@ config_block = (
     f"  defines = [ \"SKYLINE_EMBEDDED=1\" ]\n"
     f"  include_dirs = [ \"skyline_runtime\", \"skyline_runtime/include\" ]\n"
     f"}}\n"
+    f"config(\"skyline_runtime_demo_config\") {{\n"
+    f"  defines = [ \"SKYLINE_RUNTIME_DEMO=1\" ]\n"
+    f"}}\n"
     f"{config_end}\n"
 )
 if config_begin in build:
@@ -201,11 +211,21 @@ else:
     build = build.replace(template_anchor, config_block + "\n" + template_anchor, 1)
 
 sources = "\n".join(f'        "skyline_runtime/{name}",' for name in cc_files)
+demo_sources = "\n".join(f'          "skyline_runtime/{name}",'
+                         for name in demo_cc_files)
+# The synthetic stub pages ([demo]) are compiled into debug engines only.
+demo_block = (
+    f"      if (flutter_runtime_mode == \"debug\") {{\n"
+    f"        sources += [\n{demo_sources}\n        ]\n"
+    f"        configs += [ \":skyline_runtime_demo_config\" ]\n"
+    f"      }}\n"
+) if demo_cc_files else ""
 block = (
     f"    if (target_name == \"embedder\") {{\n"
     f"      {begin}\n"
     f"      sources += [\n{sources}\n      ]\n"
     f"      configs += [ \":skyline_runtime_config\" ]\n"
+    f"{demo_block}"
     f"      {end}\n"
     f"    }}\n"
 )

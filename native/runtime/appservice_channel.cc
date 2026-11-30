@@ -95,7 +95,7 @@ SKYLINE_EXPORT extern "C" void LoadResourceAsync(void* runtime_ptr,
   auto runner = UiTaskRunner();
   if (!runner) return;
   runner->PostTask([holder, requested, callback_id]() {
-    DemoPageApiScope scope;
+    DartApiScope scope;
     const std::string resolved = ResolveResourcePath(requested);
     std::vector<uint8_t> bytes;
     bool from_cache = false;
@@ -205,7 +205,7 @@ SKYLINE_EXPORT extern "C" void RemovePendingFont(void* /*runtime_ptr*/,
   auto runner = UiTaskRunner();
   if (!runner) return;
   runner->PostTask([holder, family]() {
-    DemoPageApiScope scope;
+    DartApiScope scope;
     RelayoutTextForFont(holder, family);
   });
 }
@@ -279,7 +279,7 @@ void StartDartHttpGet(RuntimeHolder* holder, uint32_t request_id,
     return;
   }
   runner->PostTask([holder, request_id, url]() {
-    DemoPageApiScope scope;
+    DartApiScope scope;
     IssueDartHttpGet(holder, request_id, url);
   });
 }
@@ -322,7 +322,7 @@ void DeliverPendingHttpGet(uint32_t request_id, std::vector<uint8_t> bytes) {
     return;
   }
   runner->PostTask([pending, bytes = std::move(bytes)]() {
-    DemoPageApiScope scope;
+    DartApiScope scope;
     Dart_Handle payload = Dart_Null();
     if (!bytes.empty()) {
       payload = Dart_NewTypedData(Dart_TypedData_kUint8,
@@ -345,7 +345,8 @@ void DeliverPendingHttpGet(uint32_t request_id, std::vector<uint8_t> bytes) {
     if (callback != nullptr && pending.callback != nullptr) {
       callback(payload, Dart_HandleFromPersistent(pending.callback));
     }
-    if (pending.callback != nullptr) Dart_DeletePersistentHandle(pending.callback);
+    if (pending.callback != nullptr)
+      Dart_DeletePersistentHandle(pending.callback);
   });
 }
 
@@ -419,7 +420,7 @@ SKYLINE_EXPORT extern "C" void ForwardHttpGet(void* runtime_ptr,
           fml::TimeDelta::FromMilliseconds(2000));
       return;
     }
-    DemoPageApiScope scope;
+    DartApiScope scope;
     IssueDartHttpGet(holder, request_id, requested);
   });
 }

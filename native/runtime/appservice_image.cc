@@ -303,7 +303,7 @@ void RepaintAfterImage(RuntimeHolder* holder, bool background,
   auto runner = UiTaskRunner();
   if (!runner) return;
   runner->PostTask([holder, background, decorated_box]() {
-    DemoPageApiScope scope;
+    DartApiScope scope;
     if (background && decorated_box != nullptr && holder != nullptr) {
       auto* mark = CallbacksOf(holder).background_image_mark_need_paint;
       if (mark != nullptr) {
@@ -325,7 +325,7 @@ void MarkNodeImageDirty(intptr_t address, RuntimeHolder* holder) {
   auto runner = UiTaskRunner();
   if (!runner) return;
   runner->PostTask([holder, address]() {
-    DemoPageApiScope scope;
+    DartApiScope scope;
     auto found = g_image_nodes.find(address);
     if (found == g_image_nodes.end() || found->second == nullptr) return;
     Dart_PersistentHandle widget = found->second->image_widget_p;
@@ -511,7 +511,7 @@ void StartDartImageRequest(RuntimeHolder* holder, uint32_t request_id,
     return;
   }
   runner->PostTask([holder, request_id, source]() {
-    DemoPageApiScope scope;
+    DartApiScope scope;
     IssueDartImageRequest(holder, request_id, source);
   });
 }
@@ -558,7 +558,7 @@ void DeliverImagePayload(uint32_t request_id, std::vector<uint8_t> bytes) {
         continue;
       }
       node->image_pending = false;
-      DemoPageApiScope scope;
+      DartApiScope scope;
       StartSvgDecode(node, pending.source, bytes, node->image_target_background,
                      pending.holder);
     }
@@ -673,7 +673,7 @@ bool StartNetworkImage(AppNode* node, const std::string& source,
             fml::TimeDelta::FromMilliseconds(2000));
         return;
       }
-      DemoPageApiScope scope;
+      DartApiScope scope;
       IssueDartImageRequest(holder, request_id, source);
     });
   }

@@ -7,6 +7,8 @@ namespace appservice {
 bool IsAutomationOpKind(const char* kind);
 bool QueryAccessibilityBoldText();
 const char* MemberText(const rapidjson::Value& object, const char* key, const char* fallback = "");
+float MemberNumber(const rapidjson::Value& object, const char* key,
+                   float fallback);
 int Utf8CodepointCount(const std::string& text);
 uint32_t MemberUint(const rapidjson::Value& object, const char* key, uint32_t fallback);
 void ApplyOperation(const rapidjson::Value& op);

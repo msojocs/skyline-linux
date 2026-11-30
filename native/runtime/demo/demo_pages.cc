@@ -1,37 +1,28 @@
-// Synthetic Skyline demo pages (stripes/text/card/JSON descriptor).
-
-#include "internal/skyline_runtime_module.hh"
-#include "internal/skyline_runtime_demo.hh"
-
-
-// ---------------------------------------------------------------------------
-// Synthetic Skyline page (embedded build)
+// Synthetic Skyline pages selected by SKYLINE_STUB_PAGE (stripes, text, card)
+// or a JSON descriptor (SKYLINE_STUB_PAGE / SKYLINE_STUB_PAGE_JSON).
 //
-// With the full Dart API available we can call the real `package:skyline`
-// constructors.  This builds a minimal tree:
+// Debug engines only: native/runtime/sources.txt lists this file under [demo],
+// which the engine build compiles with SKYLINE_RUNTIME_DEMO=1 into the debug
+// runtime.  The pages call the real `package:skyline` constructors directly:
 //
 //   CreatePageRoute
 //     +- YGNode (root, yoga layout buffer)
 //          +- DecoratedBox (solid #FF3366)
 //
-// The yoga layout callback fills the root's 9-float metrics buffer.
-// ---------------------------------------------------------------------------
+// and YogaCalculateLayout fills their 9-float metrics buffers.
+
+#include "demo/demo_pages.hh"
+
+#include "internal/skyline_runtime_module.hh"
+
+namespace appservice {
 
 namespace {
 
 std::unordered_map<intptr_t, float*> g_yoga_metrics;
-bool g_demo_page_created = false;
-
 
 enum class DemoMode { kStripes, kText, kCard };
 DemoMode g_demo_mode = DemoMode::kStripes;
-
-// No-op native callbacks passed to NewText.  They are only invoked when the
-// text needs a dirty notification / native paragraph; neither affects the
-// Flutter-rendered text path (enableNativeParagraph=false).
-extern "C" void DemoMarkDirty(intptr_t /*ptr*/) {}
-extern "C" void DemoCreateParagraph(intptr_t /*ptr*/, Dart_Handle /*paragraph*/,
-                                    float /*maxWidth*/, uint8_t /*isDryLayout*/) {}
 
 // Layout model for the synthetic page: a vertical column of stripes.
 struct DemoNode {
@@ -99,7 +90,7 @@ void SchedulePendingStyleUpdates() {
           if (Dart_CurrentIsolate() == nullptr && g_isolate == nullptr) {
             return;
           }
-          DemoPageApiScope scope;
+          DartApiScope scope;
           Dart_Handle handle = Dart_HandleFromPersistent(update.handle);
           if (update.kind == StyleUpdateKind::kOpacity) {
             if (g_update_opacity != nullptr) {
@@ -121,43 +112,15 @@ void SchedulePendingStyleUpdates() {
 
 }  // namespace
 
-void CreateDemoPage(RuntimeHolder* holder) {
-  const char* ops_descriptor =
-      config::IsSet(config::kAppServiceOps)
-          ? config::String(config::kAppServiceOps).c_str()
-          : nullptr;
-  const char* stub_page = config::IsSet(config::kStubPage)
-                              ? config::String(config::kStubPage).c_str()
-                              : nullptr;
-  if (ops_descriptor == nullptr && stub_page == nullptr) {
-    return;  // opt-in: synthetic page for tests, not the default appservice UI
-  }
-  if (g_demo_page_created || holder == nullptr) {
-    return;
-  }
-  if (Dart_CurrentIsolate() == nullptr && g_isolate == nullptr) {
-    SKY_LOG(kWarning, kLogRuntime, "demo page: no isolate available");
-    return;
-  }
-  DemoPageApiScope scope;
-  auto* newDecoratedBox = CallbacksOf(holder).new_decorated_box;
-  auto* newYGNode = CallbacksOf(holder).new_yg_node;
-  auto* createPageRoute = CallbacksOf(holder).create_page_route;
-  if (newDecoratedBox == nullptr || newYGNode == nullptr ||
-      createPageRoute == nullptr) {
-    SKY_LOG(kWarning, kLogRuntime,
-            "demo page callbacks not registered (decorated=%p yg=%p route=%p)",
-            reinterpret_cast<void*>(newDecoratedBox),
-            reinterpret_cast<void*>(newYGNode),
-            reinterpret_cast<void*>(createPageRoute));
-    return;
-  }
-  g_demo_page_created = true;
-  if (ops_descriptor != nullptr) {
-    g_json_active = true;
-    CreateAppServiceOpsPage(holder, ops_descriptor);
-    return;
-  }
+// Forward declarations: the page builders follow.
+void CreateTextPage(RuntimeHolder* holder);
+void CreateJsonPage(RuntimeHolder* holder, const char* descriptor);
+
+void CreateStubPage(RuntimeHolder* holder, const char* stub_page) {
+  const RuntimeCallbacks& cb = CallbacksOf(holder);
+  auto* newDecoratedBox = cb.new_decorated_box;
+  auto* newYGNode = cb.new_yg_node;
+  auto* createPageRoute = cb.create_page_route;
   const char* descriptor = config::IsSet(config::kStubPageJson)
                                ? config::String(config::kStubPageJson).c_str()
                                : nullptr;
@@ -209,32 +172,19 @@ void CreateDemoPage(RuntimeHolder* holder) {
       return;
     }
     Dart_Handle decorated = newDecoratedBox(
-        child_address, colors[i],
-        0.0, 0.0, 0.0, 0.0,
-        0, 0, 0, 0,
-        0, 0, 0, 0,
-        0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0,
-        0, 0, 0, 0, 0, 0, 0, 0,
-        Dart_Null(), 0, 0,
-        0.0, 0.0, 0.0, 0.0,
-        0, 0,
-        0.0, 0.0,
-        0, 0,
-        Dart_Null(), 0,
-        Dart_Null(), 0,
-        nullptr, nullptr, nullptr, nullptr,
+        child_address, colors[i], 0.0, 0.0, 0.0, 0.0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0, 0, 0, 0, 0, 0, 0, 0,
+        Dart_Null(), 0, 0, 0.0, 0.0, 0.0, 0.0, 0, 0, 0.0, 0.0, 0, 0,
+        Dart_Null(), 0, Dart_Null(), 0, nullptr, nullptr, nullptr, nullptr,
         Dart_Null());
     if (Dart_IsError(decorated)) {
       ReportDartError("NewDecoratedBox(child)", decorated);
       return;
     }
 
-    Dart_Handle child_node = newYGNode(
-        child_address, yoga_layout,
-        0, 0, 0, 0, 1, Dart_Null(),
-        0.0, 0.0, 0.0, 0.0,
-        1, 0, 0,
-        Dart_Null(), Dart_Null(), decorated);
+    Dart_Handle child_node =
+        newYGNode(child_address, yoga_layout, 0, 0, 0, 0, 1, Dart_Null(), 0.0,
+                  0.0, 0.0, 0.0, 1, 0, 0, Dart_Null(), Dart_Null(), decorated);
     if (Dart_IsError(child_node)) {
       ReportDartError("NewYGNode(child)", child_node);
       return;
@@ -274,12 +224,9 @@ void CreateDemoPage(RuntimeHolder* holder) {
     ReportDartError("Dart_NewTypedData(root)", root_layout);
     return;
   }
-  Dart_Handle root = newYGNode(
-      root_address, root_layout,
-      1, 0, 0, 0, 1, Dart_Null(),
-      0.0, 0.0, 0.0, 0.0,
-      1, 0, 0,
-      Dart_Null(), Dart_Null(), connector);
+  Dart_Handle root =
+      newYGNode(root_address, root_layout, 1, 0, 0, 0, 1, Dart_Null(), 0.0, 0.0,
+                0.0, 0.0, 1, 0, 0, Dart_Null(), Dart_Null(), connector);
   if (Dart_IsError(root)) {
     ReportDartError("NewYGNode(root)", root);
     return;
@@ -338,25 +285,21 @@ void CreateTextPage(RuntimeHolder* holder) {
   const intptr_t text_node_address = kDemoTextAddress;
   const double nan = std::nan("");
   Dart_Handle span = newTextSpan(
-      text_node_address, text_handle, 0xFF000000u, 0,
-      0, 0, 0, 0.0,
-      nullptr, 0,
-      32.0, 3 /* FontWeight.w400 */, 0 /* FontStyle.normal */,
-      Dart_Null(), nan, nan, nan,
-      0 /* WordBreak.normal */, Dart_Null(), no_children);
+      text_node_address, text_handle, 0xFF000000u, 0, 0, 0, 0, 0.0, nullptr, 0,
+      32.0, 3 /* FontWeight.w400 */, 0 /* FontStyle.normal */, Dart_Null(), nan,
+      nan, nan, 0 /* WordBreak.normal */, Dart_Null(), no_children);
   if (Dart_IsError(span)) {
     SKY_LOG(kWarning, kLogRuntime, "text page: NewTextSpan failed");
     return;
   }
   Dart_Handle spans = Dart_NewList(1);
   Dart_ListSetAt(spans, 0, span);
-  Dart_Handle text_widget = newText(
-      text_node_address,
-      reinterpret_cast<void*>(&DemoMarkDirty),
-      reinterpret_cast<void*>(&DemoCreateParagraph),
-      0 /* TextAlign.left */, 1 /* TextDirection.ltr */, 0 /* clip */,
-      1 /* softWrap */, 0 /* maxLines */, 0 /* userSelect */,
-      0 /* selectOnGesture */, 0 /* enableNativeParagraph */, spans);
+  Dart_Handle text_widget =
+      newText(text_node_address, reinterpret_cast<void*>(&TextNoopMarkDirty),
+              reinterpret_cast<void*>(&TextNoopCreateParagraph),
+              0 /* TextAlign.left */, 1 /* TextDirection.ltr */, 0 /* clip */,
+              1 /* softWrap */, 0 /* maxLines */, 0 /* userSelect */,
+              0 /* selectOnGesture */, 0 /* enableNativeParagraph */, spans);
   if (Dart_IsError(text_widget)) {
     SKY_LOG(kWarning, kLogRuntime, "text page: NewText failed");
     return;
@@ -365,21 +308,11 @@ void CreateTextPage(RuntimeHolder* holder) {
   Dart_Handle node_child = text_widget;
   if (g_demo_mode == DemoMode::kCard) {
     node_child = newDecoratedBox(
-        text_node_address, 0xFFF5F5F5u,
-        3.0, 3.0, 3.0, 3.0,
-        0xFF3366FFu, 0xFF3366FFu, 0xFF3366FFu, 0xFF3366FFu,
-        1, 1, 1, 1,
-        16.0, 16.0, 16.0, 16.0, 16.0, 16.0, 16.0, 16.0,
-        0, 0, 0, 0, 0, 0, 0, 0,
-        Dart_Null(), 0, 0,
-        0.0, 0.0, 0.0, 0.0,
-        0, 0,
-        0.0, 0.0,
-        0, 0,
-        Dart_Null(), 0,
-        Dart_Null(), 0,
-        nullptr, nullptr, nullptr, nullptr,
-        text_widget);
+        text_node_address, 0xFFF5F5F5u, 3.0, 3.0, 3.0, 3.0, 0xFF3366FFu,
+        0xFF3366FFu, 0xFF3366FFu, 0xFF3366FFu, 1, 1, 1, 1, 16.0, 16.0, 16.0,
+        16.0, 16.0, 16.0, 16.0, 16.0, 0, 0, 0, 0, 0, 0, 0, 0, Dart_Null(), 0, 0,
+        0.0, 0.0, 0.0, 0.0, 0, 0, 0.0, 0.0, 0, 0, Dart_Null(), 0, Dart_Null(),
+        0, nullptr, nullptr, nullptr, nullptr, text_widget);
     if (Dart_IsError(node_child)) {
       SKY_LOG(kWarning, kLogRuntime, "card page: NewDecoratedBox failed");
       return;
@@ -387,12 +320,9 @@ void CreateTextPage(RuntimeHolder* holder) {
   }
 
   Dart_Handle text_layout = Dart_NewTypedData(Dart_TypedData_kFloat32, 9);
-  Dart_Handle text_node = newYGNode(
-      text_node_address, text_layout,
-      0, 0, 0, 0, 1, Dart_Null(),
-      0.0, 0.0, 0.0, 0.0,
-      1, 0, 0,
-      Dart_Null(), Dart_Null(), node_child);
+  Dart_Handle text_node =
+      newYGNode(text_node_address, text_layout, 0, 0, 0, 0, 1, Dart_Null(), 0.0,
+                0.0, 0.0, 0.0, 1, 0, 0, Dart_Null(), Dart_Null(), node_child);
   if (Dart_IsError(text_node)) {
     SKY_LOG(kWarning, kLogRuntime, "text page: text YGNode failed");
     return;
@@ -421,12 +351,9 @@ void CreateTextPage(RuntimeHolder* holder) {
 
   const intptr_t root_address = kDemoRootAddress;
   Dart_Handle root_layout = Dart_NewTypedData(Dart_TypedData_kFloat32, 9);
-  Dart_Handle root = newYGNode(
-      root_address, root_layout,
-      1, 0, 0, 0, 1, Dart_Null(),
-      0.0, 0.0, 0.0, 0.0,
-      1, 0, 0,
-      Dart_Null(), Dart_Null(), connector);
+  Dart_Handle root =
+      newYGNode(root_address, root_layout, 1, 0, 0, 0, 1, Dart_Null(), 0.0, 0.0,
+                0.0, 0.0, 1, 0, 0, Dart_Null(), Dart_Null(), connector);
   if (Dart_IsError(root)) {
     SKY_LOG(kWarning, kLogRuntime, "text page: root YGNode failed");
     return;
@@ -449,7 +376,8 @@ void CreateTextPage(RuntimeHolder* holder) {
   static char page_url_card[] = "pages/card";
   static SkylinePageConfig config;
   config.backgroundColorContent = 0xFFFFFFFFu;
-  config.pageUrl = g_demo_mode == DemoMode::kCard ? page_url_card : page_url_text;
+  config.pageUrl =
+      g_demo_mode == DemoMode::kCard ? page_url_card : page_url_text;
 
   SKY_LOG(kInfo, kLogRuntime, "%s page -> CreatePageRoute",
           g_demo_mode == DemoMode::kCard ? "card" : "text");
@@ -458,208 +386,6 @@ void CreateTextPage(RuntimeHolder* holder) {
                   Dart_Null(), root, &config);
 }
 
-
-uint32_t ParseColorString(const char* value, uint32_t fallback) {
-  if (value == nullptr || *value == '\0') {
-    return fallback;
-  }
-  const char* p = value;
-  if (*p == '#') {
-    p++;
-  }
-  char* end = nullptr;
-  const unsigned long parsed = std::strtoul(p, &end, 16);
-  if (end == p) {
-    return fallback;
-  }
-  if (std::strlen(p) <= 6) {
-    return 0xFF000000u | static_cast<uint32_t>(parsed & 0xFFFFFFu);
-  }
-  return static_cast<uint32_t>(parsed);
-}
-
-// True when the (whitespace-normalized) run consists only of emoji
-// codepoints, ZWJ/skin-tone/keycap modifiers and spaces.  The FFI has no
-// primary `fontFamily` argument, so emoji-only runs get a marker-prefixed
-// color-emoji family that app_compat/ffi-registry.patch turns into TextStyle.fontFamily
-// (the SkParagraph FontCollection patch lets that family win over DejaVu's
-// monochrome U+2764).  Mixed text keeps the previous default-font behaviour.
-bool IsEmojiOnlyText(const char* value) {
-  if (value == nullptr || *value == '\0') return false;
-  const unsigned char* p = reinterpret_cast<const unsigned char*>(value);
-  bool saw_emoji = false;
-  while (*p != 0) {
-    uint32_t codepoint = *p;
-    if (codepoint < 0x80) {
-      ++p;
-      if (codepoint == ' ' || codepoint == '\t' || codepoint == '\n' ||
-          codepoint == '\r') {
-        continue;
-      }
-      return false;
-    }
-    size_t length = 0;
-    if ((codepoint & 0xE0) == 0xC0) {
-      length = 2;
-      codepoint &= 0x1Fu;
-    } else if ((codepoint & 0xF0) == 0xE0) {
-      length = 3;
-      codepoint &= 0x0Fu;
-    } else if ((codepoint & 0xF8) == 0xF0) {
-      length = 4;
-      codepoint &= 0x07u;
-    } else {
-      return false;
-    }
-    for (size_t i = 1; i < length; ++i) {
-      if ((p[i] & 0xC0) != 0x80) return false;
-      codepoint = (codepoint << 6) | (p[i] & 0x3Fu);
-    }
-    p += length;
-    const bool emoji =
-        (codepoint >= 0x00A9 && codepoint <= 0x00AE) ||
-        codepoint == 0x203C || codepoint == 0x2049 ||
-        codepoint == 0x2122 || codepoint == 0x2139 ||
-        (codepoint >= 0x2190 && codepoint <= 0x21FF) ||
-        (codepoint >= 0x2300 && codepoint <= 0x23FF) ||
-        (codepoint >= 0x25A0 && codepoint <= 0x25FF) ||
-        (codepoint >= 0x2600 && codepoint <= 0x27BF) ||
-        (codepoint >= 0x2900 && codepoint <= 0x297F) ||
-        (codepoint >= 0x2B00 && codepoint <= 0x2BFF) ||
-        codepoint == 0x3030 || codepoint == 0x303D ||
-        codepoint == 0x3297 || codepoint == 0x3299 ||
-        codepoint == 0x200D || codepoint == 0x20E3 ||
-        codepoint == 0xFE0E || codepoint == 0xFE0F ||
-        (codepoint >= 0x1F000 && codepoint <= 0x1FAFF) ||
-        (codepoint >= 0x1F1E6 && codepoint <= 0x1F1FF) ||
-        (codepoint >= 0x1F3FB && codepoint <= 0x1F3FF);
-    if (!emoji) return false;
-    saw_emoji = true;
-  }
-  return saw_emoji;
-}
-
-Dart_Handle CreateTextWidget(NewTextFn newText,
-                             NewTextSpanFn newTextSpan,
-                             intptr_t address,
-                             const char* value,
-                             double fontSize,
-                             uint32_t color,
-                             int fontWeight,
-                             int fontStyle,
-                             double letterSpacing,
-                             double lineHeight,
-                             int textAlign,
-                             int maxLines,
-                             int overflow,
-                             bool softWrap,
-                             bool userSelect,
-                             const std::vector<std::string>& fontFamilies,
-                             Dart_Handle* out_span) {
-  Dart_Handle text_handle = Dart_NewStringFromCString(value);
-  Dart_Handle no_children = Dart_NewList(0);
-  if (Dart_IsError(text_handle) || Dart_IsError(no_children)) {
-    return Dart_IsError(text_handle) ? text_handle : no_children;
-  }
-  // Public engines do not apply the private TextStyle flags, but they do honour
-  // the public `fontFamilyFallback` list.  The CSS families come first (the
-  // first is the preferred family); common CJK/system families follow so
-  // Chinese text does not fall back to tofu when the host has them.
-  Dart_Handle fallback = Dart_Null();
-  {
-    static const char* kFallbackFamilies[] = {"Noto Sans CJK SC",
-                                              "Noto Sans CJK",
-                                              "Noto Sans",
-                                              "DejaVu Sans"};
-    std::vector<std::string> families;
-    // A leading U+0001 marks a primary family (the FFI has no fontFamily
-    // argument); app_compat/ffi-registry.patch strips the marker into TextStyle's
-    // fontFamily and keeps the rest as the fallback chain.
-    if (IsEmojiOnlyText(value)) {
-      families.push_back(std::string(1, '\x01') + "Noto Color Emoji");
-    }
-    for (const std::string& family : fontFamilies) {
-      if (family.empty()) continue;
-      if (std::find(families.begin(), families.end(), family) ==
-          families.end()) {
-        families.push_back(family);
-      }
-    }
-    for (const char* family : kFallbackFamilies) {
-      if (std::find(families.begin(), families.end(), family) ==
-          families.end()) {
-        families.push_back(family);
-      }
-    }
-    Dart_Handle list = Dart_NewList(static_cast<intptr_t>(families.size()));
-    if (!Dart_IsError(list)) {
-      for (size_t i = 0; i < families.size(); i++) {
-        Dart_Handle family = Dart_NewStringFromCString(families[i].c_str());
-        if (!Dart_IsError(family)) {
-          Dart_ListSetAt(list, static_cast<intptr_t>(i), family);
-        }
-      }
-      fallback = list;
-    }
-  }
-  const double nan = std::nan("");
-  Dart_Handle span = newTextSpan(
-      address, text_handle, color, 0, 0, 0, 0, 0.0, nullptr, 0, fontSize,
-      static_cast<uint8_t>(fontWeight), static_cast<uint8_t>(fontStyle),
-      fallback, std::isnan(lineHeight) ? nan : lineHeight,
-      std::isnan(letterSpacing) ? nan : letterSpacing, nan,
-      // Skyline's default WordBreak is breakAll (the official engine breaks
-      // long English words at the character that overflows).
-      1, Dart_Null(), no_children);
-  if (Dart_IsError(span)) {
-    return span;
-  }
-  if (out_span != nullptr) *out_span = span;
-  Dart_Handle spans = Dart_NewList(1);
-  Dart_ListSetAt(spans, 0, span);
-  return newText(address, reinterpret_cast<void*>(&DemoMarkDirty),
-                 reinterpret_cast<void*>(&DemoCreateParagraph),
-                 static_cast<uint8_t>(textAlign), 1 /* ltr */,
-                 static_cast<uint8_t>(overflow), softWrap ? 1 : 0,
-                 static_cast<uint32_t>(maxLines), userSelect ? 1 : 0,
-                 userSelect ? 1 : 0,
-                 0 /* Flutter text */, spans);
-}
-
-bool ReadDescriptor(const char* descriptor, std::string* out) {  if (descriptor[0] != '@') {
-    *out = descriptor;
-    return true;
-  }
-  std::ifstream file(descriptor + 1);
-  if (!file) {
-    return false;
-  }
-  out->assign(std::istreambuf_iterator<char>(file),
-              std::istreambuf_iterator<char>());
-  return true;
-}
-
-float MemberNumber(const rapidjson::Value& object,
-                   const char* key,
-                   float fallback) {
-  const auto member = object.FindMember(key);
-  if (member == object.MemberEnd()) return fallback;
-  if (member->value.IsBool()) return member->value.GetBool() ? 1.0f : 0.0f;
-  if (!member->value.IsNumber()) return fallback;
-  return static_cast<float>(member->value.GetDouble());
-}
-
-const char* MemberString(const rapidjson::Value& object,
-                         const char* key,
-                         const char* fallback) {
-  const auto member = object.FindMember(key);
-  if (member == object.MemberEnd() || !member->value.IsString()) {
-    return fallback;
-  }
-  return member->value.GetString();
-}
-
-
 namespace {
 
 struct BuiltJsonNode {
@@ -667,30 +393,24 @@ struct BuiltJsonNode {
   Dart_Handle widget = nullptr;
 };
 
-BuiltJsonNode BuildJsonNode(const rapidjson::Value& entry,
-                            int depth,
-                            intptr_t address,
-                            NewYGNodeFn newYGNode,
-                            NewYGConnectorFn newYGConnector,
-                            NewTextFn newText,
-                            NewTextSpanFn newTextSpan,
-                            NewDecoratedBoxFn newDecoratedBox,
-                            NewOpacityFn newOpacity,
-                            NewClipRRectFn newClipRRect,
-                            NewLinearGradientFn newLinearGradient,
-                            NewBoxShadowFn newBoxShadow,
-                            intptr_t* next_address) {
+BuiltJsonNode BuildJsonNode(
+    const rapidjson::Value& entry, int depth, intptr_t address,
+    NewYGNodeFn newYGNode, NewYGConnectorFn newYGConnector, NewTextFn newText,
+    NewTextSpanFn newTextSpan, NewDecoratedBoxFn newDecoratedBox,
+    NewOpacityFn newOpacity, NewClipRRectFn newClipRRect,
+    NewLinearGradientFn newLinearGradient, NewBoxShadowFn newBoxShadow,
+    intptr_t* next_address) {
   BuiltJsonNode built;
   built.layout.address = address;
   built.layout.row =
-      std::strcmp(MemberString(entry, "direction", "column"), "row") == 0;
+      std::strcmp(MemberText(entry, "direction", "column"), "row") == 0;
   built.layout.padding = MemberNumber(entry, "padding", 0.0f);
   built.layout.gap = MemberNumber(entry, "gap", 0.0f);
 
   Dart_Handle connector = nullptr;
   const auto children_member = entry.FindMember("children");
-  if (children_member != entry.MemberEnd() && children_member->value.IsArray() &&
-      children_member->value.Size() > 0) {
+  if (children_member != entry.MemberEnd() &&
+      children_member->value.IsArray() && children_member->value.Size() > 0) {
     const rapidjson::Value& entries = children_member->value;
     Dart_Handle list = Dart_NewList(static_cast<intptr_t>(entries.Size()));
     if (Dart_IsError(list)) {
@@ -714,9 +434,8 @@ BuiltJsonNode BuildJsonNode(const rapidjson::Value& entry,
         return BuiltJsonNode();
       }
       if (depth == 0) {
-        g_json_root_child_records.push_back(
-            RootChildRecord{Dart_NewPersistentHandle(child.widget),
-                            child.layout.address});
+        g_json_root_child_records.push_back(RootChildRecord{
+            Dart_NewPersistentHandle(child.widget), child.layout.address});
       }
       built.layout.children.push_back(child.layout);
       built.layout.children.back().flex =
@@ -727,7 +446,8 @@ BuiltJsonNode BuildJsonNode(const rapidjson::Value& entry,
            size_member->value.IsNumber())
               ? static_cast<float>(size_member->value.GetDouble())
               : std::nan("");
-      if (Dart_IsError(Dart_ListSetAt(list, static_cast<intptr_t>(i), child.widget))) {
+      if (Dart_IsError(
+              Dart_ListSetAt(list, static_cast<intptr_t>(i), child.widget))) {
         SKY_LOG(kWarning, kLogRuntime, "json page: Dart_ListSetAt failed");
         return BuiltJsonNode();
       }
@@ -743,7 +463,7 @@ BuiltJsonNode BuildJsonNode(const rapidjson::Value& entry,
   }
 
   Dart_Handle inner = connector != nullptr ? connector : Dart_Null();
-  const char* type = MemberString(entry, "type", "view");
+  const char* type = MemberText(entry, "type", "view");
   if (std::strcmp(type, "opacity") == 0) {
     inner = newOpacity(MemberNumber(entry, "opacity", 1.0f), inner);
     if (Dart_IsError(inner)) {
@@ -763,32 +483,29 @@ BuiltJsonNode BuildJsonNode(const rapidjson::Value& entry,
     const double radius = MemberNumber(entry, "radius", 0.0f);
     const uint8_t disable_clip =
         MemberNumber(entry, "disableClip", 0.0f) > 0 ? 1 : 0;
-    inner = newClipRRect(
-        disable_clip,
-        radius, radius, radius, radius, radius, radius, radius, radius,
-        0, 0, 0, 0, 0, 0, 0, 0,
-        0.0, 0.0, 0.0, 0.0,
-        inner);
+    inner = newClipRRect(disable_clip, radius, radius, radius, radius, radius,
+                         radius, radius, radius, 0, 0, 0, 0, 0, 0, 0, 0, 0.0,
+                         0.0, 0.0, 0.0, inner);
     if (Dart_IsError(inner)) {
       SKY_LOG(kWarning, kLogRuntime, "json page: NewClipRRect failed");
       return BuiltJsonNode();
     }
   } else if (std::strcmp(type, "text") == 0) {
     std::vector<std::string> families;
-    std::string family = MemberString(entry, "fontFamily", "");
-    if (family.empty()) family = MemberString(entry, "font-family", "");
+    std::string family = MemberText(entry, "fontFamily", "");
+    if (family.empty()) family = MemberText(entry, "font-family", "");
     if (!family.empty()) families.push_back(family);
     inner = CreateTextWidget(
-        newText, newTextSpan, address, MemberString(entry, "text", "Text"),
+        newText, newTextSpan, address, MemberText(entry, "text", "Text"),
         MemberNumber(entry, "fontSize", 20.0f),
-        ParseColorString(MemberString(entry, "color", "#000000"), 0xFF000000u),
+        ParseColorString(MemberText(entry, "color", "#000000"), 0xFF000000u),
         static_cast<int>(MemberNumber(entry, "fontWeight", 3.0f)),
         static_cast<int>(MemberNumber(entry, "fontStyle", 0.0f)),
         MemberNumber(entry, "letterSpacing", std::nan("")),
         MemberNumber(entry, "lineHeight", std::nan("")),
         static_cast<int>(MemberNumber(entry, "textAlign", 0.0f)),
-        static_cast<int>(MemberNumber(entry, "maxLines", 0.0f)), 0, true,
-        false, families);
+        static_cast<int>(MemberNumber(entry, "maxLines", 0.0f)), 0, true, false,
+        families);
     if (Dart_IsError(inner)) {
       SKY_LOG(kWarning, kLogRuntime, "json page: text widget failed");
       return BuiltJsonNode();
@@ -806,8 +523,7 @@ BuiltJsonNode BuildJsonNode(const rapidjson::Value& entry,
       const rapidjson::Value& gradient = gradient_member->value;
       const auto colors_member = gradient.FindMember("colors");
       if (colors_member != gradient.MemberEnd() &&
-          colors_member->value.IsArray() &&
-          colors_member->value.Size() > 0) {
+          colors_member->value.IsArray() && colors_member->value.Size() > 0) {
         const rapidjson::Value& colors = colors_member->value;
         Dart_Handle color_list =
             Dart_NewList(static_cast<intptr_t>(colors.Size()));
@@ -823,8 +539,7 @@ BuiltJsonNode BuildJsonNode(const rapidjson::Value& entry,
                              ? static_cast<double>(i) / (colors.Size() - 1)
                              : 0.0;
           if (stops_member != gradient.MemberEnd() &&
-              stops_member->value.IsArray() &&
-              i < stops_member->value.Size() &&
+              stops_member->value.IsArray() && i < stops_member->value.Size() &&
               stops_member->value[i].IsNumber()) {
             value = stops_member->value[i].GetDouble();
           }
@@ -832,8 +547,8 @@ BuiltJsonNode BuildJsonNode(const rapidjson::Value& entry,
         }
         gradient_handle = newLinearGradient(
             MemberNumber(gradient, "angle", 0.0f), color_list, stops.data(),
-            -1.0, -1.0 /* FittingSize.none -> fill the box */, 0, 0, 0, 0,
-            0.0, 0.0, 0.0, 0.0, 0);
+            -1.0, -1.0 /* FittingSize.none -> fill the box */, 0, 0, 0, 0, 0.0,
+            0.0, 0.0, 0.0, 0);
         if (Dart_IsError(gradient_handle)) {
           SKY_LOG(kWarning, kLogRuntime, "json page: NewLinearGradient failed");
           return BuiltJsonNode();
@@ -846,7 +561,7 @@ BuiltJsonNode BuildJsonNode(const rapidjson::Value& entry,
     if (shadow_member != entry.MemberEnd() && shadow_member->value.IsObject()) {
       const rapidjson::Value& shadow = shadow_member->value;
       Dart_Handle box_shadow = newBoxShadow(
-          ParseColorString(MemberString(shadow, "color", "#00000080"),
+          ParseColorString(MemberText(shadow, "color", "#00000080"),
                            0x80000000u),
           MemberNumber(shadow, "offsetX", 0.0f),
           MemberNumber(shadow, "offsetY", 0.0f),
@@ -864,34 +579,27 @@ BuiltJsonNode BuildJsonNode(const rapidjson::Value& entry,
 
     if (has_visual) {
       const uint32_t background =
-          ParseColorString(MemberString(entry, "color", "#00000000"), 0u);
+          ParseColorString(MemberText(entry, "color", "#00000000"), 0u);
       const uint32_t border =
-          ParseColorString(MemberString(entry, "borderColor", ""), 0u);
+          ParseColorString(MemberText(entry, "borderColor", ""), 0u);
       const double border_width = MemberNumber(entry, "borderWidth", 0.0f);
       const double radius = MemberNumber(entry, "radius", 0.0f);
       const uint8_t border_style = border_width > 0 ? 1 : 0;
       inner = newDecoratedBox(
-          address, background,
-          border_width, border_width, border_width, border_width,
-          border, border, border, border,
-          border_style, border_style, border_style, border_style,
-          radius, radius, radius, radius, radius, radius, radius, radius,
-          0, 0, 0, 0, 0, 0, 0, 0,
-          Dart_Null(), 0, 0,
-          0.0, 0.0, 0.0, 0.0,
-          0, 0,
-          0.0, 0.0,
-          0, 0,
-          gradient_handle, 0,
-          shadows_handle, 0,
-          nullptr, nullptr, nullptr, nullptr,
-          inner);
+          address, background, border_width, border_width, border_width,
+          border_width, border, border, border, border, border_style,
+          border_style, border_style, border_style, radius, radius, radius,
+          radius, radius, radius, radius, radius, 0, 0, 0, 0, 0, 0, 0, 0,
+          Dart_Null(), 0, 0, 0.0, 0.0, 0.0, 0.0, 0, 0, 0.0, 0.0, 0, 0,
+          gradient_handle, 0, shadows_handle, 0, nullptr, nullptr, nullptr,
+          nullptr, inner);
       if (Dart_IsError(inner)) {
         SKY_LOG(kWarning, kLogRuntime, "json page: DecoratedBox failed");
         return BuiltJsonNode();
       }
       const auto update_member = entry.FindMember("updateColor");
-      if (update_member != entry.MemberEnd() && update_member->value.IsString()) {
+      if (update_member != entry.MemberEnd() &&
+          update_member->value.IsString()) {
         g_pending_color_updates.push_back(PendingColorUpdate{
             Dart_NewPersistentHandle(inner),
             ParseColorString(update_member->value.GetString(), 0xFFFFFFFFu),
@@ -904,7 +612,7 @@ BuiltJsonNode BuildJsonNode(const rapidjson::Value& entry,
             Dart_NewPersistentHandle(inner), StyleUpdateKind::kBorder, 0.0,
             MemberNumber(border_update->value, "width", 4.0f),
             ParseColorString(
-                MemberString(border_update->value, "color", "#FFFF00"),
+                MemberText(border_update->value, "color", "#FFFF00"),
                 0xFFFFFF00u),
             static_cast<int>(
                 MemberNumber(border_update->value, "afterMs", 300.0f))});
@@ -917,9 +625,9 @@ BuiltJsonNode BuildJsonNode(const rapidjson::Value& entry,
     SKY_LOG(kWarning, kLogRuntime, "json page: typed data failed");
     return BuiltJsonNode();
   }
-  Dart_Handle node = newYGNode(
-      address, buffer, depth == 0 ? 1 : 0, 0, 0, 0, 1, Dart_Null(), 0.0, 0.0,
-      0.0, 0.0, 1, 0, 0, Dart_Null(), Dart_Null(), inner);
+  Dart_Handle node =
+      newYGNode(address, buffer, depth == 0 ? 1 : 0, 0, 0, 0, 1, Dart_Null(),
+                0.0, 0.0, 0.0, 0.0, 1, 0, 0, Dart_Null(), Dart_Null(), inner);
   if (Dart_IsError(node)) {
     SKY_LOG(kWarning, kLogRuntime, "json page: NewYGNode failed");
     return BuiltJsonNode();
@@ -939,10 +647,7 @@ BuiltJsonNode BuildJsonNode(const rapidjson::Value& entry,
   return built;
 }
 
-void LayoutJsonNode(const JsonNode& node,
-                    float left,
-                    float top,
-                    float width,
+void LayoutJsonNode(const JsonNode& node, float left, float top, float width,
                     float height) {
   const auto found = g_yoga_metrics.find(node.address);
   if (found != g_yoga_metrics.end() && found->second != nullptr) {
@@ -981,9 +686,10 @@ void LayoutJsonNode(const JsonNode& node,
   if (remaining < 0.0f) remaining = 0.0f;
   float cursor = node.row ? content_left : content_top;
   for (const JsonNode& child : node.children) {
-    const float main = std::isnan(child.main_size)
-                           ? (flex_sum > 0.0f ? remaining * child.flex / flex_sum : 0.0f)
-                           : child.main_size;
+    const float main =
+        std::isnan(child.main_size)
+            ? (flex_sum > 0.0f ? remaining * child.flex / flex_sum : 0.0f)
+            : child.main_size;
     if (node.row) {
       LayoutJsonNode(child, cursor, content_top, main, content_height);
     } else {
@@ -1076,7 +782,7 @@ void CreateJsonPage(RuntimeHolder* holder, const char* descriptor) {
               if (Dart_CurrentIsolate() == nullptr && g_isolate == nullptr) {
                 return;
               }
-              DemoPageApiScope scope;
+              DartApiScope scope;
               Dart_Handle decorated =
                   Dart_HandleFromPersistent(update.decorated_box);
               updateColor(decorated, update.color);
@@ -1097,12 +803,13 @@ void CreateJsonPage(RuntimeHolder* holder, const char* descriptor) {
         if (!op.IsObject()) {
           continue;
         }
-        const char* kind = MemberString(op, "op", "");
+        const char* kind = MemberText(op, "op", "");
         const int delay_ms =
             static_cast<int>(MemberNumber(op, "afterMs", 300.0f));
         if (std::strcmp(kind, "append") == 0 && updateChildren != nullptr) {
           const auto child_member = op.FindMember("child");
-          if (child_member == op.MemberEnd() || !child_member->value.IsObject()) {
+          if (child_member == op.MemberEnd() ||
+              !child_member->value.IsObject()) {
             continue;
           }
           rapidjson::StringBuffer buffer;
@@ -1114,10 +821,11 @@ void CreateJsonPage(RuntimeHolder* holder, const char* descriptor) {
                newTextSpan, newDecoratedBox, newOpacity, newClipRRect,
                newLinearGradient, newBoxShadow, markNeedsLayout]() {
                 if (g_json_root_connector == nullptr ||
-                    (Dart_CurrentIsolate() == nullptr && g_isolate == nullptr)) {
+                    (Dart_CurrentIsolate() == nullptr &&
+                     g_isolate == nullptr)) {
                   return;
                 }
-                DemoPageApiScope scope;
+                DartApiScope scope;
                 rapidjson::Document doc;
                 doc.Parse(child_json.c_str());
                 if (doc.HasParseError() || !doc.IsObject()) {
@@ -1149,13 +857,12 @@ void CreateJsonPage(RuntimeHolder* holder, const char* descriptor) {
                     RootChildRecord{persistent, child.layout.address});
                 Dart_Handle list = Dart_NewList(
                     static_cast<intptr_t>(g_json_root_child_records.size()));
-                for (intptr_t i = 0;
-                     i < static_cast<intptr_t>(g_json_root_child_records.size());
+                for (intptr_t i = 0; i < static_cast<intptr_t>(
+                                             g_json_root_child_records.size());
                      i++) {
-                  Dart_ListSetAt(
-                      list, i,
-                      Dart_HandleFromPersistent(
-                          g_json_root_child_records[i].handle));
+                  Dart_ListSetAt(list, i,
+                                 Dart_HandleFromPersistent(
+                                     g_json_root_child_records[i].handle));
                 }
                 Dart_Handle connector =
                     Dart_HandleFromPersistent(g_json_root_connector);
@@ -1172,8 +879,7 @@ void CreateJsonPage(RuntimeHolder* holder, const char* descriptor) {
                   delay_ms);
         } else if (std::strcmp(kind, "remove") == 0 &&
                    updateChildren != nullptr) {
-          const int index =
-              static_cast<int>(MemberNumber(op, "index", 0.0f));
+          const int index = static_cast<int>(MemberNumber(op, "index", 0.0f));
           if (index < 0 ||
               index >= static_cast<int>(g_json_root_child_records.size())) {
             continue;
@@ -1182,21 +888,21 @@ void CreateJsonPage(RuntimeHolder* holder, const char* descriptor) {
           task_runner->PostDelayedTask(
               [updateChildren, markNeedsLayout, address]() {
                 if (g_json_root_connector == nullptr ||
-                    (Dart_CurrentIsolate() == nullptr && g_isolate == nullptr)) {
+                    (Dart_CurrentIsolate() == nullptr &&
+                     g_isolate == nullptr)) {
                   return;
                 }
-                DemoPageApiScope scope;
-                const auto record = std::find_if(
-                    g_json_root_child_records.begin(),
-                    g_json_root_child_records.end(),
-                    [address](const RootChildRecord& item) {
-                      return item.address == address;
-                    });
+                DartApiScope scope;
+                const auto record =
+                    std::find_if(g_json_root_child_records.begin(),
+                                 g_json_root_child_records.end(),
+                                 [address](const RootChildRecord& item) {
+                                   return item.address == address;
+                                 });
                 if (record == g_json_root_child_records.end()) {
                   return;
                 }
-                const size_t remaining =
-                    g_json_root_child_records.size() - 1;
+                const size_t remaining = g_json_root_child_records.size() - 1;
                 Dart_Handle list =
                     Dart_NewList(static_cast<intptr_t>(remaining));
                 intptr_t index = 0;
@@ -1209,11 +915,11 @@ void CreateJsonPage(RuntimeHolder* holder, const char* descriptor) {
                 }
                 Dart_PersistentHandle persistent = record->handle;
                 g_json_root.children.erase(
-                    std::remove_if(
-                        g_json_root.children.begin(), g_json_root.children.end(),
-                        [address](const JsonNode& node) {
-                          return node.address == address;
-                        }),
+                    std::remove_if(g_json_root.children.begin(),
+                                   g_json_root.children.end(),
+                                   [address](const JsonNode& node) {
+                                     return node.address == address;
+                                   }),
                     g_json_root.children.end());
                 g_json_root_child_records.erase(record);
                 Dart_DeletePersistentHandle(persistent);
@@ -1236,10 +942,11 @@ void CreateJsonPage(RuntimeHolder* holder, const char* descriptor) {
   }
 }
 
+// Lays out the synthetic page; recorded and live op pages write their layout
+// buffers directly, so this is a no-op for them.
 SKYLINE_EXPORT extern "C" void YogaCalculateLayout(intptr_t /*nodeAddress*/,
-                                                     double maxWidth,
-                                                     double maxHeight) {
-#ifdef SKYLINE_EMBEDDED
+                                                   double maxWidth,
+                                                   double maxHeight) {
   if (g_json_active) {
     LayoutJsonNode(g_json_root, 0.0f, 0.0f, static_cast<float>(maxWidth),
                    static_cast<float>(maxHeight));
@@ -1249,14 +956,16 @@ SKYLINE_EXPORT extern "C" void YogaCalculateLayout(intptr_t /*nodeAddress*/,
     return;
   }
   const size_t child_count = g_demo_nodes.size() - 1;
-  const float stripe_height =
-      child_count == 0 ? static_cast<float>(maxHeight)
-                       : static_cast<float>(maxHeight) / child_count;
+  const float stripe_height = child_count == 0
+                                  ? static_cast<float>(maxHeight)
+                                  : static_cast<float>(maxHeight) / child_count;
   const float inset = 20.0f;
-  const float text_width =
-      static_cast<float>(maxWidth) - 2 * inset > 0 ? static_cast<float>(maxWidth) - 2 * inset : 0.0f;
-  const float text_height =
-      static_cast<float>(maxHeight) - 2 * inset > 0 ? static_cast<float>(maxHeight) - 2 * inset : 0.0f;
+  const float text_width = static_cast<float>(maxWidth) - 2 * inset > 0
+                               ? static_cast<float>(maxWidth) - 2 * inset
+                               : 0.0f;
+  const float text_height = static_cast<float>(maxHeight) - 2 * inset > 0
+                                ? static_cast<float>(maxHeight) - 2 * inset
+                                : 0.0f;
   for (const DemoNode& node : g_demo_nodes) {
     const auto found = g_yoga_metrics.find(node.address);
     if (found == g_yoga_metrics.end() || found->second == nullptr) {
@@ -1301,6 +1010,7 @@ SKYLINE_EXPORT extern "C" void YogaCalculateLayout(intptr_t /*nodeAddress*/,
     metrics[7] = 0.0f;
     metrics[8] = 0.0f;
   }
-#endif
 }
 SKYLINE_FFI_CHECK(YogaCalculateLayout);
+
+}  // namespace appservice
