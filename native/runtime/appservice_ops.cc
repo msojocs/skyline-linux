@@ -229,7 +229,7 @@ void CollectAnimatedStyles(const rapidjson::Value& op, DomNode* node) {
       entry.at_ms = static_cast<int>(MemberNumber(frame, "atMs", 0.0));
       entry.declarations = AnimatedStyleDeclarations(style->value);
       if (!entry.declarations.empty()) {
-        g_page->animated_styles.push_back(entry);
+        g_page->animation.styles.push_back(entry);
       }
     }
   }
@@ -244,11 +244,11 @@ void CollectAnimatedStyles(const rapidjson::Value& op, DomNode* node) {
     entry.at_ms = static_cast<int>(MemberNumber(op, "atMs", 0.0));
     entry.declarations = AnimatedStyleDeclarations(*value);
     if (!entry.declarations.empty()) {
-      g_page->animated_styles.push_back(entry);
+      g_page->animation.styles.push_back(entry);
     }
   }
   SKY_LOG(kDebug, kLogRuntime, "addAnimatedStyle: #%u (%zu timeline frame(s))",
-          node->id, g_page->animated_styles.size());
+          node->id, g_page->animation.styles.size());
 }
 
 // -- synthetic input state ---------------------------------------------------

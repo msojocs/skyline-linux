@@ -12,6 +12,8 @@ void DebugDumpNode(const DomNode* node, int depth);
 void FlushAppServicePage(RuntimeHolder* holder, bool structural);
 void RebuildAppServicePage(RuntimeHolder* holder);
 void SchedulePendingAnimatedStyles(RuntimeHolder* holder);
-void SnapshotNode(DomNode* node);
+// Records the subtree's current styles as the baseline of the next targeted
+// update.
+void RecordStyleBaseline(DomNode* node);
 void StartTransitions(uint32_t root_id);
 }  // namespace appservice

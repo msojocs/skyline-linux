@@ -150,14 +150,12 @@ bool StyleNeedsRebuild(const NodeHandles& handles, const AppStyle& before,
   return false;
 }
 
-void SnapshotNode(DomNode* node) {
+void RecordStyleBaseline(DomNode* node) {
   if (node == nullptr) return;
-  node->previous_style = node->style;
-  node->has_previous_style = true;
-  if (node->tag == "text") {
-    node->previous_text = NodeNormalizedText(node);
-  }
-  for (DomNode* child : node->children) SnapshotNode(child);
+  StyleBaseline& baseline = g_page->baselines[node->id];
+  baseline.style = node->style;
+  if (node->tag == "text") baseline.text = NodeNormalizedText(node);
+  for (DomNode* child : node->children) RecordStyleBaseline(child);
 }
 
 // True when a style diff can change box metrics.  Paint-only changes (colour,
@@ -288,23 +286,25 @@ bool ApplyTargetedUpdates(RuntimeHolder* holder) {
     for (DomNode* child : node->children) {
       if (!child->released) pending.push_back(child);
     }
-    if (!node->has_previous_style) {
+    const auto found_baseline = g_page->baselines.find(node->id);
+    if (found_baseline == g_page->baselines.end()) {
       // The node has no baseline to diff against; leave it for the rebuild
       // but keep applying paint updates to the rest of the tree.
       rebuild = true;
       continue;
     }
-    if (StyleNeedsRebuild(handles, node->previous_style, node->style)) {
+    StyleBaseline& baseline = found_baseline->second;
+    if (StyleNeedsRebuild(handles, baseline.style, node->style)) {
       rebuild = true;
       continue;
     }
-    const AppStyle& before = node->previous_style;
+    const AppStyle& before = baseline.style;
     const AppStyle& after = node->style;
     if (LayoutAffectingStyleChanged(before, after)) layout_needed = true;
 
     if (node->tag == "text") {
       const std::string text_value = NodeNormalizedText(node);
-      const bool text_changed = text_value != node->previous_text;
+      const bool text_changed = text_value != baseline.text;
       const bool color_changed = before.color != after.color;
       const bool size_changed = std::fabs(before.font_size - after.font_size) > 0.01;
       const bool weight_changed = before.font_weight != after.font_weight;
@@ -338,8 +338,8 @@ bool ApplyTargetedUpdates(RuntimeHolder* holder) {
           // (raw text runs are painted by their owning <text>).  Without this
           // every transition tick requests another rebuild and the
           // interpolated transform frames are never presented.
-          node->previous_style = after;
-          node->previous_text = NodeNormalizedText(node);
+          baseline.style = after;
+          baseline.text = NodeNormalizedText(node);
           rebuild = true;
           continue;
         }
@@ -553,10 +553,8 @@ bool ApplyTargetedUpdates(RuntimeHolder* holder) {
       if (handles.yoga_node_p != nullptr) {
         yoga_nodes.push_back(Dart_HandleFromPersistent(handles.yoga_node_p));
       }
-    node->previous_style = after;
-    if (node->tag == "text") {
-      node->previous_text = NodeNormalizedText(node);
-    }
+      baseline.style = after;
+      if (node->tag == "text") baseline.text = NodeNormalizedText(node);
   }
   if (rebuild) {
     // A pending rebuild must not postpone a running transform transition:
@@ -734,7 +732,7 @@ void RebuildAppServicePage(RuntimeHolder* holder) {
     markNeedsLayout(root_handle);
   }
   PublishNodeRects();
-  SnapshotNode(root);
+  RecordStyleBaseline(root);
   if (SKY_LOG_ENABLED(kDebug)) {
     DebugDumpNode(root, 0);
     for (const NodeMetric& metric : metrics) {
@@ -809,18 +807,6 @@ void FlushAppServicePage(RuntimeHolder* holder, bool structural) {
 }
 
 // -- CSS transitions and animated styles ------------------------------------
-
-struct ActiveTransition {
-  DomNode* node = nullptr;
-  AppStyle from;
-  AppStyle to;
-  uint32_t mask = 0;
-  double start_ms = 0.0;
-  double duration_ms = 1.0;
-  int easing = 0;
-};
-
-std::vector<ActiveTransition> g_active_transitions;
 
 double SteadyNowMs() {
   using clock = std::chrono::steady_clock;
@@ -951,12 +937,14 @@ void AdvanceTransitions(RuntimeHolder* holder);
 void SchedulePendingAnimatedStyles(RuntimeHolder* holder);
 
 void ClearTransitions() {
-  for (ActiveTransition& transition : g_active_transitions) {
+  if (g_page == nullptr) return;
+  AnimationState& animation = g_page->animation;
+  for (ActiveTransition& transition : animation.transitions) {
     if (transition.node != nullptr) {
-      transition.node->animation_override_active = false;
+      animation.overrides.erase(transition.node->id);
     }
   }
-  g_active_transitions.clear();
+  animation.transitions.clear();
 }
 
 void StartTransitions(uint32_t root_id) {
@@ -964,6 +952,7 @@ void StartTransitions(uint32_t root_id) {
   DomNode* root = FindNode(root_id);
   if (root == nullptr) return;
   ResolveStyles(root, nullptr);
+  AnimationState& animation = g_page->animation;
 
   std::vector<DomNode*> pending;
   pending.push_back(root);
@@ -973,8 +962,12 @@ void StartTransitions(uint32_t root_id) {
     for (DomNode* child : node->children) {
       if (!child->released) pending.push_back(child);
     }
-    if (!node->has_previous_style || node->animation_override_active) continue;
-    const AppStyle& before = node->previous_style;
+    const auto baseline = g_page->baselines.find(node->id);
+    if (baseline == g_page->baselines.end() ||
+        animation.overrides.count(node->id) != 0) {
+      continue;
+    }
+    const AppStyle& before = baseline->second.style;
     const AppStyle& after = node->style;
     if (after.transition_duration <= 0.0 && after.transition_delay <= 0.0) {
       continue;
@@ -991,21 +984,21 @@ void StartTransitions(uint32_t root_id) {
     transition.start_ms = SteadyNowMs() + after.transition_delay;
     transition.duration_ms = std::max(1.0, after.transition_duration);
     transition.easing = after.transition_easing;
-    node->animation_override = after;
-    ResetTransitionProperties(&node->animation_override, before, mask);
-    node->animation_override_active = true;
-    g_active_transitions.push_back(transition);
+    AppStyle& override_style = animation.overrides[node->id];
+    override_style = after;
+    ResetTransitionProperties(&override_style, before, mask);
+    animation.transitions.push_back(transition);
     SKY_LOG(kDebug, kLogRuntime,
             "transition #%u start: mask=0x%x duration=%gms delay=%gms",
             node->id, mask, after.transition_duration, after.transition_delay);
   }
-  if (!g_active_transitions.empty() && g_page->holder != nullptr) {
+  if (!animation.transitions.empty() && g_page->holder != nullptr) {
     ScheduleTransitionTick(g_page->holder);
   }
 }
 
 void ScheduleTransitionTick(RuntimeHolder* holder) {
-  if (g_active_transitions.empty()) return;
+  if (g_page == nullptr || g_page->animation.transitions.empty()) return;
   auto runner = UiTaskRunner();
   if (!runner) return;
   runner->PostDelayedTask(
@@ -1018,12 +1011,13 @@ void ScheduleTransitionTick(RuntimeHolder* holder) {
 }
 
 void AdvanceTransitions(RuntimeHolder* holder) {
-  if (g_active_transitions.empty() || g_page == nullptr) return;
+  if (g_page == nullptr || g_page->animation.transitions.empty()) return;
+  AnimationState& animation = g_page->animation;
   const double now = SteadyNowMs();
   bool pending_animation = false;
   bool applied = false;
   std::vector<DomNode*> finished;
-  for (ActiveTransition& transition : g_active_transitions) {
+  for (ActiveTransition& transition : animation.transitions) {
     if (transition.node == nullptr || transition.node->released) {
       finished.push_back(transition.node);
       continue;
@@ -1036,17 +1030,13 @@ void AdvanceTransitions(RuntimeHolder* holder) {
     if (raw < 0.0) raw = 0.0;
     if (raw > 1.0) raw = 1.0;
     const double eased = EaseTransition(transition.easing, raw);
-    transition.node->animation_override =
+    const AppStyle& override_style = animation.overrides[transition.node->id] =
         InterpolateTransition(transition, eased);
-    transition.node->animation_override_active = true;
     applied = true;
     SKY_LOG(kDebug, kLogRuntime,
             "transition #%u t=%.3f opacity=%.3f background=%08x",
-            transition.node->id, raw,
-            transition.node->animation_override.opacity,
-            transition.node->animation_override.has_background
-                ? transition.node->animation_override.background
-                : 0u);
+            transition.node->id, raw, override_style.opacity,
+            override_style.has_background ? override_style.background : 0u);
     if (raw >= 1.0) {
       finished.push_back(transition.node);
     } else {
@@ -1054,17 +1044,18 @@ void AdvanceTransitions(RuntimeHolder* holder) {
     }
   }
   if (applied) FlushAppServicePage(holder, false);
-  if (!finished.empty() && !g_active_transitions.empty()) {
+  if (!finished.empty() && !animation.transitions.empty()) {
     for (DomNode* node : finished) {
-      if (node != nullptr) node->animation_override_active = false;
+      if (node != nullptr) animation.overrides.erase(node->id);
     }
-    g_active_transitions.erase(
-        std::remove_if(g_active_transitions.begin(), g_active_transitions.end(),
+    animation.transitions.erase(
+        std::remove_if(animation.transitions.begin(),
+                       animation.transitions.end(),
                        [&finished](const ActiveTransition& transition) {
                          return std::find(finished.begin(), finished.end(),
                                           transition.node) != finished.end();
                        }),
-        g_active_transitions.end());
+        animation.transitions.end());
     for (DomNode* node : finished) {
       if (node != nullptr && !node->released) {
         SKY_LOG(kDebug, kLogRuntime, "transition #%u done", node->id);
@@ -1079,9 +1070,9 @@ void SchedulePendingAnimatedStyles(RuntimeHolder* holder) {
   if (g_page == nullptr || holder == nullptr) return;
   auto runner = UiTaskRunner();
   if (!runner) return;
-  for (size_t i = g_page->scheduled_animated_styles;
-       i < g_page->animated_styles.size(); i++) {
-    const PendingAnimatedStyle entry = g_page->animated_styles[i];
+  AnimationState& animation = g_page->animation;
+  for (size_t i = animation.scheduled; i < animation.styles.size(); i++) {
+    const PendingAnimatedStyle entry = animation.styles[i];
     runner->PostDelayedTask(
         [holder, entry]() {
           if (g_page == nullptr) return;
@@ -1091,8 +1082,7 @@ void SchedulePendingAnimatedStyles(RuntimeHolder* holder) {
           if (node == nullptr || node->released) return;
           AppStyle style = node->style;
           ApplyDeclarations(&style, ParseDeclarations(entry.declarations));
-          node->animation_override = style;
-          node->animation_override_active = true;
+          g_page->animation.overrides[node->id] = style;
           FlushAppServicePage(holder, false);
           SKY_LOG(kDebug, kLogRuntime, "animated style #%u at %dms: %s",
                   entry.node_id, entry.at_ms, entry.declarations.c_str());
@@ -1101,7 +1091,7 @@ void SchedulePendingAnimatedStyles(RuntimeHolder* holder) {
     SKY_LOG(kDebug, kLogRuntime, "animated style scheduled: #%u in %dms",
             entry.node_id, entry.at_ms);
   }
-  g_page->scheduled_animated_styles = g_page->animated_styles.size();
+  animation.scheduled = animation.styles.size();
 }
 
 

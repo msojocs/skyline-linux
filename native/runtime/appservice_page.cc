@@ -174,7 +174,7 @@ bool MaterializeAttachedPage(RuntimeHolder* holder, const RuntimeCallbacks& cb,
         Dart_NewPersistentHandle(HandlesOf(root).connector);
   }
   PublishNodeRects();
-  SnapshotNode(root);
+  RecordStyleBaseline(root);
   if (SKY_LOG_ENABLED(kDebug)) {
     DebugDumpNode(layout_root, 0);
     for (const NodeMetric& metric : metrics) {

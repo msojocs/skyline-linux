@@ -69,9 +69,10 @@ void ApplyPendingLiveOpsOnUi() {
 SKYLINE_EXPORT extern "C" int32_t SkylineGetNodeRect(uint32_t node_id,
                                                      float* out) {
   if (out == nullptr) return 0;
-  std::lock_guard<std::mutex> lock(appservice::g_rect_mutex);
-  const auto found = appservice::g_rect_snapshot.find(node_id);
-  if (found == appservice::g_rect_snapshot.end()) return 0;
+  RuntimeState& state = SharedState();
+  std::lock_guard<std::mutex> lock(state.rect_mutex);
+  const auto found = state.rects.find(node_id);
+  if (found == state.rects.end()) return 0;
   out[0] = found->second.left;
   out[1] = found->second.top;
   out[2] = found->second.width;
@@ -361,9 +362,7 @@ SKYLINE_EXPORT extern "C" void YogaTriggerIntersectionObservers(
     float b_bottom, float b_left, float i_top, float i_right, float i_bottom,
     float i_left, float root_top, float root_right, float root_bottom,
     float root_left, float ratio, uint8_t is_intersecting) {
-  const auto found = appservice::g_node_address_ids.find(node_address);
-  const uint32_t node_id =
-      found == appservice::g_node_address_ids.end() ? 0 : found->second;
+  const uint32_t node_id = appservice::NodeIdAt(node_address);
   appservice::TriggerIntersectionForNode(
       node_id, unique_id, b_top, b_right, b_bottom, b_left, i_top, i_right,
       i_bottom, i_left, root_top, root_right, root_bottom, root_left, ratio,
@@ -376,9 +375,7 @@ SKYLINE_EXPORT extern "C" void YogaTriggerIntersection(
     float b_left, float i_top, float i_right, float i_bottom, float i_left,
     float root_top, float root_right, float root_bottom, float root_left,
     float ratio, uint8_t is_intersecting) {
-  const auto found = appservice::g_node_address_ids.find(node_address);
-  const uint32_t node_id =
-      found == appservice::g_node_address_ids.end() ? 0 : found->second;
+  const uint32_t node_id = appservice::NodeIdAt(node_address);
   appservice::TriggerIntersectionForNode(
       node_id, -1, b_top, b_right, b_bottom, b_left, i_top, i_right, i_bottom,
       i_left, root_top, root_right, root_bottom, root_left, ratio,

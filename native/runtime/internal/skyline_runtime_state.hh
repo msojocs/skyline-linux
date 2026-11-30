@@ -8,6 +8,23 @@
 // SKY_DCHECK_UI_THREAD().
 #include "skyline_runtime_abi.hh"
 
+// Layout geometry published for the appservice selector-query APIs
+// (`createSelectorQuery().boundingClientRect`).  The appservice JS queries node
+// geometry synchronously from the NAPI thread while the UI thread may be
+// building a page, so keep an immutable, mutex-protected snapshot instead of
+// walking the live tree.
+struct NodeRectSnapshot {
+  float left = 0.0f;
+  float top = 0.0f;
+  float width = 0.0f;
+  float height = 0.0f;
+  // Stacking order among siblings; the appservice hit test uses it to pick the
+  // visually topmost target (e.g. a navigation bar above a full-screen image).
+  float z_index = 0.0f;
+  // 1 when CSS pointer-events: none; the appservice mirror hit test must skip
+  // this node and its subtree.
+  float pointer_events = 0.0f;
+};
 struct RuntimeState {
   // The engine UI task runner and the live-ops handoff, guarded by `mutex`.
   std::mutex mutex;
@@ -32,6 +49,11 @@ struct RuntimeState {
   // Safe-area insets in logical px (top, right, bottom, left), pushed by
   // SkylineShell.setSafeAreaEdgeInsets and read by CSS env().
   std::atomic<float> safe_area[4] = {};
+
+  // Node geometry for SkylineGetNodeRect, published by the UI thread
+  // (PublishNodeRects), guarded by `rect_mutex`.
+  std::mutex rect_mutex;
+  std::unordered_map<uint32_t, NodeRectSnapshot> rects;
 };
 
 RuntimeState& SharedState();

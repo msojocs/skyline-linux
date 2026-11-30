@@ -85,6 +85,10 @@ bool TargetsBuilderSubtree(const rapidjson::Value& op) {
 
 bool g_startup_page_created = false;
 
+// The parsed recorded fixture or live batch.  Recorded `updates` batches are
+// applied later from this document, so it outlives ApplyOpsPage.
+std::unique_ptr<rapidjson::Document> g_ops_document;
+
 }  // namespace
 
 void OpsSession::ResetPage() {
@@ -92,16 +96,6 @@ void OpsSession::ResetPage() {
   ClearTransitions();
   g_page->holder = holder_;
   RememberUiRunner();
-  g_next_rule_order = 0;
-  g_next_address = kNodeAddressBase;
-  g_image_nodes.clear();
-  g_scroll_view_ids.clear();
-  g_swiper_ids.clear();
-  g_picker_column_ids.clear();
-  g_selection_ids.clear();
-  g_node_address_ids.clear();
-  g_intersection_unique_nodes.clear();
-  g_intersection_node_observers.clear();
 }
 
 BatchResult OpsSession::ApplyBatch(const rapidjson::Value& ops,
@@ -277,8 +271,8 @@ void LoadFontFaces(const RuntimeCallbacks& cb) {
     SKY_LOG(kInfo, kLogRuntime, "appservice font face: %s -> %s",
             font.family.c_str(), font.url.c_str());
     const int32_t callback_id = ++font_callback_id;
-    g_font_callback_families[static_cast<uint32_t>(callback_id)] = font.family;
-    g_font_status[font.family] = -1;
+    Fonts().callback_families[static_cast<uint32_t>(callback_id)] = font.family;
+    Fonts().status[font.family] = -1;
     load_font_face(family, urls, 1000, callback_id);
   }
 }

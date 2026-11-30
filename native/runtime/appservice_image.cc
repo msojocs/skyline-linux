@@ -122,8 +122,9 @@ void DrawImageInBox(flutter::Canvas* canvas, const sk_sp<flutter::DlImage>& imag
 void DirectRenderImagePaint(intptr_t ptr, Dart_Handle canvas_handle,
                             double width, double height, double offset_x,
                             double offset_y) {
-  auto found = g_image_nodes.find(ptr);
-  if (found == g_image_nodes.end() || found->second == nullptr) return;
+  if (g_page == nullptr) return;
+  auto found = g_page->targets.images.find(ptr);
+  if (found == g_page->targets.images.end() || found->second == nullptr) return;
   DomNode* node = found->second;
   NodeImage& state = ImageOf(node);
   if (!state.image) return;
@@ -214,8 +215,11 @@ bool ResolveBackgroundSize(const AppStyle& style,
 void BackgroundImagePaint(intptr_t ptr, Dart_Handle canvas_handle, double left,
                           double top, double right, double bottom,
                           Dart_Handle /*path*/) {
-  auto found = g_background_image_nodes.find(ptr);
-  if (found == g_background_image_nodes.end() || found->second == nullptr) return;
+  if (g_page == nullptr) return;
+  auto found = g_page->targets.background_images.find(ptr);
+  if (found == g_page->targets.background_images.end() ||
+      found->second == nullptr)
+    return;
   DomNode* node = found->second;
   NodeImage& state = ImageOf(node);
   if (!state.background_image) return;
@@ -329,8 +333,10 @@ void MarkNodeImageDirty(intptr_t address, RuntimeHolder* holder) {
   if (!runner) return;
   runner->PostTask([holder, address]() {
     DartApiScope scope;
-    auto found = g_image_nodes.find(address);
-    if (found == g_image_nodes.end() || found->second == nullptr) return;
+    if (g_page == nullptr) return;
+    auto found = g_page->targets.images.find(address);
+    if (found == g_page->targets.images.end() || found->second == nullptr)
+      return;
     Dart_PersistentHandle widget = HandlesOf(found->second).image_widget_p;
     if (widget == nullptr) return;
     auto* mark = CallbacksOf(holder).image_mark_need_paint;

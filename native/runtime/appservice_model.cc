@@ -17,30 +17,10 @@ float ResolvePercentExtent(float available, float percent) {
   return available * percent;
 }
 
-
-
-// Nodes with a live native image, keyed by their YGNode address.  The paint
-// callback only receives that address.
-std::unordered_map<intptr_t, DomNode*> g_image_nodes;
-
-// Nodes whose decorated box paints a CSS background-image.
-std::unordered_map<intptr_t, DomNode*> g_background_image_nodes;
-
-// In-memory font state.  `g_pending_fonts` tracks families registered by the
-// Dart FontFace loader while their @font-face request is in flight; the other
-// maps connect LoadFontFace callback ids to families and record the last
-// observed status (-1 while loading).
-std::unordered_set<std::string> g_pending_fonts;
-std::unordered_map<uint32_t, std::string> g_font_callback_families;
-std::unordered_map<std::string, int> g_font_status;
-
-// Native views (`<texture>`) keyed by the JS-visible `viewId`.  Pointer events
-// arriving from Dart via `HandleNativeViewPointerEvent` carry that id.
-std::unordered_map<int, DomNode*> g_texture_nodes;
-
-// Set while materialising a texture node; `ResetNodeHandles` uses it to let
-// Dart release the texture channel state.
-TextureDisposeFn g_texture_dispose = nullptr;
+FontState& Fonts() {
+  static auto* fonts = new FontState();  // never destroyed
+  return *fonts;
+}
 
 // Decoded image cache shared by <image>, CSS backgrounds and SVG results.
 // Deliberately leaked: DlImageGPU created with a null unref queue asserts when
@@ -102,6 +82,12 @@ NodeHandles::~NodeHandles() {
   }
 }
 
+uint32_t NodeIdAt(intptr_t address) {
+  if (g_page == nullptr) return 0;
+  const auto found = g_page->targets.node_ids.find(address);
+  return found == g_page->targets.node_ids.end() ? 0 : found->second;
+}
+
 NodeHandles& HandlesOf(const DomNode* node) {
   return g_page->handles[node->id];
 }
@@ -133,27 +119,6 @@ NodeBuilder* FindBuilder(const DomNode* node) {
   const auto found = g_page->builders.nodes.find(node->id);
   return found == g_page->builders.nodes.end() ? nullptr : &found->second;
 }
-
-// Scroll views report native callbacks with `SkylineScrollView.ptr` (the
-// DomNode address) as their first argument.  Keep the reverse mapping so the
-// appservice mirror can be told which view tag scrolled.
-std::unordered_map<intptr_t, uint32_t> g_scroll_view_ids;
-
-// Address -> view tag for the native Dart widgets whose callbacks receive the
-// opaque `ptr` we passed at construction.
-std::unordered_map<intptr_t, uint32_t> g_swiper_ids;
-std::unordered_map<intptr_t, uint32_t> g_picker_column_ids;
-std::unordered_map<intptr_t, uint32_t> g_selection_ids;
-// YGNode address -> appservice view tag (intersection callbacks use it).
-std::unordered_map<intptr_t, uint32_t> g_node_address_ids;
-
-// IntersectionObserver registrations: unique id -> view tag, and per node.
-std::unordered_map<uint32_t, uint32_t> g_intersection_unique_nodes;
-std::unordered_map<uint32_t, std::unordered_set<uint32_t>>
-    g_intersection_node_observers;
-
-// Per-page back interception flag (mirrored into the Dart route config).
-std::unordered_map<int32_t, bool> g_navigate_back_interception;
 
 void EmitJsonEvent(const std::string& json) {
   SkylineJsonEventSink sink = SharedState().json_sink.load();
@@ -194,9 +159,6 @@ std::string JsonEscapeString(const std::string& value) {
   }
   return out;
 }
-
-std::mutex g_rect_mutex;
-std::unordered_map<uint32_t, NodeRectSnapshot> g_rect_snapshot;
 
 // Scroll views translate their content at paint time; the C++ layout keeps
 // content coordinates.  Selector queries and the mirror hit test need viewport
@@ -368,8 +330,9 @@ void DumpLayoutSnapshot() {
 
 void PublishNodeRects() {
   SKY_DCHECK_UI_THREAD();
-  std::lock_guard<std::mutex> lock(g_rect_mutex);
-  g_rect_snapshot.clear();
+  RuntimeState& state = SharedState();
+  std::lock_guard<std::mutex> lock(state.rect_mutex);
+  state.rects.clear();
   if (g_page == nullptr) return;
   const bool debug = SKY_LOG_ENABLED(kDebug);
   for (auto& entry : g_page->nodes) {
@@ -395,10 +358,13 @@ void PublishNodeRects() {
     }
     const float left = node->abs_x + tx - scroll_x;
     const float top = node->abs_y + ty - scroll_y;
-    g_rect_snapshot[node->id] = NodeRectSnapshot{
-        left, top, node->measured_w, node->measured_h,
-        static_cast<float>(style.z_index),
-        style.pointer_events_none ? 1.0f : 0.0f};
+    state.rects[node->id] =
+        NodeRectSnapshot{left,
+                         top,
+                         node->measured_w,
+                         node->measured_h,
+                         static_cast<float>(style.z_index),
+                         style.pointer_events_none ? 1.0f : 0.0f};
     if (debug) {
       SKY_LOG(kDebug, kLogOps, "rect #%u left=%g top=%g w=%g h=%g", node->id,
               static_cast<double>(left), static_cast<double>(top),
@@ -408,9 +374,6 @@ void PublishNodeRects() {
   }
   DumpLayoutSnapshot();
 }
-std::unique_ptr<rapidjson::Document> g_ops_document;
-int g_next_rule_order = 0;
-intptr_t g_next_address = kNodeAddressBase;
 
 // -- text helpers ------------------------------------------------------------
 

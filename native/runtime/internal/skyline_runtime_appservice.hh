@@ -281,15 +281,6 @@ struct DomNode {
   float abs_y = 0.0f;
   // Stable FFI identity: the `ptr` handed to the node's YGNode and widgets.
   intptr_t address = 0;
-
-  // CSS transition override.  When active, ResolveStyles keeps the animated
-  // style instead of the cascade target until the transition completes.
-  bool animation_override_active = false;
-  AppStyle animation_override;
-
-  AppStyle previous_style;
-  bool has_previous_style = false;
-  std::string previous_text;
 };
 // Per-node runtime state lives in side tables next to the DOM (keyed by node
 // id, owned by PageState), so DomNode stays plain data.
@@ -451,12 +442,67 @@ struct PendingAnimatedStyle {
   int at_ms = 0;
   std::string declarations;
 };
+// One running CSS transition.
+struct ActiveTransition {
+  DomNode* node = nullptr;
+  AppStyle from;
+  AppStyle to;
+  uint32_t mask = 0;
+  double start_ms = 0.0;
+  double duration_ms = 1.0;
+  int easing = 0;
+};
+
+// Style animation: CSS transitions and the JS `addAnimatedStyle` frames.
+struct AnimationState {
+  // Collected from the op stream; the first `scheduled` are posted already.
+  std::vector<PendingAnimatedStyle> styles;
+  size_t scheduled = 0;
+  std::vector<ActiveTransition> transitions;
+  // Styles written over the cascade result while a transition or an animated
+  // style runs (sparse: animating nodes only).  ResolveStyles keeps them
+  // instead of the cascade target, and children inherit from them.
+  std::unordered_map<uint32_t, AppStyle> overrides;
+};
+
+// The style (and normalized text) a node was last materialized or updated
+// with: targeted updates diff against it and transitions start from it.
+struct StyleBaseline {
+  AppStyle style;
+  std::string text;
+};
+
+// Nodes by the identity Dart passes back to native callbacks: widget
+// callbacks receive the `ptr` (node address), native views their view id.
+struct CallbackTargets {
+  std::unordered_map<intptr_t, uint32_t> node_ids;  // every node
+  std::unordered_map<intptr_t, DomNode*> images;
+  std::unordered_map<intptr_t, DomNode*> background_images;
+  std::unordered_map<intptr_t, uint32_t> scroll_views;
+  std::unordered_map<intptr_t, uint32_t> swipers;
+  std::unordered_map<intptr_t, uint32_t> picker_columns;
+  std::unordered_map<intptr_t, uint32_t> selections;
+  std::unordered_map<int, DomNode*> textures;  // `<texture>` by viewId
+};
+
+// IntersectionObserver registrations.
+struct IntersectionState {
+  // unique id -> observed node id.
+  std::unordered_map<uint32_t, uint32_t> unique_nodes;
+  // node id -> its observers' unique ids.
+  std::unordered_map<uint32_t, std::unordered_set<uint32_t>> node_observers;
+};
+
+// The replayed page: its node table, stylesheet and route stack, plus the
+// per-node side tables of the runtime modules.  UI thread only.
 struct PageState {
   std::unordered_map<uint32_t, DomNode*> nodes;
+  // Next DomNode::address.
+  intptr_t next_address = kNodeAddressBase;
   std::vector<CssRule> rules;
+  // Cascade order of the next parsed rule.
+  int next_rule_order = 0;
   std::vector<FontFaceRequest> fonts;
-  std::vector<PendingAnimatedStyle> animated_styles;
-  size_t scheduled_animated_styles = 0;
   uint32_t root_id = 0;
   // Context that produced the current batch (page / tab bar / app bar).
   // Every appservice flush starts with a `createContext` op carrying its id.
@@ -534,10 +580,28 @@ struct PageState {
   std::unordered_map<uint32_t, NodeImage> images;
   InputState input;
   BuilderState builders;
+  AnimationState animation;
+  std::unordered_map<uint32_t, StyleBaseline> baselines;
+  CallbackTargets targets;
+  IntersectionState intersections;
 };
+
+// @font-face loads in flight and their outcome.  Process-wide like the Dart
+// font registry (UI thread).
+struct FontState {
+  // Families FontFace.load() registered while their request is in flight.
+  std::unordered_set<std::string> pending;
+  // LoadFontFace callback id -> family.
+  std::unordered_map<uint32_t, std::string> callback_families;
+  // Last observed status per family (-1 while loading).
+  std::unordered_map<std::string, int> status;
+};
+FontState& Fonts();
 
 // The side-table entries of `node` (created on first use) and lookups that
 // never create one.  `node` belongs to g_page.
+// The id of the node whose address Dart passed back (0 when unknown).
+uint32_t NodeIdAt(intptr_t address);
 NodeHandles& HandlesOf(const DomNode* node);
 NodeHandles* FindHandles(const DomNode* node);
 NodeImage& ImageOf(const DomNode* node);
@@ -568,23 +632,6 @@ enum : int32_t {
   kWidgetRefresherAbort = SKYLINE_WIDGET_REFRESHER_ABORT,
   kWidgetRefresherStatus = SKYLINE_WIDGET_REFRESHER_STATUS,
 };
-// Layout geometry published for the appservice selector-query APIs
-// (`createSelectorQuery().boundingClientRect`).  The appservice JS queries node
-// geometry synchronously from the NAPI thread while the UI thread may be
-// building a page, so keep an immutable, mutex-protected snapshot instead of
-// walking the live tree.
-struct NodeRectSnapshot {
-  float left = 0.0f;
-  float top = 0.0f;
-  float width = 0.0f;
-  float height = 0.0f;
-  // Stacking order among siblings; the appservice hit test uses it to pick the
-  // visually topmost target (e.g. a navigation bar above a full-screen image).
-  float z_index = 0.0f;
-  // 1 when CSS pointer-events: none; the appservice mirror hit test must skip
-  // this node and its subtree.
-  float pointer_events = 0.0f;
-};
 struct NodeMetric {
   DomNode* node = nullptr;
   float x = 0.0f;
@@ -599,15 +646,10 @@ struct SizeF {
   float h = 0.0f;
 };
 
-// Shared process-global state.  Definitions live in appservice_model.cc; a
-// module owns state that only it uses instead of listing it here.
-extern std::unordered_map<intptr_t, DomNode*> g_image_nodes;
-extern std::unordered_map<intptr_t, DomNode*> g_background_image_nodes;
-extern std::unordered_set<std::string> g_pending_fonts;
-extern std::unordered_map<uint32_t, std::string> g_font_callback_families;
-extern std::unordered_map<std::string, int> g_font_status;
-extern std::unordered_map<int, DomNode*> g_texture_nodes;
-extern TextureDisposeFn g_texture_dispose;
+// UI-thread globals (appservice_model.cc).  `g_page` owns the replayed page
+// and its side tables; a module keeps state that only it uses to itself.
+// The deferred-fixed list is scratch state of one BuildWidget pass:
+// `position: fixed` nodes skipped by their parents are built at the root.
 extern std::vector<DomNode*> g_deferred_fixed_nodes;
 extern std::unordered_set<DomNode*> g_deferred_fixed_set;
 extern bool g_collect_fixed_nodes;
@@ -628,21 +670,6 @@ inline const RuntimeCallbacks& AutomationCallbacks() {
   }
   return CallbacksOf(&g_fallback_holder);
 }
-extern std::unordered_map<intptr_t, uint32_t> g_scroll_view_ids;
-extern std::unordered_map<intptr_t, uint32_t> g_swiper_ids;
-extern std::unordered_map<intptr_t, uint32_t> g_picker_column_ids;
-extern std::unordered_map<intptr_t, uint32_t> g_selection_ids;
-extern std::unordered_map<intptr_t, uint32_t> g_node_address_ids;
-extern std::unordered_map<uint32_t, uint32_t> g_intersection_unique_nodes;
-extern std::unordered_map<uint32_t, std::unordered_set<uint32_t>>
-    g_intersection_node_observers;
-extern std::unordered_map<int32_t, bool> g_navigate_back_interception;
-extern std::mutex g_rect_mutex;
-extern std::unordered_map<uint32_t, NodeRectSnapshot> g_rect_snapshot;
-extern std::unique_ptr<rapidjson::Document> g_ops_document;
-extern int g_next_rule_order;
-extern intptr_t g_next_address;
-
 
 // -- shared state helpers (defined in appservice_model.cc) -------------------
 bool DeferFixedChild(DomNode* child);

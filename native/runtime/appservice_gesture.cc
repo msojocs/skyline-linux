@@ -41,6 +41,16 @@ extern "C" double ScrollNoopContentSize(intptr_t, int32_t, int32_t, double,
   return std::nan("");
 }
 
+// The node id registered for a widget callback's `ptr` (0 when unknown).
+uint32_t WidgetNodeId(
+    std::unordered_map<intptr_t, uint32_t> CallbackTargets::*ids,
+    intptr_t ptr) {
+  if (g_page == nullptr) return 0;
+  const auto& map = g_page->targets.*ids;
+  const auto found = map.find(ptr);
+  return found == map.end() ? 0 : found->second;
+}
+
 // Shared scroll-report path.  Updates the persisted `scrollTop` so a following
 // rebuild (the address-book highlight calls setData on every scroll) keeps the
 // list at the user's position, then forwards the event to the addon when one
@@ -59,9 +69,7 @@ void DispatchScrollEvent(intptr_t ptr, int32_t phase, double top, double left,
               width, height, static_cast<unsigned>(drag));
     }
   }
-  uint32_t node_id = 0;
-  const auto found = g_scroll_view_ids.find(ptr);
-  if (found != g_scroll_view_ids.end()) node_id = found->second;
+  const uint32_t node_id = WidgetNodeId(&CallbackTargets::scroll_views, ptr);
   if (node_id != 0 && g_page != nullptr) {
     DomNode* node = FindNode(node_id);
     if (node != nullptr && !node->released) {
@@ -115,7 +123,7 @@ void InstallScrollCallbacks(DomNode* node) {
       g_page == nullptr || g_page->holder == nullptr) {
     return;
   }
-  g_scroll_view_ids[node->address] = node->id;
+  g_page->targets.scroll_views[node->address] = node->id;
   const RuntimeCallbacks& cb = PageCallbacks();
   Dart_Handle handle = Dart_HandleFromPersistent(HandlesOf(node).scroll_view_p);
   bool start = false;
@@ -149,14 +157,8 @@ void EmitWidgetEvent(uint32_t node_id, int32_t kind, double value,
   if (sink != nullptr) sink(node_id, kind, value, extra, flag);
 }
 
-uint32_t WidgetNodeId(const std::unordered_map<intptr_t, uint32_t>& map,
-                      intptr_t ptr) {
-  const auto found = map.find(ptr);
-  return found == map.end() ? 0 : found->second;
-}
-
 extern "C" void SwiperOnChange(intptr_t ptr, uint32_t page, uint8_t reason) {
-  const uint32_t id = WidgetNodeId(g_swiper_ids, ptr);
+  const uint32_t id = WidgetNodeId(&CallbackTargets::swipers, ptr);
   SKY_LOG(kDebug, kLogRuntime, "swiper change: id=%u page=%u reason=%u", id,
           page, static_cast<unsigned>(reason));
   if (id != 0) {
@@ -176,7 +178,7 @@ extern "C" void SwiperOnScroll(intptr_t ptr, double translate_pixels,
   // 0/1 = drag start/update, 2 = settle.  Rebuilds are held until settle so an
   // image response cannot replace the Swiper while the user is swiping it.
   SetSwiperGestureActive(state != 2);
-  const uint32_t id = WidgetNodeId(g_swiper_ids, ptr);
+  const uint32_t id = WidgetNodeId(&CallbackTargets::swipers, ptr);
   SKY_LOG(kDebug, kLogRuntime,
           "swiper scroll: id=%u offset=%g state=%u current=%u", id,
           translate_pixels, static_cast<unsigned>(state), current);
@@ -187,7 +189,7 @@ extern "C" void SwiperOnScroll(intptr_t ptr, double translate_pixels,
 
 extern "C" void PickerColumnOnChange(intptr_t ptr, int32_t index,
                                      int32_t reason) {
-  const uint32_t id = WidgetNodeId(g_picker_column_ids, ptr);
+  const uint32_t id = WidgetNodeId(&CallbackTargets::picker_columns, ptr);
   SKY_LOG(kDebug, kLogRuntime, "picker change: id=%u index=%d reason=%d", id,
           index, reason);
   if (id != 0) {
@@ -203,13 +205,13 @@ extern "C" void PickerColumnOnChange(intptr_t ptr, int32_t index,
 }
 
 extern "C" void PickerColumnOnStart(intptr_t ptr) {
-  const uint32_t id = WidgetNodeId(g_picker_column_ids, ptr);
+  const uint32_t id = WidgetNodeId(&CallbackTargets::picker_columns, ptr);
   SKY_LOG(kDebug, kLogRuntime, "picker start: id=%u", id);
   EmitWidgetEvent(id, kWidgetPickerStart, 0.0, 0.0, 0);
 }
 
 extern "C" void PickerColumnOnEnd(intptr_t ptr) {
-  const uint32_t id = WidgetNodeId(g_picker_column_ids, ptr);
+  const uint32_t id = WidgetNodeId(&CallbackTargets::picker_columns, ptr);
   SKY_LOG(kDebug, kLogRuntime, "picker end: id=%u", id);
   EmitWidgetEvent(id, kWidgetPickerEnd, 0.0, 0.0, 0);
 }
@@ -219,7 +221,7 @@ void InstallSwiperCallbacks(DomNode* node) {
       g_page == nullptr || g_page->holder == nullptr) {
     return;
   }
-  g_swiper_ids[node->address] = node->id;
+  g_page->targets.swipers[node->address] = node->id;
   const RuntimeCallbacks& cb = PageCallbacks();
   Dart_Handle handle = Dart_HandleFromPersistent(HandlesOf(node).swiper_p);
   bool change = false;
@@ -244,7 +246,7 @@ void InstallPickerColumnCallbacks(DomNode* node) {
       g_page == nullptr || g_page->holder == nullptr) {
     return;
   }
-  g_picker_column_ids[node->address] = node->id;
+  g_page->targets.picker_columns[node->address] = node->id;
   const RuntimeCallbacks& cb = PageCallbacks();
   Dart_Handle handle =
       Dart_HandleFromPersistent(HandlesOf(node).picker_column_p);
@@ -337,32 +339,32 @@ void SetInputFocus(uint32_t node_id, bool focus) {
 // -- refresher callbacks -----------------------------------------------------
 
 extern "C" void RefresherPulling(intptr_t ptr, double dy) {
-  const uint32_t id = WidgetNodeId(g_scroll_view_ids, ptr);
+  const uint32_t id = WidgetNodeId(&CallbackTargets::scroll_views, ptr);
   SKY_LOG(kDebug, kLogRuntime, "refresher pulling: id=%u dy=%g", id, dy);
   EmitWidgetEvent(id, kWidgetRefresherPulling, dy, 0.0, 0);
 }
 extern "C" void RefresherWillRefresh(intptr_t ptr, double dy) {
-  const uint32_t id = WidgetNodeId(g_scroll_view_ids, ptr);
+  const uint32_t id = WidgetNodeId(&CallbackTargets::scroll_views, ptr);
   SKY_LOG(kDebug, kLogRuntime, "refresher willRefresh: id=%u dy=%g", id, dy);
   EmitWidgetEvent(id, kWidgetRefresherWillRefresh, dy, 0.0, 0);
 }
 extern "C" void RefresherRefresh(intptr_t ptr, double dy) {
-  const uint32_t id = WidgetNodeId(g_scroll_view_ids, ptr);
+  const uint32_t id = WidgetNodeId(&CallbackTargets::scroll_views, ptr);
   SKY_LOG(kDebug, kLogRuntime, "refresher refresh: id=%u dy=%g", id, dy);
   EmitWidgetEvent(id, kWidgetRefresherRefresh, dy, 0.0, 0);
 }
 extern "C" void RefresherRestore(intptr_t ptr, double dy) {
-  const uint32_t id = WidgetNodeId(g_scroll_view_ids, ptr);
+  const uint32_t id = WidgetNodeId(&CallbackTargets::scroll_views, ptr);
   SKY_LOG(kDebug, kLogRuntime, "refresher restore: id=%u dy=%g", id, dy);
   EmitWidgetEvent(id, kWidgetRefresherRestore, dy, 0.0, 0);
 }
 extern "C" void RefresherAbort(intptr_t ptr, double dy) {
-  const uint32_t id = WidgetNodeId(g_scroll_view_ids, ptr);
+  const uint32_t id = WidgetNodeId(&CallbackTargets::scroll_views, ptr);
   SKY_LOG(kDebug, kLogRuntime, "refresher abort: id=%u dy=%g", id, dy);
   EmitWidgetEvent(id, kWidgetRefresherAbort, dy, 0.0, 0);
 }
 extern "C" void RefresherStatusChange(intptr_t ptr, int32_t mode, double yy) {
-  const uint32_t id = WidgetNodeId(g_scroll_view_ids, ptr);
+  const uint32_t id = WidgetNodeId(&CallbackTargets::scroll_views, ptr);
   SKY_LOG(kDebug, kLogRuntime, "refresher status: id=%u mode=%d dy=%g", id,
           mode, yy);
   EmitWidgetEvent(id, kWidgetRefresherStatus, static_cast<double>(mode), yy, 0);
@@ -413,8 +415,8 @@ void RegisterIntersectionObserver(uint32_t node_id, uint32_t unique_id,
     Dart_ListSetAt(list, static_cast<intptr_t>(i), Dart_NewDouble(thresholds[i]));
   }
   callback(yoga, unique_id, root, top, right, bottom, left, list);
-  g_intersection_unique_nodes[unique_id] = node_id;
-  g_intersection_node_observers[node_id].insert(unique_id);
+  g_page->intersections.unique_nodes[unique_id] = node_id;
+  g_page->intersections.node_observers[node_id].insert(unique_id);
   SKY_LOG(kInfo, kLogRuntime,
           "intersection add: node=#%u id=%u root=#%u thresholds=%zu", node_id,
           unique_id, root_node_id, thresholds.size());
@@ -429,11 +431,12 @@ void UnregisterIntersectionObserver(uint32_t node_id, uint32_t unique_id) {
       callback != nullptr) {
     callback(Dart_HandleFromPersistent(HandlesOf(node).yoga_node_p), unique_id);
   }
-  g_intersection_unique_nodes.erase(unique_id);
-  auto found = g_intersection_node_observers.find(node_id);
-  if (found != g_intersection_node_observers.end()) {
+  g_page->intersections.unique_nodes.erase(unique_id);
+  auto found = g_page->intersections.node_observers.find(node_id);
+  if (found != g_page->intersections.node_observers.end()) {
     found->second.erase(unique_id);
-    if (found->second.empty()) g_intersection_node_observers.erase(found);
+    if (found->second.empty())
+      g_page->intersections.node_observers.erase(found);
   }
   SKY_LOG(kInfo, kLogRuntime, "intersection remove: node=#%u id=%u", node_id,
           unique_id);
@@ -470,8 +473,9 @@ void TriggerIntersectionForNode(uint32_t node_id, int32_t unique_id,
                                 double root_right, double root_bottom,
                                 double root_left, double ratio,
                                 bool intersecting) {
-  auto found = g_intersection_node_observers.find(node_id);
-  if (found == g_intersection_node_observers.end()) return;
+  if (g_page == nullptr) return;
+  auto found = g_page->intersections.node_observers.find(node_id);
+  if (found == g_page->intersections.node_observers.end()) return;
   if (unique_id >= 0) {
     const uint32_t uid = static_cast<uint32_t>(unique_id);
     if (found->second.count(uid) != 0) {
@@ -493,7 +497,7 @@ void TriggerIntersectionForNode(uint32_t node_id, int32_t unique_id,
 extern "C" void SelectionOnChangeCallback(intptr_t ptr, double left, double top,
                                           double right, double bottom,
                                           Dart_Handle selected) {
-  const uint32_t id = WidgetNodeId(g_selection_ids, ptr);
+  const uint32_t id = WidgetNodeId(&CallbackTargets::selections, ptr);
   std::string text;
 #ifdef SKYLINE_EMBEDDED
   if (selected != nullptr && Dart_IsString(selected)) {
@@ -523,7 +527,7 @@ void InstallSelectionCallbacks(DomNode* node) {
       g_page == nullptr || g_page->holder == nullptr) {
     return;
   }
-  g_selection_ids[node->address] = node->id;
+  g_page->targets.selections[node->address] = node->id;
   auto* callback = PageCallbacks().selection_update_on_selection_change;
   if (callback != nullptr) {
     callback(Dart_HandleFromPersistent(HandlesOf(node).selection_p),
@@ -560,6 +564,12 @@ void SetSelectionRange(uint32_t selection_id, uint32_t start_id,
 }
 
 // -- navigate-back interception ---------------------------------------------
+
+namespace {
+// Back interception per page id, mirrored into the Dart route config.  It can
+// be set before the page's ops arrive, so it is not part of PageState.
+std::unordered_map<int32_t, bool> g_navigate_back_interception;
+}  // namespace
 
 void SetPageNavigateBackInterception(int32_t page_id, bool enabled) {
   SKY_DCHECK_UI_THREAD();

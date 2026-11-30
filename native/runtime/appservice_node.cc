@@ -11,9 +11,9 @@ DomNode* NewNode(uint32_t id, const std::string& tag, const std::string& name) {
   node->tag = tag;
   node->name = name;
   node->context_id = g_page != nullptr ? g_page->active_context_id : 0;
-  node->address = g_next_address;
-  g_next_address += kNodeAddressStride;
-  g_node_address_ids[node->address] = id;
+  node->address = g_page->next_address;
+  g_page->next_address += kNodeAddressStride;
+  g_page->targets.node_ids[node->address] = id;
   if (g_page != nullptr) g_page->nodes[id] = node;
   return node;
 }
@@ -657,9 +657,9 @@ void ResetNodeHandlesSelf(DomNode* node, bool include_layout) {
   DeletePersistent(&handles.text_span_p);
   if (handles.texture_widget_p != nullptr) {
     // Let Dart clear SkylineTextureChannel state before the handle goes away.
-    if (g_texture_dispose != nullptr) {
+    if (auto* dispose = PageCallbacks().texture_dispose) {
       Dart_Handle texture = Dart_HandleFromPersistent(handles.texture_widget_p);
-      if (!Dart_IsError(texture)) g_texture_dispose(texture);
+      if (!Dart_IsError(texture)) dispose(texture);
     }
     DeletePersistent(&handles.texture_widget_p);
     handles.texture_widget = nullptr;
@@ -667,7 +667,7 @@ void ResetNodeHandlesSelf(DomNode* node, bool include_layout) {
   if (handles.texture_view_id >= 0) {
     SKY_LOG(kDebug, kLogRuntime, "native view dispose: viewId=%d",
             handles.texture_view_id);
-    g_texture_nodes.erase(handles.texture_view_id);
+    g_page->targets.textures.erase(handles.texture_view_id);
     handles.texture_view_id = -1;
   }
   DeletePersistent(&handles.yoga_node_p);
@@ -694,9 +694,9 @@ void ResetNodeHandlesSelf(DomNode* node, bool include_layout) {
     builder->pending.clear();
     DeletePersistent(&builder->builder_p);
   }
-  g_image_nodes.erase(node->address);
+  g_page->targets.images.erase(node->address);
   DeletePersistent(&handles.image_widget_p);
-  g_background_image_nodes.erase(node->address);
+  g_page->targets.background_images.erase(node->address);
   if (include_layout) DeletePersistent(&handles.layout_buffer_p);
   handles.decorated_box = nullptr;
   handles.opacity_widget = nullptr;

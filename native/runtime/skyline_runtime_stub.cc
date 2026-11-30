@@ -379,8 +379,11 @@ SKYLINE_EXPORT extern "C" void HandleNativeViewPointerEvent(
   if (event == nullptr) return;
   const auto* pointer = static_cast<const NativePointerEventLayout*>(event);
   appservice::DomNode* node = nullptr;
-  auto found = appservice::g_texture_nodes.find(static_cast<int>(view_id));
-  if (found != appservice::g_texture_nodes.end()) node = found->second;
+  if (appservice::g_page != nullptr) {
+    const auto& textures = appservice::g_page->targets.textures;
+    auto found = textures.find(static_cast<int>(view_id));
+    if (found != textures.end()) node = found->second;
+  }
   if (!SKY_LOG_ENABLED(kDebug)) return;
   static const char* const kTypes[] = {"down", "move", "up", "cancel"};
   const char* type =

@@ -174,10 +174,10 @@ SKYLINE_EXPORT extern "C" void AddPendingFont(void* /*runtime_ptr*/,
     return;
   }
   const std::string family(text);
-  appservice::g_pending_fonts.insert(family);
-  appservice::g_font_status[family] = -1;
+  appservice::Fonts().pending.insert(family);
+  appservice::Fonts().status[family] = -1;
   SKY_LOG(kInfo, kLogRuntime, "AddPendingFont: %s (pending=%zu)",
-          family.c_str(), appservice::g_pending_fonts.size());
+          family.c_str(), appservice::Fonts().pending.size());
 }
 SKYLINE_FFI_CHECK(AddPendingFont);
 
@@ -189,14 +189,14 @@ SKYLINE_EXPORT extern "C" void RemovePendingFont(void* /*runtime_ptr*/,
     return;
   }
   const std::string family(text);
-  appservice::g_pending_fonts.erase(family);
+  appservice::Fonts().pending.erase(family);
   const bool used = PageUsesFontFamily(family);
-  const auto status_it = appservice::g_font_status.find(family);
+  const auto status_it = appservice::Fonts().status.find(family);
   const int last_status =
-      status_it != appservice::g_font_status.end() ? status_it->second : -2;
+      status_it != appservice::Fonts().status.end() ? status_it->second : -2;
   SKY_LOG(kInfo, kLogRuntime,
           "RemovePendingFont: %s (pending=%zu, used=%d, status=%d)",
-          family.c_str(), appservice::g_pending_fonts.size(), used ? 1 : 0,
+          family.c_str(), appservice::Fonts().pending.size(), used ? 1 : 0,
           last_status);
   if (!used || appservice::g_page == nullptr ||
       appservice::g_page->holder == nullptr) {
@@ -216,17 +216,16 @@ SKYLINE_EXPORT extern "C" void NotifyFontFaceLoad(void* /*runtime_ptr*/,
                                                   int32_t callback_id,
                                                   int32_t status) {
   std::string family;
-  const auto found =
-      appservice::g_font_callback_families.find(callback_id);
-  if (found != appservice::g_font_callback_families.end()) {
+  const auto found = appservice::Fonts().callback_families.find(callback_id);
+  if (found != appservice::Fonts().callback_families.end()) {
     family = found->second;
-    appservice::g_font_status[family] = status;
-    appservice::g_font_callback_families.erase(found);
+    appservice::Fonts().status[family] = status;
+    appservice::Fonts().callback_families.erase(found);
   }
   SKY_LOG(kInfo, kLogRuntime,
           "NotifyFontFaceLoad: id=%d status=%d family=%s (pending=%zu)",
           callback_id, status, family.c_str(),
-          appservice::g_pending_fonts.size());
+          appservice::Fonts().pending.size());
 }
 SKYLINE_FFI_CHECK(NotifyFontFaceLoad);
 

@@ -423,7 +423,7 @@ void ParseStyleSheet(const std::string& css, int style_scope,
           std::make_shared<Selector>(ParseSelector(selector_text));
       rule.specificity = SelectorSpecificity(*rule.parsed_selector);
       rule.declarations = declarations;
-      rule.order = g_next_rule_order++;
+      rule.order = g_page->next_rule_order++;
       rule.style_scope = style_scope;
       rule.context_id = context_id;
       if (g_page != nullptr) g_page->rules.push_back(rule);
@@ -562,8 +562,10 @@ void ResolveStyles(DomNode* node, const AppStyle* parent) {
   // A running CSS transition writes an interpolated style over the cascade
   // result.  Children inherit from the animated style so text colour/opacity
   // transitions stay in sync with their container.
-  if (node->animation_override_active) {
-    node->style = node->animation_override;
+  if (g_page != nullptr) {
+    const auto& overrides = g_page->animation.overrides;
+    const auto found = overrides.find(node->id);
+    if (found != overrides.end()) node->style = found->second;
   }
   for (DomNode* child : node->children) ResolveStyles(child, &node->style);
 }

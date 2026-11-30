@@ -688,7 +688,7 @@ Dart_Handle WrapVisualStyle(DomNode* node, Dart_Handle inner,
       handles.decorated_box = decorated;
       handles.decorated_box_p = Dart_NewPersistentHandle(decorated);
       if (wants_background_image) {
-        g_background_image_nodes[node->address] = node;
+        g_page->targets.background_images[node->address] = node;
       }
     }
   }
@@ -853,8 +853,6 @@ Dart_Handle BuildWidget(DomNode* node, const RuntimeCallbacks& cb,
     // `HandleNativeViewPointerEvent`.
     if (g_page != nullptr && g_page->holder != nullptr) {
       auto* newTexture = PageCallbacks().new_texture;
-      auto* disposeTexture = PageCallbacks().texture_dispose;
-      if (disposeTexture != nullptr) g_texture_dispose = disposeTexture;
       if (newTexture != nullptr) {
         const int view_id =
             static_cast<int>(node->attrs.Number("view-id", node->id));
@@ -870,7 +868,7 @@ Dart_Handle BuildWidget(DomNode* node, const RuntimeCallbacks& cb,
             inner = texture;
             handles.texture_widget = texture;
             handles.texture_widget_p = Dart_NewPersistentHandle(texture);
-            g_texture_nodes[view_id] = node;
+            g_page->targets.textures[view_id] = node;
             SKY_LOG(kInfo, kLogRuntime, "native view #%u: viewId=%d type=%s",
                     node->id, view_id, type.c_str());
           }
@@ -893,7 +891,7 @@ Dart_Handle BuildWidget(DomNode* node, const RuntimeCallbacks& cb,
       inner = widget;
       DeletePersistent(&handles.image_widget_p);
       handles.image_widget_p = Dart_NewPersistentHandle(widget);
-      g_image_nodes[node->address] = node;
+      g_page->targets.images[node->address] = node;
       // `<image>` has no border/paint parameters of its own: the CSS box
       // (background, border and the border-radius clip) is painted by the
       // shared visual wrappers.  Without it avatars keep square corners.
