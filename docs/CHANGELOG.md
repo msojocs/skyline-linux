@@ -5,6 +5,21 @@
 [refactoring-plan.md](refactoring-plan.md)，阶段 3 的逐项记录见
 [phase-3-tasks.md](phase-3-tasks.md)（已冻结），待办见 [roadmap.md](roadmap.md)。
 
+## 2026-12-01
+
+- 实时页面的 `<list-builder>` / `<grid-builder>` 不再为空：`BridgeElement` 补上
+  `onBuildChild` / `onDisposeChild`，运行时对节点表里还没有的 item 发
+  `builderBuildChild` 请求，JS 创建 item 的批次由 builder 原地 mount；dispose 发
+  `builderDisposeChild`。
+- 非自定义路由的转场改为 400 ms 默认值（原先传 0）：navigateTo / navigateBack 有
+  转场动画与 Hero 飞行。
+- 只触及未显示树的 DOM op 不再刷新当前页：navigateTo 前构建下一页、navigateBack
+  后释放旧页节点的批次不再整页重建；被覆盖的页面在揭开后的下一个批次重建一次。
+- 布局用 SkParagraph 测量文本，字体与绘制一致（28px 的 “Hero” 不再测量为单行、
+  绘制成两行）；`@font-face` 加载后原地重新布局整页。`SKYLINE_TEXT_METRICS=glyph`
+  保留字形宽度表，layout golden 用它。L5 基线中只有 Linux 专属的
+  `inline-bold-price` 帧变化。
+
 ## 2026-11-30
 
 - 重构方案 P4（运行时内部结构）：

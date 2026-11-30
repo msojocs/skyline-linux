@@ -144,7 +144,8 @@ raster 线程软件光栅化 → present 回调
 层次自下而上：
 
 1. **core**：纯 C++ 的 DOM、CSS 级联与布局。`skyline_core_tests`（doctest）与
-   `skyline_layout_cli` 直接链接它，`npm run test:core` 无需引擎。
+   `skyline_layout_cli` 直接链接它，`npm run test:core` 无需引擎。文本宽度与行数
+   由可替换的 `TextMeasurer` 给出，core 自带字形宽度表。
 2. **session**：`OpsSession::ApplyBatch` 把一批 op 应用到 core，并决定 builder 同步、
    重建或增量更新。
 3. **物化**（`appservice_*`）：把布局结果变成 `package:skyline` 的 widget 与 YGNode。
@@ -156,6 +157,7 @@ raster 线程软件光栅化 → present 回调
 | `appservice_page` | 页面路由物化与 live 批次 |
 | `appservice_node` | DOM 入口与每节点的 Dart 句柄 |
 | `appservice_layout` | 写 YGNode 缓冲；sliver 相对布局 |
+| `appservice_text_metrics` | 给 core 安装 SkParagraph 文本测量（`TextMeasurer`），字体与绘制一致 |
 | `appservice_widget` | `BuildWidget`：按元素种类的 `WidgetBuilder` 注册表 + `WidgetDecorator` 装饰表（视觉样式 → Hero → Snapshot → Semantics） |
 | `appservice_widget_component` / `_scroll` / `_text` | native view、图片、list/grid builder、swiper、picker、selection；slivers 与滚动视图；文本与输入 |
 | `appservice_update` / `_update_targeted` | 样式基线、重建与 transition；attach 后的细粒度更新 |

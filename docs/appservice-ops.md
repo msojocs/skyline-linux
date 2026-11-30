@@ -162,6 +162,13 @@ tap 触发的 `setData` 会产生 attach 后的操作，录制器把它们写入
 若样式变化需要新增/移除视觉 widget（背景、边框、opacity 从 1 变为非 1、
 圆角变化等），该批次回退到结构重建路径。
 
+只触及未显示树的 DOM op 不触发刷新（`OpsSession::ApplyBatch` 在 op 执行前
+分类，因为 `removeChild`/`release` 会摘掉它们指名的节点）：`createElement`、
+`createContext`、上下文未被显示页使用的 `appendStyleSheet`，以及目标/子节点都
+不在当前页（含自定义路由宿主）与 app bar 树中的 op，例如 attach 前构建的下一页、
+被弹出页的 release。被覆盖页的批次因此不写进它的 widget；navigateBack（op 或
+返回手势）揭开它时设置 `page_revealed`，下一个批次把它重建一次。
+
 root 自身样式也走 targeted update（背景色/圆角/gradient 等已在
 `appservice ops: radius and root style updates stay targeted` 覆盖）。测试：
 
@@ -188,7 +195,7 @@ CSS `@font-face` 会触发真实的 `package:skyline` 字体资源链路：
   -> LoadResourceAsync (native)
   -> 读取文件 -> NotifyResourceLoad 回调 (UI task runner)
   -> Dart Completer -> Flutter FontLoader
-  -> RemovePendingFont: family (native 移除；引用该 family 的文本调度定位重排)
+  -> RemovePendingFont: family (native 移除；清空文本度量缓存，引用该 family 的文本调度定位重排)
   -> NotifyFontFaceLoad: family + status (native 记忆最终状态)
 ```
 
@@ -322,6 +329,15 @@ builder 自身不参与 YGNode 布局（sliver 由 Flutter 定位），`childCou
 上千而只物化可视窗口。scrollview 的子 sliver 判定包含 builder；builder 节点
 仍可带 padding/背景（传给 `NewListBuilder`/`NewGridBuilder`）。
 
+**live 请求**：DevTools 下基础库只在被请求时才创建 item 子树（builder 元素上的
+`onBuildChild`/`onDisposeChild` 更新组件的 `displayList`）。节点表里还没有该
+index 的 item 时，运行时经 JSON 事件发 `builderBuildChild {nodeId, index}`，
+记入 `NodeBuilder::requested`（每个 index 只请求一次）；bootstrap 调用
+`BridgeElement.onBuildChild` 注册的回调，组件随后的批次创建 item 节点，
+`SyncBuilderItems` 在该批次中 mount 已到达的请求项。Flutter dispose 时发
+`builderDisposeChild`，index 记入 `disposed`，JS 删除节点的批次由 builder 吸收，
+不重建页面。录制夹具没有 JSON sink，事件为空操作。
+
 测试夹具 `appservice-listview.ops.json`（4×80px item + 滚轮滚动）与
 `appservice-gridview.ops.json`（2 列 aligned，红/绿/蓝/黄四格）；
 `appservice-builder.ops.json` 声明 100 个 child、只捕获 20 个 item，断言初始
@@ -391,7 +407,10 @@ paint 回调即可绘制。请求期间节点保留 `image_pending`，失败则�
   `notifySwitchTab` 调用 Dart 注册的 `SwitchTab`，已有页面时直接切 tab；
   `notifyNavigateBack` 调用 `NavigateBack(delta, animated, callbackId)` 弹栈。
   `HandlePageRoute`/`HandlePageRouteDone`/`NotifyUserGestureInProgressChange`
-  由 Dart 侧回调并记录。测试夹具 `appservice-route.ops.json` 先推入红色页 B、
+  由 Dart 侧回调并记录。没有 `attachCustomRoute` 的路由使用 400 ms 默认转场
+  （与基础库默认 route config、Dart `CustomPageRouteConfig` 一致），Dart 页面栈对
+  appLaunch/reLaunch/switchTab/redirectTo 与首页不做动画，因此只有
+  navigateTo/navigateBack 有转场与 Hero 飞行。测试夹具 `appservice-route.ops.json` 先推入红色页 B、
   再 navigateBack 回到蓝色页 A；官方 bundle 的 SPA 录制
   （`--tap-text "Jump To PageB"`）得到真实的两页操作流。
 - **输入**：Dart 把指针序列经 `HandleTouchEvent`（`NativeTouchEvent` 批次）报告
@@ -484,15 +503,22 @@ WXSS 之前注入，并把 L5 基线关联到同一 wxlib 版本，避免跨版�
 - 容器默认 `display:flex; flex-direction:column; align-items:stretch`。
   stretch 按 **margin box** 撑满交叉轴：交叉轴方向的 margin 会从可用尺寸中扣除
   （`.tab-list { margin: 5px 24px 0 }` 在 390px 页面内宽 342px，而不是 390px）。
-- 两遍布局：先自底向上测量（文本按字号/字符宽度估算，支持换行），再自顶向下
+- 两遍布局：先自底向上测量（文本宽度与换行行数见下），再自顶向下
   按 flex/justify/align/margin/padding 分配矩形。
 - `position: absolute/fixed` 子节点不参与 flex 流；在父 content box 上解析
   `top/right/bottom/left`（px 或 %），同时给出 left+right（或 top+bottom）且未显式
   设置宽高时拉伸到剩余空间。`transform` 只影响绘制，不改变布局。
 - 每个节点的 `top/left/width/height` 写入其 9-float yoga buffer；root 强制为
   视口尺寸（取自 `CreateWindow` 的 width/height）。
-- 文本测量是近似值（ASCII 0.56em、CJK 1.0em、空格 0.3em），用于在无字体度量
-  的情况下得到稳定的 flex 布局；字形本身仍由 Flutter 文本引擎绘制。
+- 文本测量走 core 的 `TextMeasurer`（`core/text.hh`）。引擎内默认安装
+  `appservice_text_metrics.cc`：用绘制同一组字体（`TextFontFamilies`，即 CSS
+  font-family 加 Skyline 默认字体）构建 SkParagraph，取 max intrinsic width 与
+  给定宽度下的行数，按字体集合/字号/字重/字形/字间距/文本缓存（上限 4096 段）。
+  SkParagraph 在行宽（截到 1/100 px）超过布局宽度时才换行，宽度再加 1/256 px
+  余量，吸收 float32 布局 buffer 与 padding 运算，使按 intrinsic 宽度布局的盒子
+  不会把自己的文本折行。`@font-face` 加载完成时清空缓存并原地重新布局整页。
+  `SKYLINE_TEXT_METRICS=glyph` 退回 core 的字形宽度表（ASCII 0.56em、CJK 1.0em、
+  空格 0.3em）：layout golden 与 `skyline_layout_cli` 用它，结果不依赖宿主字体。
 
 ### 4.4 物化
 
@@ -650,8 +676,9 @@ npm run test:ops
   日志带 `, cache`）；`data:` 内存字体由 Dart `fetchFont` 直接解码，native
   只需完成普通文件/网络资源通道。
 - 内存字体状态：`AddPendingFont` 把 family 登记为 pending，`RemovePendingFont`
-  移除；若当前页面有文本引用该 family，则通过 UI runner 对该文本执行
-  `TextApplyUpdate` + `MarkYGNodeNeedsLayout` 定位重排（不重建页面，避免重复
+  移除并清空文本度量缓存；若当前页面有文本引用该 family，则通过 UI runner 对该文本执行
+  `TextApplyUpdate` + `MarkYGNodeNeedsLayout` 定位重排，并用新字体原地重新测量/布局
+  整页（`RelayoutAppServicePage`，不重建页面，避免重复
   触发 @font-face 加载）。`NotifyFontFaceLoad` 按 family 记录最终状态。
   CSS `font-family` 支持引号/逗号列表并继承，family 置于 `fontFamilyFallback`
   最前（NewTextSpan 无独立主字体参数）。
