@@ -33,6 +33,8 @@
 - 重构方案改为剩余任务清单；CI 的 actions 固定到 commit。
 - 路由的 `SkylinePageConfig` 改为每次调用的局部值（Dart 同步复制，原先的 `static`
   不会被旧路由读到）。
+- 视口、安全区与配色偏好合并为 `MediaEnvironment`，由 `RuntimeState` 持有并显式传给
+  core 的样式解析与布局；无障碍状态移入 `RuntimeState`。
 
 ## 2026-11-28
 

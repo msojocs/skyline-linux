@@ -9,18 +9,21 @@ namespace appservice {
 
 constexpr double kPi = 3.14159265358979323846;
 
-// px (or unitless), %, vw / vh / rpx, env() and calc().  `auto` reports
-// px = percent = -1, a percentage reports px = -1.
-bool ParseLength(const std::string& raw, float* px, float* percent);
+// px (or unitless), %, vw / vh / rpx, env() and calc(); the viewport units
+// and env() resolve against `media`.  `auto` reports px = percent = -1, a
+// percentage reports px = -1.
+bool ParseLength(const std::string& raw, const MediaEnvironment& media,
+                 float* px, float* percent);
 // `deg`, `rad` and `turn`; a unitless number is taken as degrees.
 bool ParseAngleToken(const std::string& raw, double* radians);
 std::vector<std::string> SplitTopLevelComma(const std::string& value);
 std::vector<std::string> TokenizeCssValue(const std::string& value);
 
 // Applies one declaration.  `key` is the lower-case property name and `value`
-// the trimmed value; neither is empty.
+// the trimmed value; neither is empty.  Lengths resolve against `media`.
 using CssPropertyHandler = void (*)(AppStyle* style, const std::string& key,
-                                    const std::string& value);
+                                    const std::string& value,
+                                    const MediaEnvironment& media);
 
 struct CssProperty {
   const char* name;

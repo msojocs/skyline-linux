@@ -10,11 +10,13 @@
 
 namespace appservice {
 
-// The node LayoutNode is placing children into.  `abs_*` is the node's
-// viewport origin, `cb_*` the containing block of its absolutely positioned
-// descendants and `content_*` its content box relative to the node.
+// The node LayoutNode is placing children into.  `media` is the environment
+// of the layout pass, `abs_*` the node's viewport origin, `cb_*` the
+// containing block of its absolutely positioned descendants and `content_*`
+// its content box relative to the node.
 struct LayoutBox {
   DomNode* node = nullptr;
+  const MediaEnvironment* media = nullptr;
   std::vector<NodeMetric>* metrics = nullptr;
   float abs_x = 0.0f;
   float abs_y = 0.0f;

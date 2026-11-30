@@ -598,13 +598,14 @@ bool ApplyTargetedUpdates(RuntimeHolder* holder) {
     return true;
   }
 
-  const float viewport_w = LayoutViewportWidth();
-  const float viewport_h = LayoutViewportHeight();
+  const MediaEnvironment media = SharedMedia();
+  const float viewport_w = media.LayoutWidth();
+  const float viewport_h = media.LayoutHeight();
   MeasureNode(root, viewport_w, true, viewport_h, true);
   root->measured_w = viewport_w;
   root->measured_h = viewport_h;
   std::vector<NodeMetric> metrics;
-  LayoutNode(root, 0.0f, 0.0f, viewport_w, viewport_h, &metrics);
+  LayoutNode(root, 0.0f, 0.0f, viewport_w, viewport_h, media, &metrics);
   WriteLayoutMetrics(metrics);
   // Sliver-hosted subtrees are positioned by Flutter; restore their
   // origin-relative buffers clobbered by the page-wide pass above.

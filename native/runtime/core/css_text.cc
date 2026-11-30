@@ -24,21 +24,22 @@ std::vector<std::string> ParseFontFamilies(const std::string& raw) {
 
 namespace {
 
-void ApplyColor(AppStyle* style, const std::string&, const std::string& value) {
+void ApplyColor(AppStyle* style, const std::string&, const std::string& value,
+                const MediaEnvironment&) {
   uint32_t color = 0u;
   if (ParseCssColor(value, &color)) style->color = color;
 }
 
 void ApplyFontSize(AppStyle* style, const std::string&,
-                   const std::string& value) {
+                   const std::string& value, const MediaEnvironment& media) {
   float px = 0.0f;
   float percent = -1.0f;
-  if (ParseLength(value, &px, &percent) && px > 0) style->font_size = px;
+  if (ParseLength(value, media, &px, &percent) && px > 0) style->font_size = px;
 }
 
 // Keywords and numeric weights map to FontWeight indices (100 → 0, 900 → 8).
 void ApplyFontWeight(AppStyle* style, const std::string&,
-                     const std::string& value) {
+                     const std::string& value, const MediaEnvironment&) {
   if (value == "bold") {
     style->font_weight = 6;
   } else if (value == "normal") {
@@ -55,25 +56,26 @@ void ApplyFontWeight(AppStyle* style, const std::string&,
 }
 
 void ApplyFontStyle(AppStyle* style, const std::string&,
-                    const std::string& value) {
+                    const std::string& value, const MediaEnvironment&) {
   style->font_style = value == "italic" ? 1 : 0;
 }
 
 void ApplyFontFamily(AppStyle* style, const std::string&,
-                     const std::string& value) {
+                     const std::string& value, const MediaEnvironment&) {
   style->font_families = ParseFontFamilies(value);
 }
 
 // `normal`, a px height, or a unitless factor of the font size.
 void ApplyLineHeight(AppStyle* style, const std::string&,
-                     const std::string& value) {
+                     const std::string& value, const MediaEnvironment& media) {
   if (value == "normal") {
     style->line_height = -1.0;
     style->line_height_factor = 1.2;
   } else if (EndsWith(value, "px")) {
     float px = 0.0f;
     float percent = -1.0f;
-    if (ParseLength(value, &px, &percent) && px > 0) style->line_height = px;
+    if (ParseLength(value, media, &px, &percent) && px > 0)
+      style->line_height = px;
   } else {
     double number = 0.0;
     if (ParseNumber(value, &number) && number > 0) {
@@ -84,14 +86,15 @@ void ApplyLineHeight(AppStyle* style, const std::string&,
 }
 
 void ApplyLetterSpacing(AppStyle* style, const std::string&,
-                        const std::string& value) {
+                        const std::string& value,
+                        const MediaEnvironment& media) {
   float px = 0.0f;
   float percent = -1.0f;
-  if (ParseLength(value, &px, &percent)) style->letter_spacing = px;
+  if (ParseLength(value, media, &px, &percent)) style->letter_spacing = px;
 }
 
 void ApplyTextAlign(AppStyle* style, const std::string&,
-                    const std::string& value) {
+                    const std::string& value, const MediaEnvironment&) {
   if (value == "center")
     style->text_align = 2;
   else if (value == "right" || value == "end")
@@ -103,7 +106,7 @@ void ApplyTextAlign(AppStyle* style, const std::string&,
 }
 
 void ApplyWhiteSpace(AppStyle* style, const std::string&,
-                     const std::string& value) {
+                     const std::string& value, const MediaEnvironment&) {
   const std::string white_space = LowerAscii(value);
   style->white_space = white_space == "nowrap"     ? WhiteSpace::kNowrap
                        : white_space == "pre"      ? WhiteSpace::kPre
@@ -113,7 +116,7 @@ void ApplyWhiteSpace(AppStyle* style, const std::string&,
 }
 
 void ApplyTextOverflow(AppStyle* style, const std::string&,
-                       const std::string& value) {
+                       const std::string& value, const MediaEnvironment&) {
   const std::string text_overflow = LowerAscii(value);
   style->text_overflow = text_overflow == "ellipsis"  ? 2
                          : text_overflow == "fade"    ? 1
@@ -123,7 +126,7 @@ void ApplyTextOverflow(AppStyle* style, const std::string&,
 }
 
 void ApplyLineClamp(AppStyle* style, const std::string&,
-                    const std::string& value) {
+                    const std::string& value, const MediaEnvironment&) {
   double number = 0.0;
   if (ParseNumber(value, &number) && number > 0) {
     style->max_lines = static_cast<uint32_t>(number);

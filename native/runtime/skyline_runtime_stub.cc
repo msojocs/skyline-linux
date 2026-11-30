@@ -160,8 +160,13 @@ SKYLINE_EXPORT extern "C" intptr_t CreateWindow(
     double /*padding_left*/, double /*device_pixel_ratio*/,
     void* /*window_holder*/) {
 #ifdef SKYLINE_EMBEDDED
-  // The replay lays out the root page in this viewport.
-  appservice::SetViewportSize(window_width, window_height);
+  {
+    // The replay lays out the root page in this viewport.
+    RuntimeState& state = SharedState();
+    std::lock_guard<std::mutex> lock(state.mutex);
+    state.media.viewport_width = window_width;
+    state.media.viewport_height = window_height;
+  }
 #else
   static_cast<void>(window_width);
   static_cast<void>(window_height);

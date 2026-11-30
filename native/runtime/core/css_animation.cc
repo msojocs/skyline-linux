@@ -115,12 +115,13 @@ void ParseTransitionShorthand(AppStyle* style, const std::string& raw) {
 namespace {
 
 void ApplyTransition(AppStyle* style, const std::string&,
-                     const std::string& value) {
+                     const std::string& value, const MediaEnvironment&) {
   ParseTransitionShorthand(style, value);
 }
 
 void ApplyTransitionProperty(AppStyle* style, const std::string&,
-                             const std::string& value) {
+                             const std::string& value,
+                             const MediaEnvironment&) {
   uint32_t mask = 0;
   for (const std::string& part : SplitTopLevelComma(value)) {
     mask |= TransitionPropertyBit(part);
@@ -129,7 +130,8 @@ void ApplyTransitionProperty(AppStyle* style, const std::string&,
 }
 
 void ApplyTransitionDuration(AppStyle* style, const std::string&,
-                             const std::string& value) {
+                             const std::string& value,
+                             const MediaEnvironment&) {
   double duration = 0.0;
   const std::vector<std::string> parts = SplitTopLevelComma(value);
   if (!parts.empty() && ParseTimeMs(parts[0], &duration)) {
@@ -138,7 +140,7 @@ void ApplyTransitionDuration(AppStyle* style, const std::string&,
 }
 
 void ApplyTransitionDelay(AppStyle* style, const std::string&,
-                          const std::string& value) {
+                          const std::string& value, const MediaEnvironment&) {
   double delay = 0.0;
   const std::vector<std::string> parts = SplitTopLevelComma(value);
   if (!parts.empty() && ParseTimeMs(parts[0], &delay)) {
@@ -147,7 +149,8 @@ void ApplyTransitionDelay(AppStyle* style, const std::string&,
 }
 
 void ApplyTransitionTimingFunction(AppStyle* style, const std::string&,
-                                   const std::string& value) {
+                                   const std::string& value,
+                                   const MediaEnvironment&) {
   style->transition_easing = TransitionEasing(value);
 }
 

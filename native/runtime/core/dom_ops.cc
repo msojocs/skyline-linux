@@ -70,7 +70,8 @@ void SetNodeAttribute(DomNode* node, const char* raw_name,
 }  // namespace
 
 bool ApplyDomOperation(DomDocument& doc, const char* kind,
-                       const rapidjson::Value& op, DomOpObserver* observer) {
+                       const rapidjson::Value& op,
+                       const MediaEnvironment& media, DomOpObserver* observer) {
   if (std::strcmp(kind, "createElement") == 0) {
     DomNode* node = CreateNode(doc, MemberUint(op, "id", 0),
                                MemberText(op, "tag"), MemberText(op, "name"));
@@ -96,7 +97,7 @@ bool ApplyDomOperation(DomDocument& doc, const char* kind,
     if (member != op.MemberEnd() && member->value.IsString()) {
       // `index` is the component style scope the sheet was compiled for
       // (glass-easel `compiledStyleSheet scope=N id=...`).
-      ParseStyleSheet(doc, member->value.GetString(),
+      ParseStyleSheet(doc, member->value.GetString(), media,
                       static_cast<int>(MemberUint(op, "index", 0)),
                       doc.active_context_id);
     }

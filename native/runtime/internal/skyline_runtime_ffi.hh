@@ -25,11 +25,6 @@ struct GradientStopNative {
 // YGNodeTakeSnapshot / SnapshotTakeSnapshot.
 using NodeSnapshotCallback = void (*)(intptr_t ptr, Dart_Handle data);
 
-// Accessibility state is shared between the Dart runtime layer and the host
-// embedder, which installs `SkylineSetAccessibilitySink` (kinds in
-// skyline/runtime_api.h).
-inline std::atomic<int32_t> g_accessibility_enabled{0};
-inline std::atomic<int32_t> g_accessibility_bold_text{0};
 inline bool ShellHttpAvailable() {
   auto* has = SharedState().http_available.load();
   return has != nullptr && has() != 0;
@@ -39,6 +34,7 @@ inline void RequestShellHttp(uint32_t request_id, const std::string& url) {
   auto sink = SharedState().http_request_sink.load();
   if (sink != nullptr) sink(request_id, url.c_str());
 }
-// SnapshotTakeSnapshot is synchronous: SceneToImage runs inside the call, so
-// this carries the DevTools request id into the snapshot callback.
-inline std::atomic<int32_t> g_pending_node_snapshot_request{0};
+// UI thread.  SnapshotTakeSnapshot is synchronous: SceneToImage runs inside
+// the call, so this carries the DevTools request id into the snapshot
+// callback.
+inline int32_t g_pending_node_snapshot_request = 0;

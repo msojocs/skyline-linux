@@ -467,7 +467,7 @@ void ApplyOperation(const rapidjson::Value& op) {
   if (kind[0] == '\0') return;
   g_page->applied_ops++;
   PageDomObserver observer;
-  if (ApplyDomOperation(*g_page, kind, op, &observer)) return;
+  if (ApplyDomOperation(*g_page, kind, op, SharedMedia(), &observer)) return;
 
   if (ApplyInputOperation(kind, op) || ApplyWidgetOperation(kind, op) ||
       ApplyRouteOperation(kind, op) || ApplyAutomationOperation(kind, op)) {

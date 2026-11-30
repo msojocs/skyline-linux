@@ -13,9 +13,10 @@
 namespace coretest {
 namespace {
 
-AppStyle StyleOf(const std::string& declarations) {
+AppStyle StyleOf(const std::string& declarations,
+                 const MediaEnvironment& media = {}) {
   AppStyle style;
-  ApplyDeclarations(&style, ParseDeclarations(declarations));
+  ApplyDeclarations(&style, ParseDeclarations(declarations), media);
   return style;
 }
 
@@ -121,15 +122,16 @@ TEST_SUITE("css length") {
   TEST_CASE("rpx scales the 750 design width to the viewport") {
     // Without a viewport the 375px DevTools default applies.
     CHECK(StyleOf("width: 750rpx").width == doctest::Approx(375.0f));
-    Environment environment(320.0, 640.0);
-    CHECK(StyleOf("width: 750rpx").width == doctest::Approx(320.0f));
-    CHECK(StyleOf("height: 100rpx").height == doctest::Approx(320.0f / 7.5f));
+    const MediaEnvironment media = Viewport(320.0, 640.0);
+    CHECK(StyleOf("width: 750rpx", media).width == doctest::Approx(320.0f));
+    CHECK(StyleOf("height: 100rpx", media).height ==
+          doctest::Approx(320.0f / 7.5f));
   }
 
   TEST_CASE("vw and vh") {
     {
-      Environment environment(400.0, 800.0);
-      const AppStyle style = StyleOf("width: 50vw; height: 25vh");
+      const AppStyle style =
+          StyleOf("width: 50vw; height: 25vh", Viewport(400.0, 800.0));
       CHECK(style.width == doctest::Approx(200.0f));
       CHECK(style.height == doctest::Approx(200.0f));
     }
@@ -208,26 +210,32 @@ TEST_SUITE("css calc and env") {
   }
 
   TEST_CASE("env(safe-area-inset-*)") {
-    Environment environment(375.0, 812.0);
-    SetSafeAreaInsets(44.0, 1.0, 34.0, 2.0);
+    MediaEnvironment media = Viewport(375.0, 812.0);
+    media.safe_area[0] = 44.0f;
+    media.safe_area[1] = 1.0f;
+    media.safe_area[2] = 34.0f;
+    media.safe_area[3] = 2.0f;
     const AppStyle style = StyleOf(
         "padding-top: env(safe-area-inset-top); "
         "padding-right: env(safe-area-inset-right); "
         "padding-bottom: env(safe-area-inset-bottom); "
-        "padding-left: env(safe-area-inset-left)");
+        "padding-left: env(safe-area-inset-left)",
+        media);
     CHECK(style.padding[0] == doctest::Approx(44.0f));
     CHECK(style.padding[1] == doctest::Approx(1.0f));
     CHECK(style.padding[2] == doctest::Approx(34.0f));
     CHECK(style.padding[3] == doctest::Approx(2.0f));
     // The app-bar page's `.scroll-area` margin.
-    CHECK(StyleOf("margin-bottom: calc(84px + env(safe-area-inset-bottom))")
+    CHECK(StyleOf("margin-bottom: calc(84px + env(safe-area-inset-bottom))",
+                  media)
               .margin[2] == doctest::Approx(118.0f));
   }
 
   TEST_CASE("unknown env() names resolve to 0") {
-    Environment environment(375.0, 812.0);
-    SetSafeAreaInsets(44.0, 0.0, 34.0, 0.0);
-    CHECK(StyleOf("padding-top: 5px; padding-top: env(keyboard-inset)")
+    MediaEnvironment media = Viewport(375.0, 812.0);
+    media.safe_area[0] = 44.0f;
+    media.safe_area[2] = 34.0f;
+    CHECK(StyleOf("padding-top: 5px; padding-top: env(keyboard-inset)", media)
               .padding[0] == 0.0f);
   }
 }

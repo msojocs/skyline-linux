@@ -2,9 +2,10 @@
 // Flexbox/grid measurement and layout of a styled element tree.
 //
 // MeasureNode computes border-box sizes bottom-up (`measured_w/h`); LayoutNode
-// then positions the boxes and collects their rects.  Both read only the DOM
-// and the media environment (core/environment.hh).
+// then positions the boxes and collects their rects.  Both read only the DOM;
+// LayoutNode also takes the media environment fixed boxes resolve against.
 #include "core/dom.hh"
+#include "core/environment.hh"
 
 namespace appservice {
 
@@ -19,12 +20,13 @@ bool ImageUsesWidthFix(const DomNode* node);
 SizeF MeasureNode(DomNode* node, float avail_w, bool stretch_w, float avail_h,
                   bool stretch_h, float containing_w = -1.0f);
 // Positions `node` (already measured) at (x, y) in a w x h box and appends the
-// rects of its subtree to `metrics`.  `abs_*` is the node's viewport origin,
-// `cb_*` the containing block of absolutely positioned descendants (negative
-// width: the node itself).
+// rects of its subtree to `metrics`.  Fixed boxes resolve against the
+// viewport of `media`.  `abs_*` is the node's viewport origin, `cb_*` the
+// containing block of absolutely positioned descendants (negative width: the
+// node itself).
 void LayoutNode(DomNode* node, float x, float y, float w, float h,
-                std::vector<NodeMetric>* metrics, float abs_x = 0.0f,
-                float abs_y = 0.0f, float cb_abs_x = -1.0f,
+                const MediaEnvironment& media, std::vector<NodeMetric>* metrics,
+                float abs_x = 0.0f, float abs_y = 0.0f, float cb_abs_x = -1.0f,
                 float cb_abs_y = -1.0f, float cb_w = -1.0f, float cb_h = -1.0f);
 // `<grid-view>` column count and the width of one column.
 int GridColumnCount(const DomNode* node, float cross_extent);

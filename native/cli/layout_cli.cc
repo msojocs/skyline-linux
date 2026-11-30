@@ -36,6 +36,7 @@ constexpr int kExitBadFixture = 65;
 
 struct Replay {
   DomDocument doc;
+  MediaEnvironment media;
   uint32_t root_id = 0;
   uint32_t app_bar_root_id = 0;
   std::string last;
@@ -48,15 +49,15 @@ void LayoutRoot(Replay& replay, uint32_t root_id) {
   if (root == nullptr) return;
   AttachDetachedPortalContent(replay.doc, root);
   FlattenFragments(root);
-  ResolveStyles(replay.doc, root, nullptr);
+  ResolveStyles(replay.doc, root, nullptr, replay.media);
   ComputeInlineWhitespace(root);
-  const float width = LayoutViewportWidth();
-  const float height = LayoutViewportHeight();
+  const float width = replay.media.LayoutWidth();
+  const float height = replay.media.LayoutHeight();
   MeasureNode(root, width, true, height, true);
   root->measured_w = width;
   root->measured_h = height;
   std::vector<NodeMetric> metrics;
-  LayoutNode(root, 0.0f, 0.0f, width, height, &metrics);
+  LayoutNode(root, 0.0f, 0.0f, width, height, replay.media, &metrics);
 }
 
 void ApplyBatch(Replay& replay, const rapidjson::Value& ops) {
@@ -71,7 +72,7 @@ void ApplyBatch(Replay& replay, const rapidjson::Value& ops) {
     } else {
       // Everything else is either a DOM operation or has no layout effect
       // without an engine.
-      ApplyDomOperation(replay.doc, kind, op, nullptr);
+      ApplyDomOperation(replay.doc, kind, op, replay.media, nullptr);
     }
   }
   if (replay.root_id == 0) return;
@@ -126,8 +127,9 @@ int main(int argc, char** argv) {
     return kExitBadFixture;
   }
 
-  appservice::SetViewportSize(width, height);
   Replay replay;
+  replay.media.viewport_width = width;
+  replay.media.viewport_height = height;
   const auto ops = document.FindMember("ops");
   if (ops != document.MemberEnd()) ApplyBatch(replay, ops->value);
   const auto updates = document.FindMember("updates");

@@ -15,16 +15,19 @@ bool AttachDetachedPortalContent(DomNode* root) {
 
 void ParseStyleSheet(const std::string& css, int style_scope,
                      uint64_t context_id) {
-  if (g_page != nullptr) ParseStyleSheet(*g_page, css, style_scope, context_id);
+  if (g_page != nullptr) {
+    ParseStyleSheet(*g_page, css, SharedMedia(), style_scope, context_id);
+  }
 }
 
 void ResolveStyles(DomNode* node, const AppStyle* parent) {
   static const DomDocument kNoDocument;
+  const MediaEnvironment media = SharedMedia();
   if (g_page == nullptr) {
-    ResolveStyles(kNoDocument, node, parent);
+    ResolveStyles(kNoDocument, node, parent, media);
     return;
   }
-  ResolveStyles(*g_page, node, parent, &g_page->animation.overrides);
+  ResolveStyles(*g_page, node, parent, media, &g_page->animation.overrides);
 }
 
 void DeletePersistent(Dart_PersistentHandle* handle) {

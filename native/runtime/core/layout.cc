@@ -244,8 +244,8 @@ SizeF MeasureNode(DomNode* node, float avail_w, bool stretch_w, float avail_h,
 
 void PlaceChild(const LayoutBox& box, DomNode* child, float x, float y, float w,
                 float h) {
-  LayoutNode(child, x, y, w, h, box.metrics, box.abs_x + x, box.abs_y + y,
-             box.cb_abs_x, box.cb_abs_y, box.cb_w, box.cb_h);
+  LayoutNode(child, x, y, w, h, *box.media, box.metrics, box.abs_x + x,
+             box.abs_y + y, box.cb_abs_x, box.cb_abs_y, box.cb_w, box.cb_h);
 }
 
 // Collects the final rects instead of writing through cached typed-data
@@ -253,16 +253,17 @@ void PlaceChild(const LayoutBox& box, DomNode* child, float x, float y, float w,
 // acquired only for the duration of its own write.
 //
 // `abs_x`/`abs_y` are the node's border-box origin relative to the viewport.
-// They let `position: fixed` resolve against the viewport instead of the
-// parent's content box.
+// They let `position: fixed` resolve against the viewport of `media` instead
+// of the parent's content box.
 //
 // `cb_*` describe the viewport-space containing block used by absolutely
 // positioned descendants (the padding box of the nearest positioned ancestor,
 // CSS 2.1 §10.1).  A negative width means "not established yet": the starting
 // node becomes the containing block.
 void LayoutNode(DomNode* node, float x, float y, float w, float h,
-                std::vector<NodeMetric>* metrics, float abs_x, float abs_y,
-                float cb_abs_x, float cb_abs_y, float cb_w, float cb_h) {
+                const MediaEnvironment& media, std::vector<NodeMetric>* metrics,
+                float abs_x, float abs_y, float cb_abs_x, float cb_abs_y,
+                float cb_w, float cb_h) {
   node->abs_x = abs_x;
   node->abs_y = abs_y;
   const uint32_t debug_node_id = LayoutDebugNodeId();
@@ -302,6 +303,7 @@ void LayoutNode(DomNode* node, float x, float y, float w, float h,
 
   LayoutBox box;
   box.node = node;
+  box.media = &media;
   box.metrics = metrics;
   box.abs_x = abs_x;
   box.abs_y = abs_y;

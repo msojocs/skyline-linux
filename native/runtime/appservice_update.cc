@@ -117,8 +117,9 @@ void RebuildAppServicePage(RuntimeHolder* holder) {
   ResolveStyles(root, nullptr);
   ComputeInlineWhitespace(root);
   ClearSliverLayoutMarks();
-  const float viewport_w = LayoutViewportWidth();
-  const float viewport_h = LayoutViewportHeight();
+  const MediaEnvironment media = SharedMedia();
+  const float viewport_w = media.LayoutWidth();
+  const float viewport_h = media.LayoutHeight();
   // Only the page being rebuilt loses its materialized handles.  The node
   // table is shared with the routes kept alive under this one; resetting them
   // would drop the covered page's image registrations and its retained image
@@ -143,7 +144,7 @@ void RebuildAppServicePage(RuntimeHolder* holder) {
   root->measured_w = viewport_w;
   root->measured_h = viewport_h;
   std::vector<NodeMetric> metrics;
-  LayoutNode(root, 0.0f, 0.0f, viewport_w, viewport_h, &metrics);
+  LayoutNode(root, 0.0f, 0.0f, viewport_w, viewport_h, media, &metrics);
   WriteLayoutMetrics(metrics);
 
   std::vector<Dart_Handle> widgets;
@@ -534,7 +535,8 @@ void SchedulePendingAnimatedStyles(RuntimeHolder* holder) {
           DomNode* node = FindNode(entry.node_id);
           if (node == nullptr || node->released) return;
           AppStyle style = node->style;
-          ApplyDeclarations(&style, ParseDeclarations(entry.declarations));
+          ApplyDeclarations(&style, ParseDeclarations(entry.declarations),
+                            SharedMedia());
           g_page->animation.overrides[node->id] = style;
           FlushAppServicePage(holder, false);
           SKY_LOG(kDebug, kLogRuntime, "animated style #%u at %dms: %s",

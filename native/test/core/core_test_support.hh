@@ -55,10 +55,10 @@ class Page {
   }
 
   void Sheet(const std::string& css, int scope = 0) {
-    ParseStyleSheet(doc, css, scope, doc.active_context_id);
+    ParseStyleSheet(doc, css, media, scope, doc.active_context_id);
   }
   void Resolve() {
-    ResolveStyles(doc, root_, nullptr);
+    ResolveStyles(doc, root_, nullptr, media);
     ComputeInlineWhitespace(root_);
   }
   // Styles, measures and lays out the page in a `width` x `height` viewport.
@@ -68,28 +68,26 @@ class Page {
     root_->measured_w = width;
     root_->measured_h = height;
     std::vector<NodeMetric> metrics;
-    LayoutNode(root_, 0.0f, 0.0f, width, height, &metrics);
+    LayoutNode(root_, 0.0f, 0.0f, width, height, media, &metrics);
   }
 
   DomDocument doc;
+  // What the page's sheets, styles and layout resolve against; no viewport
+  // unless a test sets one.
+  MediaEnvironment media;
 
  private:
   DomNode* root_ = nullptr;
   uint32_t next_id_ = 1;
 };
 
-// The media environment for one test; restored afterwards.
-class Environment {
- public:
-  Environment(double width, double height) { SetViewportSize(width, height); }
-  ~Environment() {
-    SetViewportSize(0.0, 0.0);
-    SetSafeAreaInsets(0.0, 0.0, 0.0, 0.0);
-    SetPrefersDark(false);
-  }
-  Environment(const Environment&) = delete;
-  Environment& operator=(const Environment&) = delete;
-};
+// A media environment with a `width` x `height` viewport.
+inline MediaEnvironment Viewport(double width, double height) {
+  MediaEnvironment media;
+  media.viewport_width = width;
+  media.viewport_height = height;
+  return media;
+}
 
 // A node's laid-out border box in viewport coordinates.
 struct Box {

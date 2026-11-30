@@ -3,7 +3,6 @@
 // viewport.  Both are excluded from the in-flow layout.
 
 #include "core/box.hh"
-#include "core/environment.hh"
 #include "core/layout_internal.hh"
 
 namespace appservice {
@@ -12,14 +11,13 @@ namespace {
 
 void LayoutPositionedChild(const LayoutBox& box, DomNode* child) {
   const bool fixed = child->style.position == CssPosition::kFixed;
-  const float inset_w =
-      fixed ? (ViewportWidth() > 0.0 ? static_cast<float>(ViewportWidth())
-                                     : box.cb_w)
-            : box.cb_w;
-  const float inset_h =
-      fixed ? (ViewportHeight() > 0.0 ? static_cast<float>(ViewportHeight())
-                                      : box.cb_h)
-            : box.cb_h;
+  const MediaEnvironment& media = *box.media;
+  const float inset_w = fixed && media.viewport_width > 0.0
+                            ? static_cast<float>(media.viewport_width)
+                            : box.cb_w;
+  const float inset_h = fixed && media.viewport_height > 0.0
+                            ? static_cast<float>(media.viewport_height)
+                            : box.cb_h;
   float left = 0.0f;
   float right = 0.0f;
   float top = 0.0f;

@@ -298,8 +298,8 @@ TEST_SUITE("positioning") {
   }
 
   TEST_CASE("fixed boxes resolve against the viewport") {
-    Environment environment(320.0, 240.0);
     Page page;
+    page.media = Viewport(320.0, 240.0);
     DomNode* parent = page.View(
         "position: relative; margin-top: 50px; margin-left: 30px; width: "
         "100px; "

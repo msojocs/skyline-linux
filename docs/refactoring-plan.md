@@ -7,9 +7,13 @@ P0–P6 已于 2026-11-27 至 2026-11-30 在分支 `refactor/stabilize` 上完�
 
 ## 运行时
 
-- [ ] **全局状态收敛**：`g_page`（`appservice_model.cc`）与节点表、视口尺寸
-      （`core/environment.cc` 的 `g_viewport_width` / `g_viewport_height`）仍是全局量，
-      没有搬进 `RuntimeState`（`internal/skyline_runtime_state.hh`）。
+- [x] **全局状态收敛**：视口、安全区与 `prefers-color-scheme` 组成值类型
+      `MediaEnvironment`（`core/environment.hh`），由 `RuntimeState::media` 持有；core
+      不再保存全局量，`ParseStyleSheet` / `ResolveStyles` / `ApplyDeclarations` /
+      `ApplyDomOperation` / `LayoutNode` 显式接收它，单测与 `skyline_layout_cli` 各自构造。
+      无障碍状态同样移入 `RuntimeState`。`g_page` 与节点表只属于 UI 线程，按
+      `RuntimeState` 的约定不搬入；它在每个进程只创建一次（启动回放或首个实时批次），
+      不存在重复分配。
 - [ ] **回放统一**：录制回放与实时回放已合并为 `OpsSession::ApplyBatch`，但
       `session/ops_session.cc` 的 `BatchPolicy` 仍保留 3 处来源差异：只有录制 updates
       批次同步 builder；只有实时批次在创建路由后更新页面；只有录制首批在 attach 失败

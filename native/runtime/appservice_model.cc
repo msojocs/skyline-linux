@@ -269,6 +269,12 @@ void RememberUiRunner() {
   state.ui_runner = runner;
 }
 
+appservice::MediaEnvironment SharedMedia() {
+  RuntimeState& state = SharedState();
+  std::lock_guard<std::mutex> lock(state.mutex);
+  return state.media;
+}
+
 bool OnUiThread() {
   auto runner = SharedUiRunner();
   return !runner || runner->RunsTasksOnCurrentThread();

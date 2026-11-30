@@ -181,11 +181,11 @@ void SnapshotNode(uint32_t node_id, uint8_t format, uint32_t request_id) {
         node_id, static_cast<unsigned>(format), request_id,
         take != nullptr ? "yes" : "no");
     if (take == nullptr) return;
-    g_pending_node_snapshot_request.store(static_cast<int32_t>(request_id));
+    g_pending_node_snapshot_request = static_cast<int32_t>(request_id);
     const uint8_t ok =
         take(Dart_HandleFromPersistent(HandlesOf(node).snapshot_p), format,
              reinterpret_cast<intptr_t>(&OnNodeSnapshotResult));
-    g_pending_node_snapshot_request.store(0);
+    g_pending_node_snapshot_request = 0;
     SKY_LOG(kInfo, kLogRuntime, "snapshot widget: node=#%u accepted=%u",
             node_id, static_cast<unsigned>(ok));
     return;
@@ -267,7 +267,7 @@ bool IsAutomationOpKind(const char* kind) {
 bool ApplyAutomationOperation(const char* kind, const rapidjson::Value& op) {
   if (std::strcmp(kind, "accessibility") == 0) {
     const bool enabled = MemberNumber(op, "enabled", 0.0f) != 0.0f;
-    g_accessibility_enabled.store(enabled ? 1 : 0);
+    SharedState().accessibility_enabled.store(enabled ? 1 : 0);
     SKY_LOG(kInfo, kLogRuntime, "accessibility: enabled=%d (automation)",
             enabled ? 1 : 0);
     // Enable the semantics tree before the accessibility feature flag: the

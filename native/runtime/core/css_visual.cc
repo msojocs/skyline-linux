@@ -43,7 +43,8 @@ int ParseBackgroundRepeat(const std::string& raw) {
 
 // Parses CSS `background-size`: `cover`/`contain`, or one/two explicit values
 // (`auto`, length or percentage).
-void ParseBackgroundSize(AppStyle* style, const std::string& raw) {
+void ParseBackgroundSize(AppStyle* style, const std::string& raw,
+                         const MediaEnvironment& media) {
   const std::vector<std::string> layers = SplitTopLevelComma(raw);
   const std::string value =
       LowerAscii(TrimAscii(layers.empty() ? raw : layers[0]));
@@ -67,7 +68,7 @@ void ParseBackgroundSize(AppStyle* style, const std::string& raw) {
   }
   const std::vector<std::string> parts = SplitWhitespace(value);
   if (parts.empty() || parts.size() > 2) return;
-  auto parse = [](const std::string& token, float* out, bool* percent) {
+  auto parse = [&media](const std::string& token, float* out, bool* percent) {
     if (LowerAscii(token) == "auto") {
       *out = -1.0f;
       *percent = false;
@@ -75,7 +76,7 @@ void ParseBackgroundSize(AppStyle* style, const std::string& raw) {
     }
     float px = -1.0f;
     float pct = -1.0f;
-    if (!ParseLength(token, &px, &pct)) return false;
+    if (!ParseLength(token, media, &px, &pct)) return false;
     if (pct >= 0.0f) {
       *out = pct;
       *percent = true;
@@ -151,7 +152,7 @@ bool LooksLikeGradientColor(const std::string& raw) {
 }
 
 void ParseGradientPosition(const std::vector<std::string>& tokens, size_t at,
-                           AppStyle* style) {
+                           AppStyle* style, const MediaEnvironment& media) {
   std::string position;
   for (size_t i = at + 1; i < tokens.size(); i++) {
     if (!position.empty()) position += ' ';
@@ -159,7 +160,7 @@ void ParseGradientPosition(const std::vector<std::string>& tokens, size_t at,
   }
   CssPositionAxis x;
   CssPositionAxis y;
-  if (!ParsePositionPair(position, &x, &y)) return;
+  if (!ParsePositionPair(position, media, &x, &y)) return;
   style->gradient_center_x = x.value;
   style->gradient_center_y = y.value;
   style->gradient_center_x_percent = x.percent;
@@ -167,7 +168,8 @@ void ParseGradientPosition(const std::vector<std::string>& tokens, size_t at,
 }
 
 // Parses one color-stop position (percentage, px, or conic angle).
-bool ParseGradientStopToken(const std::string& raw, bool conic, double* value,
+bool ParseGradientStopToken(const std::string& raw, bool conic,
+                            const MediaEnvironment& media, double* value,
                             uint8_t* is_percent) {
   const std::string token = TrimAscii(raw);
   if (conic) {
@@ -190,7 +192,7 @@ bool ParseGradientStopToken(const std::string& raw, bool conic, double* value,
   }
   float px = 0.0f;
   float percent = -1.0f;
-  if (ParseLength(token, &px, &percent)) {
+  if (ParseLength(token, media, &px, &percent)) {
     if (percent >= 0.0f) {
       *value = percent;
       *is_percent = 1;
@@ -208,6 +210,7 @@ bool ParseGradientStopToken(const std::string& raw, bool conic, double* value,
 // (`red 0deg 90deg`), producing two hard-stop entries.
 void ParseGradientColorStops(const std::vector<std::string>& layers,
                              size_t first, bool conic,
+                             const MediaEnvironment& media,
                              std::vector<uint32_t>* colors,
                              std::vector<double>* stops,
                              std::vector<uint8_t>* stop_percent) {
@@ -241,7 +244,7 @@ void ParseGradientColorStops(const std::vector<std::string>& layers,
       if (positions.size() >= 2) break;
       double value = 0.0;
       uint8_t is_percent = 1;
-      if (ParseGradientStopToken(token, conic, &value, &is_percent)) {
+      if (ParseGradientStopToken(token, conic, media, &value, &is_percent)) {
         positions.push_back(value);
         percents.push_back(is_percent);
       }
@@ -271,7 +274,8 @@ void ParseGradientColorStops(const std::vector<std::string>& layers,
 
 // Parses the first CSS `linear-gradient(...)`, `radial-gradient(...)` or
 // `conic-gradient(...)` layer into AppStyle.
-void ParseCssGradient(AppStyle* style, const std::string& raw) {
+void ParseCssGradient(AppStyle* style, const std::string& raw,
+                      const MediaEnvironment& media) {
   CssGradientKind kind = kGradientNone;
   std::string args;
   if (!FindCssGradient(raw, &kind, &args)) return;
@@ -304,7 +308,7 @@ void ParseCssGradient(AppStyle* style, const std::string& raw) {
         first_color = 1;
       }
     }
-    ParseGradientColorStops(layers, first_color, false, &colors, &stops,
+    ParseGradientColorStops(layers, first_color, false, media, &colors, &stops,
                             &stop_percent);
     if (colors.size() < 2) return;
     style->gradient_angle = angle;
@@ -335,19 +339,19 @@ void ParseCssGradient(AppStyle* style, const std::string& raw) {
           continue;
         }
         if (token == "at") {
-          ParseGradientPosition(tokens, i, style);
+          ParseGradientPosition(tokens, i, style, media);
           break;
         }
         float px = 0.0f;
         float percent = -1.0f;
-        if (ParseLength(tokens[i], &px, &percent) && percent < 0.0f &&
+        if (ParseLength(tokens[i], media, &px, &percent) && percent < 0.0f &&
             px >= 0.0f) {
           radius = px;
           size = 4;
         }
       }
     }
-    ParseGradientColorStops(layers, first_color, false, &colors, &stops,
+    ParseGradientColorStops(layers, first_color, false, media, &colors, &stops,
                             &stop_percent);
     if (colors.size() < 2) return;
     style->gradient_radius = radius;
@@ -366,12 +370,12 @@ void ParseCssGradient(AppStyle* style, const std::string& raw) {
           continue;
         }
         if (token == "at") {
-          ParseGradientPosition(tokens, i, style);
+          ParseGradientPosition(tokens, i, style, media);
           break;
         }
       }
     }
-    ParseGradientColorStops(layers, first_color, true, &colors, &stops,
+    ParseGradientColorStops(layers, first_color, true, media, &colors, &stops,
                             &stop_percent);
     if (colors.size() < 2) return;
     style->gradient_angle = start_angle;
@@ -436,10 +440,11 @@ bool IsVerticalPositionKeyword(const std::string& token) {
   return token == "top" || token == "bottom";
 }
 
-bool ParsePositionOffset(const std::string& raw, CssPositionAxis* out) {
+bool ParsePositionOffset(const std::string& raw, const MediaEnvironment& media,
+                         CssPositionAxis* out) {
   float px = -1.0f;
   float percent = -1.0f;
-  if (!ParseLength(raw, &px, &percent)) return false;
+  if (!ParseLength(raw, media, &px, &percent)) return false;
   if (percent >= 0.0f) {
     out->value = percent * 100.0f;
     out->percent = true;
@@ -454,7 +459,7 @@ bool ParsePositionOffset(const std::string& raw, CssPositionAxis* out) {
 }
 
 bool ParsePositionAxis(const std::string& raw, bool horizontal,
-                       CssPositionAxis* out) {
+                       const MediaEnvironment& media, CssPositionAxis* out) {
   const std::string token = LowerAscii(TrimAscii(raw));
   if (token == "center") {
     out->value = 50.0f;
@@ -489,35 +494,35 @@ bool ParsePositionAxis(const std::string& raw, bool horizontal,
       return true;
     }
   }
-  return ParsePositionOffset(token, out);
+  return ParsePositionOffset(token, media, out);
 }
 
 // Parses the 1/2/4-value CSS <position> syntax.  Supports keyword, percentage
 // and px forms plus the `right 10px` / `bottom 20%` edge offsets.
-bool ParsePositionPair(const std::string& raw, CssPositionAxis* x,
-                       CssPositionAxis* y) {
+bool ParsePositionPair(const std::string& raw, const MediaEnvironment& media,
+                       CssPositionAxis* x, CssPositionAxis* y) {
   const std::vector<std::string> parts = SplitWhitespace(raw);
   if (parts.empty()) return false;
   if (parts.size() == 1) {
     const std::string token = LowerAscii(parts[0]);
     if (IsVerticalPositionKeyword(token)) {
-      if (!ParsePositionAxis(token, false, y)) return false;
+      if (!ParsePositionAxis(token, false, media, y)) return false;
       *x = CssPositionAxis{50.0f, true, false};
       return true;
     }
-    if (!ParsePositionAxis(token, true, x)) return false;
+    if (!ParsePositionAxis(token, true, media, x)) return false;
     *y = CssPositionAxis{50.0f, true, false};
     return true;
   }
   if (parts.size() == 2) {
     const std::string first = LowerAscii(parts[0]);
     if (IsVerticalPositionKeyword(first)) {
-      if (!ParsePositionAxis(first, false, y)) return false;
-      if (!ParsePositionAxis(parts[1], true, x)) return false;
+      if (!ParsePositionAxis(first, false, media, y)) return false;
+      if (!ParsePositionAxis(parts[1], true, media, x)) return false;
       return true;
     }
-    if (!ParsePositionAxis(parts[0], true, x)) return false;
-    if (!ParsePositionAxis(parts[1], false, y)) return false;
+    if (!ParsePositionAxis(parts[0], true, media, x)) return false;
+    if (!ParsePositionAxis(parts[1], false, media, y)) return false;
     return true;
   }
   if (parts.size() >= 4) {
@@ -529,20 +534,20 @@ bool ParsePositionPair(const std::string& raw, CssPositionAxis* x,
     const std::string first = LowerAscii(parts[0]);
     const std::string third = LowerAscii(parts[2]);
     if (IsHorizontalPositionKeyword(first) &&
-        ParsePositionOffset(parts[1], &xa)) {
+        ParsePositionOffset(parts[1], media, &xa)) {
       xa.from_end = first == "right";
       have_x = true;
       if (IsVerticalPositionKeyword(third) &&
-          ParsePositionOffset(parts[3], &ya)) {
+          ParsePositionOffset(parts[3], media, &ya)) {
         ya.from_end = third == "bottom";
         have_y = true;
       }
     } else if (IsVerticalPositionKeyword(first) &&
-               ParsePositionOffset(parts[1], &ya)) {
+               ParsePositionOffset(parts[1], media, &ya)) {
       ya.from_end = first == "bottom";
       have_y = true;
       if (IsHorizontalPositionKeyword(third) &&
-          ParsePositionOffset(parts[3], &xa)) {
+          ParsePositionOffset(parts[3], media, &xa)) {
         xa.from_end = third == "right";
         have_x = true;
       }
@@ -558,7 +563,8 @@ bool ParsePositionPair(const std::string& raw, CssPositionAxis* x,
 
 // Extracts `<position>` from the `background` shorthand.  Tokens after `/`
 // are background-size, and colour/image/repeat/fit keywords are ignored.
-void ParseBackgroundShorthandPosition(AppStyle* style, const std::string& raw) {
+void ParseBackgroundShorthandPosition(AppStyle* style, const std::string& raw,
+                                      const MediaEnvironment& media) {
   std::vector<std::string> position;
   bool after_slash = false;
   for (const std::string& raw_token : TokenizeCssValue(raw)) {
@@ -598,13 +604,14 @@ void ParseBackgroundShorthandPosition(AppStyle* style, const std::string& raw) {
     if (!joined.empty()) joined.push_back(' ');
     joined += token;
   }
-  ParsePositionPair(joined, &style->background_position_x,
+  ParsePositionPair(joined, media, &style->background_position_x,
                     &style->background_position_y);
 }
 
 // Extracts `<size>` after the top-level `/` of the `background` shorthand,
 // e.g. `background: url(x) center / 50px 50% no-repeat`.
-void ParseBackgroundShorthandSize(AppStyle* style, const std::string& raw) {
+void ParseBackgroundShorthandSize(AppStyle* style, const std::string& raw,
+                                  const MediaEnvironment& media) {
   std::vector<std::string> size;
   bool after_slash = false;
   for (const std::string& raw_token : TokenizeCssValue(raw)) {
@@ -621,7 +628,7 @@ void ParseBackgroundShorthandSize(AppStyle* style, const std::string& raw) {
     const std::string lower = LowerAscii(token);
     float px = 0.0f;
     float percent = -1.0f;
-    const bool is_length = ParseLength(token, &px, &percent);
+    const bool is_length = ParseLength(token, media, &px, &percent);
     if (lower != "auto" && lower != "cover" && lower != "contain" &&
         !is_length) {
       break;  // repeat/fit/box keywords end the size list
@@ -635,24 +642,25 @@ void ParseBackgroundShorthandSize(AppStyle* style, const std::string& raw) {
     if (!joined.empty()) joined.push_back(' ');
     joined += token;
   }
-  ParseBackgroundSize(style, joined);
+  ParseBackgroundSize(style, joined, media);
 }
 
 namespace {
 
 void ApplyBoxShadow(AppStyle* style, const std::string&,
-                    const std::string& value) {
+                    const std::string& value, const MediaEnvironment&) {
   ParseBoxShadow(value, style);
 }
 
 // `background-image`, and the `background` shorthand, which may also carry a
 // colour, a position and a size.
 void ApplyBackgroundImage(AppStyle* style, const std::string& key,
-                          const std::string& value) {
+                          const std::string& value,
+                          const MediaEnvironment& media) {
   if (value.find("linear-gradient") != std::string::npos ||
       value.find("radial-gradient") != std::string::npos ||
       value.find("conic-gradient") != std::string::npos) {
-    ParseCssGradient(style, value);
+    ParseCssGradient(style, value, media);
   }
   const std::string url = ParseCssUrl(value);
   if (!url.empty()) style->background_image = url;
@@ -678,12 +686,12 @@ void ApplyBackgroundImage(AppStyle* style, const std::string& key,
       break;
     }
   }
-  ParseBackgroundShorthandPosition(style, value);
-  ParseBackgroundShorthandSize(style, value);
+  ParseBackgroundShorthandPosition(style, value, media);
+  ParseBackgroundShorthandSize(style, value, media);
 }
 
 void ApplyBackgroundColor(AppStyle* style, const std::string&,
-                          const std::string& value) {
+                          const std::string& value, const MediaEnvironment&) {
   uint32_t color = 0u;
   if (ParseCssColor(value, &color)) {
     style->background = color;
@@ -692,39 +700,43 @@ void ApplyBackgroundColor(AppStyle* style, const std::string&,
 }
 
 void ApplyBackgroundRepeat(AppStyle* style, const std::string&,
-                           const std::string& value) {
+                           const std::string& value, const MediaEnvironment&) {
   style->background_repeat = ParseBackgroundRepeat(value);
 }
 
 void ApplyBackgroundSize(AppStyle* style, const std::string&,
-                         const std::string& value) {
-  ParseBackgroundSize(style, value);
+                         const std::string& value,
+                         const MediaEnvironment& media) {
+  ParseBackgroundSize(style, value, media);
 }
 
 void ApplyBackgroundPosition(AppStyle* style, const std::string&,
-                             const std::string& value) {
-  ParsePositionPair(value, &style->background_position_x,
+                             const std::string& value,
+                             const MediaEnvironment& media) {
+  ParsePositionPair(value, media, &style->background_position_x,
                     &style->background_position_y);
 }
 
 void ApplyBackgroundPositionX(AppStyle* style, const std::string&,
-                              const std::string& value) {
-  ParsePositionAxis(value, true, &style->background_position_x);
+                              const std::string& value,
+                              const MediaEnvironment& media) {
+  ParsePositionAxis(value, true, media, &style->background_position_x);
 }
 
 void ApplyBackgroundPositionY(AppStyle* style, const std::string&,
-                              const std::string& value) {
-  ParsePositionAxis(value, false, &style->background_position_y);
+                              const std::string& value,
+                              const MediaEnvironment& media) {
+  ParsePositionAxis(value, false, media, &style->background_position_y);
 }
 
-void ApplyOpacity(AppStyle* style, const std::string&,
-                  const std::string& value) {
+void ApplyOpacity(AppStyle* style, const std::string&, const std::string& value,
+                  const MediaEnvironment&) {
   double number = 1.0;
   if (ParseNumber(value, &number)) style->opacity = number;
 }
 
 void ApplyObjectFit(AppStyle* style, const std::string&,
-                    const std::string& value) {
+                    const std::string& value, const MediaEnvironment&) {
   if (value == "contain")
     style->object_fit = 1;
   else if (value == "cover")
@@ -738,23 +750,26 @@ void ApplyObjectFit(AppStyle* style, const std::string&,
 }
 
 void ApplyObjectPosition(AppStyle* style, const std::string&,
-                         const std::string& value) {
-  if (ParsePositionPair(value, &style->object_position_x,
+                         const std::string& value,
+                         const MediaEnvironment& media) {
+  if (ParsePositionPair(value, media, &style->object_position_x,
                         &style->object_position_y)) {
     style->has_object_position = true;
   }
 }
 
 void ApplyObjectPositionX(AppStyle* style, const std::string&,
-                          const std::string& value) {
-  if (ParsePositionAxis(value, true, &style->object_position_x)) {
+                          const std::string& value,
+                          const MediaEnvironment& media) {
+  if (ParsePositionAxis(value, true, media, &style->object_position_x)) {
     style->has_object_position = true;
   }
 }
 
 void ApplyObjectPositionY(AppStyle* style, const std::string&,
-                          const std::string& value) {
-  if (ParsePositionAxis(value, false, &style->object_position_y)) {
+                          const std::string& value,
+                          const MediaEnvironment& media) {
+  if (ParsePositionAxis(value, false, media, &style->object_position_y)) {
     style->has_object_position = true;
   }
 }

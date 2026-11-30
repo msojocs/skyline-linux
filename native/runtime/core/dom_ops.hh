@@ -4,6 +4,7 @@
 // observes them to keep its per-node side tables in step; the layout CLI and
 // the unit tests apply them without an engine.
 #include "core/dom.hh"
+#include "core/environment.hh"
 #include "rapidjson/document.h"
 
 namespace appservice {
@@ -35,7 +36,9 @@ class DomOpObserver {
 };
 
 // Applies `op` when `kind` is a DOM operation; false for any other kind.
+// `appendStyleSheet` keeps or drops its `@media` blocks by `media`.
 bool ApplyDomOperation(DomDocument& doc, const char* kind,
-                       const rapidjson::Value& op, DomOpObserver* observer);
+                       const rapidjson::Value& op,
+                       const MediaEnvironment& media, DomOpObserver* observer);
 
 }  // namespace appservice

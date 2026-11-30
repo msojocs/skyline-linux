@@ -153,20 +153,20 @@ SKYLINE_EXPORT extern "C" void SkylineSetAccessibilitySink(
   SharedState().accessibility_sink.store(sink);
   // Replay the state the Dart app reported before the host installed its sink.
   if (sink != nullptr) {
-    if (g_accessibility_enabled.load() != 0) {
+    if (SharedState().accessibility_enabled.load() != 0) {
       sink(SKYLINE_ACCESSIBILITY_SEMANTICS, 1);
     }
   }
 }
 
 SKYLINE_EXPORT extern "C" int32_t SkylineGetAccessibilityState() {
-  return (g_accessibility_enabled.load() != 0 ? 1 : 0) |
-         (g_accessibility_bold_text.load() != 0 ? 2 : 0);
+  return (SharedState().accessibility_enabled.load() != 0 ? 1 : 0) |
+         (SharedState().accessibility_bold_text.load() != 0 ? 2 : 0);
 }
 
 // Programmatic accessibility toggle (DevTools automation / appservice ops).
 SKYLINE_EXPORT extern "C" void SkylineRequestAccessibility(uint8_t enabled) {
-  g_accessibility_enabled.store(enabled != 0 ? 1 : 0);
+  SharedState().accessibility_enabled.store(enabled != 0 ? 1 : 0);
   appservice::NotifyAccessibilitySink(SKYLINE_ACCESSIBILITY_SEMANTICS,
                                       enabled != 0 ? 1 : 0);
   appservice::NotifyAccessibilitySink(SKYLINE_ACCESSIBILITY_FEATURES,
@@ -179,7 +179,13 @@ SKYLINE_EXPORT extern "C" void SkylineSetSafeAreaInsets(double top,
                                                        double right,
                                                        double bottom,
                                                        double left) {
-  appservice::SetSafeAreaInsets(top, right, bottom, left);
+  RuntimeState& state = SharedState();
+  std::lock_guard<std::mutex> lock(state.mutex);
+  float* insets = state.media.safe_area;
+  insets[0] = static_cast<float>(top);
+  insets[1] = static_cast<float>(right);
+  insets[2] = static_cast<float>(bottom);
+  insets[3] = static_cast<float>(left);
 }
 
 SKYLINE_EXPORT extern "C" void SkylineDumpElementTree() {
@@ -235,7 +241,7 @@ SKYLINE_EXPORT extern "C" void SkylineShutdownApplication() {
 // tree, and query the registered AccessibilityBoldTextEnabled callback.
 SKYLINE_EXPORT extern "C" void UpdateAccessibility(void* /*runtime_ptr*/,
                                                    uint8_t enabled) {
-  g_accessibility_enabled.store(enabled != 0 ? 1 : 0);
+  SharedState().accessibility_enabled.store(enabled != 0 ? 1 : 0);
   SKY_LOG(kInfo, kLogRuntime, "UpdateAccessibility: enabled=%u",
           static_cast<unsigned>(enabled != 0));
   appservice::NotifyAccessibilitySink(SKYLINE_ACCESSIBILITY_SEMANTICS,
@@ -248,7 +254,7 @@ SKYLINE_EXPORT extern "C" void UpdateAccessibility(void* /*runtime_ptr*/,
     runner->PostTask([]() {
       DartApiScope scope;
       const bool bold = appservice::QueryAccessibilityBoldText();
-      g_accessibility_bold_text.store(bold ? 1 : 0);
+      SharedState().accessibility_bold_text.store(bold ? 1 : 0);
       SKY_LOG(kInfo, kLogRuntime, "AccessibilityBoldTextEnabled: %d",
               bold ? 1 : 0);
     });
@@ -260,7 +266,7 @@ SKYLINE_FFI_CHECK(UpdateAccessibility);
 // Called by the framework when the platform accessibility features change.
 SKYLINE_EXPORT extern "C" void OnAccessibilityFeaturesChanged(
     void* /*runtime_ptr*/, uint8_t bold_text) {
-  g_accessibility_bold_text.store(bold_text != 0 ? 1 : 0);
+  SharedState().accessibility_bold_text.store(bold_text != 0 ? 1 : 0);
   SKY_LOG(kInfo, kLogRuntime, "OnAccessibilityFeaturesChanged: boldText=%u",
           static_cast<unsigned>(bold_text != 0));
   char buffer[96];
@@ -342,7 +348,7 @@ SKYLINE_EXPORT extern "C" void SceneToImage(Dart_Handle scene_handle,
           height, format, bytes.size());
   auto callback = reinterpret_cast<NodeSnapshotCallback>(callback_ptr);
   if (callback != nullptr) {
-    callback(g_pending_node_snapshot_request.load(), data);
+    callback(g_pending_node_snapshot_request, data);
   }
 }
 SKYLINE_FFI_CHECK(SceneToImage);

@@ -462,8 +462,8 @@ Dart_Handle NewWidgetList(const std::vector<Dart_Handle>& widgets) {
 Dart_Handle BuildAtOrigin(DomNode* child, float height,
                           const RuntimeCallbacks& cb) {
   std::vector<NodeMetric> item_metrics;
-  LayoutNode(child, 0.0f, 0.0f, child->measured_w, height, &item_metrics,
-             child->abs_x, child->abs_y);
+  LayoutNode(child, 0.0f, 0.0f, child->measured_w, height, SharedMedia(),
+             &item_metrics, child->abs_x, child->abs_y);
   child->sliver_layout = true;
   WriteLayoutMetrics(item_metrics);
   return BuildWidget(child, cb, true);

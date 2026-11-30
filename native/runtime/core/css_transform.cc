@@ -270,7 +270,8 @@ void ParseTransform(const std::string& raw, AppStyle* style) {
 
 // Parses CSS `transform-origin` (one to three components; the optional third
 // component is the z offset).
-void ParseTransformOrigin(AppStyle* style, const std::string& raw) {
+void ParseTransformOrigin(AppStyle* style, const std::string& raw,
+                          const MediaEnvironment& media) {
   const std::vector<std::string> parts = SplitWhitespace(raw);
   if (parts.empty()) return;
   style->transform_origin_z = 0.0f;
@@ -318,7 +319,7 @@ void ParseTransformOrigin(AppStyle* style, const std::string& raw) {
     }
     float px = 0.0f;
     float percent = -1.0f;
-    if (!ParseLength(part, &px, &percent)) continue;
+    if (!ParseLength(part, media, &px, &percent)) continue;
     if (!x_set) {
       if (percent >= 0.0f) {
         set_x_percent(percent);
@@ -403,13 +404,14 @@ void BuildTransformMatrix(const AppStyle& style, double width, double height,
 namespace {
 
 void ApplyTransform(AppStyle* style, const std::string&,
-                    const std::string& value) {
+                    const std::string& value, const MediaEnvironment&) {
   if (value != "none") ParseTransform(value, style);
 }
 
 void ApplyTransformOrigin(AppStyle* style, const std::string&,
-                          const std::string& value) {
-  ParseTransformOrigin(style, value);
+                          const std::string& value,
+                          const MediaEnvironment& media) {
+  ParseTransformOrigin(style, value, media);
 }
 
 const CssProperty kTransformProperties[] = {

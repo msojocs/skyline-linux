@@ -6,6 +6,7 @@
 // font and animation state) belongs to the UI thread: the exports post their
 // work there, and the functions that touch it start with
 // SKY_DCHECK_UI_THREAD().
+#include "core/environment.hh"
 #include "skyline_runtime_abi.hh"
 
 // Layout geometry published for the appservice selector-query APIs
@@ -34,6 +35,9 @@ struct RuntimeState {
   bool live_ready = false;
   // The batch that arrived before `live_ready`, applied when it is set.
   std::string pending_live_ops;
+  // The media environment of style resolution and layout: the viewport from
+  // CreateWindow and the safe-area insets from SkylineSetSafeAreaInsets.
+  appservice::MediaEnvironment media;
 
   // Sinks installed through runtime_api.h.
   std::atomic<SkylineScrollEventSink> scroll_sink{nullptr};
@@ -45,6 +49,11 @@ struct RuntimeState {
   // the DevTools Network panel instead of an in-engine dart:io socket.
   std::atomic<SkylineHttpRequestSink> http_request_sink{nullptr};
   std::atomic<SkylineHasHttpRequestCallbackFn> http_available{nullptr};
+  // The accessibility state Dart reports (UpdateAccessibility,
+  // OnAccessibilityFeaturesChanged) or automation requests; the host reads it
+  // through SkylineGetAccessibilityState.
+  std::atomic<int32_t> accessibility_enabled{0};
+  std::atomic<int32_t> accessibility_bold_text{0};
 
   // Node geometry for SkylineGetNodeRect, published by the UI thread
   // (PublishNodeRects), guarded by `rect_mutex`.
@@ -59,6 +68,8 @@ RuntimeState& SharedState();
 fml::RefPtr<fml::TaskRunner> SharedUiRunner();
 // UI thread: records the current task runner as the UI runner.
 void RememberUiRunner();
+// A copy of the current media environment.
+appservice::MediaEnvironment SharedMedia();
 // Whether the caller runs on the UI thread (true while it is not known yet).
 bool OnUiThread();
 

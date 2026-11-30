@@ -8,7 +8,8 @@ namespace appservice {
 
 // Parses CSS `border-radius` (1-4 corner values; elliptical `/` is reduced to
 // the horizontal radius).
-void ParseBorderRadius(AppStyle* style, const std::string& raw) {
+void ParseBorderRadius(AppStyle* style, const std::string& raw,
+                       const MediaEnvironment& media) {
   std::string value = raw;
   const size_t slash = value.find('/');
   if (slash != std::string::npos) value.resize(slash);
@@ -19,7 +20,7 @@ void ParseBorderRadius(AppStyle* style, const std::string& raw) {
   for (size_t i = 0; i < parts.size() && i < 4; i++) {
     float px = 0.0f;
     float pct = -1.0f;
-    if (!ParseLength(parts[i], &px, &pct)) return;
+    if (!ParseLength(parts[i], media, &px, &pct)) return;
     if (pct >= 0.0f) {
       radii[i] = pct;
       percent[i] = true;
@@ -46,13 +47,14 @@ void ParseBorderRadius(AppStyle* style, const std::string& raw) {
   }
 }
 
-void ParseCornerRadius(AppStyle* style, int corner, const std::string& raw) {
+void ParseCornerRadius(AppStyle* style, int corner, const std::string& raw,
+                       const MediaEnvironment& media) {
   std::string value = raw;
   const size_t slash = value.find('/');
   if (slash != std::string::npos) value.resize(slash);
   float px = 0.0f;
   float pct = -1.0f;
-  if (!ParseLength(TrimAscii(value), &px, &pct)) return;
+  if (!ParseLength(TrimAscii(value), media, &px, &pct)) return;
   if (pct >= 0.0f) {
     style->corner_radius[corner] = pct;
     style->corner_radius_percent[corner] = true;
@@ -126,8 +128,8 @@ bool RadiiChanged(const AppStyle& a, const AppStyle& b) {
 
 namespace {
 
-void ApplyDisplay(AppStyle* style, const std::string&,
-                  const std::string& value) {
+void ApplyDisplay(AppStyle* style, const std::string&, const std::string& value,
+                  const MediaEnvironment&) {
   const std::string display = LowerAscii(value);
   style->display_none = display == "none";
   style->inline_block = display == "inline-block" || display == "inline-flex" ||
@@ -138,19 +140,19 @@ void ApplyDisplay(AppStyle* style, const std::string&,
 }
 
 void ApplyPointerEvents(AppStyle* style, const std::string&,
-                        const std::string& value) {
+                        const std::string& value, const MediaEnvironment&) {
   style->pointer_events_none = LowerAscii(value) == "none";
 }
 
 // `overflow`, `overflow-x` and `overflow-y` all clip both axes.
 void ApplyOverflow(AppStyle* style, const std::string&,
-                   const std::string& value) {
+                   const std::string& value, const MediaEnvironment&) {
   style->clip = value == "hidden" || value == "clip" || value == "scroll" ||
                 value == "auto";
 }
 
 void ApplyPosition(AppStyle* style, const std::string&,
-                   const std::string& value) {
+                   const std::string& value, const MediaEnvironment&) {
   style->position = value == "fixed"      ? CssPosition::kFixed
                     : value == "absolute" ? CssPosition::kAbsolute
                     : value == "sticky"   ? CssPosition::kSticky
@@ -160,14 +162,14 @@ void ApplyPosition(AppStyle* style, const std::string&,
 
 // `top`, `right`, `bottom` and `left`.
 void ApplyInset(AppStyle* style, const std::string& key,
-                const std::string& value) {
+                const std::string& value, const MediaEnvironment& media) {
   const int index = key == "top"      ? 0
                     : key == "right"  ? 1
                     : key == "bottom" ? 2
                                       : 3;
   float px = -1.0f;
   float percent = -1.0f;
-  if (!ParseLength(value, &px, &percent)) return;
+  if (!ParseLength(value, media, &px, &percent)) return;
   if (percent >= 0.0f) {
     style->inset[index] = std::nan("");
     style->inset_percent[index] = percent;
@@ -180,8 +182,8 @@ void ApplyInset(AppStyle* style, const std::string& key,
   }
 }
 
-void ApplyZIndex(AppStyle* style, const std::string&,
-                 const std::string& value) {
+void ApplyZIndex(AppStyle* style, const std::string&, const std::string& value,
+                 const MediaEnvironment&) {
   double number = 0.0;
   if (ParseNumber(value, &number)) {
     style->z_index = static_cast<int>(number);
@@ -191,7 +193,7 @@ void ApplyZIndex(AppStyle* style, const std::string&,
 // CSS syntax: `auto`, `<ratio>`, or `auto <ratio>`, where a ratio is `number`
 // or `number / number`.
 void ApplyAspectRatio(AppStyle* style, const std::string&,
-                      const std::string& value) {
+                      const std::string& value, const MediaEnvironment&) {
   std::string ratio = LowerAscii(value);
   if (StartsWith(ratio, "auto")) ratio = TrimAscii(ratio.substr(4));
   double numerator = 0.0;
@@ -212,17 +214,17 @@ void ApplyAspectRatio(AppStyle* style, const std::string&,
 }
 
 void ApplyBoxSizing(AppStyle* style, const std::string&,
-                    const std::string& value) {
+                    const std::string& value, const MediaEnvironment&) {
   style->box_sizing = LowerAscii(value) == "content-box" ? 1 : 0;
   style->box_sizing_declared = true;
 }
 
 // `width`, `height` and their `min-` / `max-` bounds.
 void ApplySize(AppStyle* style, const std::string& key,
-               const std::string& value) {
+               const std::string& value, const MediaEnvironment& media) {
   float px = -1.0f;
   float percent = -1.0f;
-  if (!ParseLength(value, &px, &percent)) return;
+  if (!ParseLength(value, media, &px, &percent)) return;
   if (key == "width") {
     style->width = px;
     style->width_percent = percent;
@@ -244,7 +246,7 @@ void ApplySize(AppStyle* style, const std::string& key,
 
 // The `padding` and `margin` shorthands (one to four values).
 void ApplyEdges(AppStyle* style, const std::string& key,
-                const std::string& value) {
+                const std::string& value, const MediaEnvironment& media) {
   const std::vector<std::string> parts = SplitWhitespace(value);
   if (parts.empty()) return;
   float px_values[4] = {0, 0, 0, 0};
@@ -253,7 +255,7 @@ void ApplyEdges(AppStyle* style, const std::string& key,
   for (size_t i = 0; i < parts.size() && i < 4; i++) {
     float px = 0.0f;
     float percent = -1.0f;
-    if (!ParseLength(parts[i], &px, &percent)) return;
+    if (!ParseLength(parts[i], media, &px, &percent)) return;
     if (percent >= 0.0f) {
       pct_values[i] = percent;
       px_values[i] = 0.0f;
@@ -278,14 +280,14 @@ void ApplyEdges(AppStyle* style, const std::string& key,
 
 // `padding-<side>` and `margin-<side>`.
 void ApplyEdge(AppStyle* style, const std::string& key,
-               const std::string& value) {
+               const std::string& value, const MediaEnvironment& media) {
   const int side = EndsWith(key, "-top")      ? 0
                    : EndsWith(key, "-right")  ? 1
                    : EndsWith(key, "-bottom") ? 2
                                               : 3;
   float px = 0.0f;
   float percent = -1.0f;
-  if (!ParseLength(value, &px, &percent)) return;
+  if (!ParseLength(value, media, &px, &percent)) return;
   float* target_px = StartsWith(key, "margin") ? style->margin : style->padding;
   float* target_pct = StartsWith(key, "margin") ? style->margin_percent
                                                 : style->padding_percent;
@@ -301,7 +303,7 @@ void ApplyEdge(AppStyle* style, const std::string& key,
 // `border` (all sides) and `border-<side>`, `border-<side>-width` and
 // `border-<side>-color`.
 void ApplyBorder(AppStyle* style, const std::string& key,
-                 const std::string& value) {
+                 const std::string& value, const MediaEnvironment& media) {
   const bool uniform = key == "border";
   int side = -1;
   if (!uniform) {
@@ -335,7 +337,7 @@ void ApplyBorder(AppStyle* style, const std::string& key,
   } else if (EndsWith(key, "-width")) {
     float px = 0.0f;
     float percent = -1.0f;
-    if (ParseLength(value, &px, &percent) && px >= 0.0f) set_width(px);
+    if (ParseLength(value, media, &px, &percent) && px >= 0.0f) set_width(px);
   } else {
     for (const std::string& part : SplitWhitespace(value)) {
       uint32_t color = 0u;
@@ -345,21 +347,22 @@ void ApplyBorder(AppStyle* style, const std::string& key,
       }
       float px = 0.0f;
       float percent = -1.0f;
-      if (ParseLength(part, &px, &percent) && px >= 0.0f) set_width(px);
+      if (ParseLength(part, media, &px, &percent) && px >= 0.0f) set_width(px);
     }
   }
 }
 
 // `border-width` (one to four values).
 void ApplyBorderWidths(AppStyle* style, const std::string&,
-                       const std::string& value) {
+                       const std::string& value,
+                       const MediaEnvironment& media) {
   const std::vector<std::string> parts = SplitWhitespace(value);
   if (parts.empty()) return;
   float values[4] = {0, 0, 0, 0};
   for (size_t i = 0; i < parts.size() && i < 4; i++) {
     float px = 0.0f;
     float percent = -1.0f;
-    if (ParseLength(parts[i], &px, &percent) && px >= 0.0f) {
+    if (ParseLength(parts[i], media, &px, &percent) && px >= 0.0f) {
       values[i] = px;
     }
   }
@@ -377,7 +380,7 @@ void ApplyBorderWidths(AppStyle* style, const std::string&,
 
 // `border-color` (one to four values).
 void ApplyBorderColors(AppStyle* style, const std::string&,
-                       const std::string& value) {
+                       const std::string& value, const MediaEnvironment&) {
   const std::vector<std::string> parts = SplitWhitespace(value);
   if (parts.empty()) return;
   uint32_t values[4] = {0, 0, 0, 0};
@@ -401,18 +404,20 @@ void ApplyBorderColors(AppStyle* style, const std::string&,
 }
 
 void ApplyBorderRadius(AppStyle* style, const std::string&,
-                       const std::string& value) {
-  ParseBorderRadius(style, value);
+                       const std::string& value,
+                       const MediaEnvironment& media) {
+  ParseBorderRadius(style, value, media);
 }
 
 // `border-<corner>-radius`; corners run clockwise from the top left.
 void ApplyCornerRadius(AppStyle* style, const std::string& key,
-                       const std::string& value) {
+                       const std::string& value,
+                       const MediaEnvironment& media) {
   const int corner = key == "border-top-left-radius"       ? 0
                      : key == "border-top-right-radius"    ? 1
                      : key == "border-bottom-right-radius" ? 2
                                                            : 3;
-  ParseCornerRadius(style, corner, value);
+  ParseCornerRadius(style, corner, value, media);
 }
 
 const CssProperty kBoxProperties[] = {

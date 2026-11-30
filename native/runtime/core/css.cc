@@ -5,7 +5,6 @@
 #include "core/css.hh"
 
 #include "core/css_internal.hh"
-#include "core/environment.hh"
 #include "core/strings.hh"
 
 namespace appservice {
@@ -22,7 +21,8 @@ bool ParseNumber(const std::string& value, double* out) {
 // Parses "12", "12px" or "0".  Percentages are reported separately.
 namespace {
 
-bool ParseEnvValue(const std::string& name, float* out) {
+bool ParseEnvValue(const std::string& name, const MediaEnvironment& media,
+                   float* out) {
   const std::string key = LowerAscii(TrimAscii(name));
   int side = -1;
   if (key == "safe-area-inset-top")
@@ -34,15 +34,17 @@ bool ParseEnvValue(const std::string& name, float* out) {
   else if (key == "safe-area-inset-left")
     side = 3;
   // Unknown env() names resolve to 0 instead of invalidating the declaration.
-  *out = side >= 0 ? SafeAreaInset(side) : 0.0f;
+  *out = side >= 0 ? media.safe_area[side] : 0.0f;
   return true;
 }
 
-bool ParseCalc(const std::string& expr, float* px, float* percent);
+bool ParseCalc(const std::string& expr, const MediaEnvironment& media,
+               float* px, float* percent);
 
 }  // namespace
 
-bool ParseSimpleLength(const std::string& raw, float* px, float* percent) {
+bool ParseSimpleLength(const std::string& raw, const MediaEnvironment& media,
+                       float* px, float* percent) {
   const std::string value = TrimAscii(raw);
   if (value.empty()) return false;
   if (value == "auto") {
@@ -58,14 +60,15 @@ bool ParseSimpleLength(const std::string& raw, float* px, float* percent) {
     return true;
   }
   // Viewport-relative and rpx units are resolved against the logical window
-  // size captured at CreateWindow.  The runtime previously rejected them,
+  // size reported by CreateWindow.  The runtime previously rejected them,
   // which silently dropped `height: 100vh` / `width: 100vw` from page WXSS and
   // collapsed the appservice page layout.
   if (EndsWith(value, "vw") || EndsWith(value, "vh")) {
     const bool width_unit = value.back() == 'w';
     double number = 0.0;
     if (!ParseNumber(value.substr(0, value.size() - 2), &number)) return false;
-    const double base = width_unit ? ViewportWidth() : ViewportHeight();
+    const double base =
+        width_unit ? media.viewport_width : media.viewport_height;
     if (base > 0.0) {
       *px = static_cast<float>(number * base / 100.0);
       *percent = -1.0f;
@@ -80,7 +83,8 @@ bool ParseSimpleLength(const std::string& raw, float* px, float* percent) {
     if (!ParseNumber(value.substr(0, value.size() - 3), &number)) return false;
     // Skyline's design width is 750; the DevTools window is already logical px.
     *px = static_cast<float>(
-        number * (ViewportWidth() > 0.0 ? ViewportWidth() : 375.0) / 750.0);
+        number * (media.viewport_width > 0.0 ? media.viewport_width : 375.0) /
+        750.0);
     *percent = -1.0f;
     return true;
   }
@@ -98,7 +102,8 @@ namespace {
 // `calc()` with top-level +/- terms and `env(safe-area-inset-*)`; e.g.
 // `calc(84px + env(safe-area-inset-bottom))` used by the app-bar page's
 // `.scroll-area` bottom margin.  A term may also be a plain CSS length.
-bool ParseCalc(const std::string& expr, float* px, float* percent) {
+bool ParseCalc(const std::string& expr, const MediaEnvironment& media,
+               float* px, float* percent) {
   struct Term {
     int sign;
     std::string text;
@@ -130,13 +135,14 @@ bool ParseCalc(const std::string& expr, float* px, float* percent) {
     float term_px = 0.0f;
     float term_pct = -1.0f;
     if (StartsWith(text, "env(") && !text.empty() && text.back() == ')') {
-      ParseEnvValue(text.substr(4, text.size() - 5), &term_px);
+      ParseEnvValue(text.substr(4, text.size() - 5), media, &term_px);
     } else if (StartsWith(text, "calc(") && !text.empty() &&
                text.back() == ')') {
-      if (!ParseCalc(text.substr(5, text.size() - 6), &term_px, &term_pct)) {
+      if (!ParseCalc(text.substr(5, text.size() - 6), media, &term_px,
+                     &term_pct)) {
         return false;
       }
-    } else if (!ParseSimpleLength(text, &term_px, &term_pct)) {
+    } else if (!ParseSimpleLength(text, media, &term_px, &term_pct)) {
       return false;
     }
     if (term_pct >= 0.0f) {
@@ -158,18 +164,19 @@ bool ParseCalc(const std::string& expr, float* px, float* percent) {
 
 }  // namespace
 
-bool ParseLength(const std::string& raw, float* px, float* percent) {
+bool ParseLength(const std::string& raw, const MediaEnvironment& media,
+                 float* px, float* percent) {
   const std::string value = TrimAscii(raw);
   if (value.empty()) return false;
   if (StartsWith(value, "env(") && value.back() == ')') {
-    ParseEnvValue(value.substr(4, value.size() - 5), px);
+    ParseEnvValue(value.substr(4, value.size() - 5), media, px);
     *percent = -1.0f;
     return true;
   }
   if (StartsWith(value, "calc(") && value.back() == ')') {
-    return ParseCalc(value.substr(5, value.size() - 6), px, percent);
+    return ParseCalc(value.substr(5, value.size() - 6), media, px, percent);
   }
-  return ParseSimpleLength(value, px, percent);
+  return ParseSimpleLength(value, media, px, percent);
 }
 
 // `#RRGGBB` / `#AARRGGBB` (the `#` is optional) as used by builtin component
@@ -323,13 +330,16 @@ const PropertyTable& Properties() {
 
 // Unknown properties are ignored.
 void ApplyDeclaration(AppStyle* style, const std::string& raw_key,
-                      const std::string& raw_value) {
+                      const std::string& raw_value,
+                      const MediaEnvironment& media) {
   const std::string key = LowerAscii(TrimAscii(raw_key));
   const std::string value = TrimAscii(raw_value);
   if (key.empty() || value.empty()) return;
   const PropertyTable& properties = Properties();
   const auto property = properties.find(key);
-  if (property != properties.end()) property->second(style, key, value);
+  if (property != properties.end()) {
+    property->second(style, key, value, media);
+  }
 }
 
 }  // namespace
@@ -344,9 +354,10 @@ const std::vector<CssPropertyFamily>& CssPropertyFamilies() {
 
 void ApplyDeclarations(
     AppStyle* style,
-    const std::vector<std::pair<std::string, std::string>>& decls) {
+    const std::vector<std::pair<std::string, std::string>>& decls,
+    const MediaEnvironment& media) {
   for (const auto& decl : decls)
-    ApplyDeclaration(style, decl.first, decl.second);
+    ApplyDeclaration(style, decl.first, decl.second, media);
 }
 
 std::vector<std::pair<std::string, std::string>> ParseDeclarations(

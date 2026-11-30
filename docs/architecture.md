@@ -76,8 +76,10 @@ pageframe 渲染进程
 
 `runtime_api.h` 的每个函数都标注了 `[any]` 或 `[any->ui]`。跨线程状态只有
 `RuntimeState`（`native/runtime/internal/skyline_runtime_state.hh`）：UI runner、
-live 交接、sink 与节点矩形快照。其余回放状态（`g_page`、节点表、图片/字体/动画）
-只属于 UI 线程，访问它们的函数以 `SKY_DCHECK_UI_THREAD()` 开头。
+live 交接、媒体环境（视口、安全区）、sink、无障碍状态与节点矩形快照。其余回放状态
+（`g_page`、节点表、图片/字体/动画）只属于 UI 线程，访问它们的函数以
+`SKY_DCHECK_UI_THREAD()` 开头。core 不保存媒体环境：运行时用 `SharedMedia()` 取一份
+副本，显式传给样式解析与布局。
 
 ## 4. 数据流
 

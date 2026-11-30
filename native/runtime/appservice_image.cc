@@ -169,7 +169,9 @@ void DirectRenderImagePaint(intptr_t ptr, Dart_Handle canvas_handle,
     pos_y = CssPositionAxis{0.0f, true, false};
   }
   if (const std::string* position = node->attrs.Find("object-position")) {
-    if (!position->empty()) ParsePositionPair(*position, &pos_x, &pos_y);
+    if (!position->empty()) {
+      ParsePositionPair(*position, SharedMedia(), &pos_x, &pos_y);
+    }
   }
   DrawImageInBox(canvas, state.image, width, height, fit, repeat, offset_x,
                  offset_y, pos_x, pos_y);

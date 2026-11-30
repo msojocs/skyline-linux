@@ -44,8 +44,8 @@ void ResetNodeLayoutToOrigin(DomNode* node) {
   std::vector<NodeMetric> metrics;
   // Keep the window-absolute origin: only the YGNode paint/hit buffers must be
   // sliver-relative, while selector queries need viewport coordinates.
-  LayoutNode(node, 0.0f, 0.0f, node->measured_w, node->measured_h, &metrics,
-             node->abs_x, node->abs_y);
+  LayoutNode(node, 0.0f, 0.0f, node->measured_w, node->measured_h,
+             SharedMedia(), &metrics, node->abs_x, node->abs_y);
   WriteLayoutMetrics(metrics);
 }
 
@@ -88,13 +88,14 @@ void ApplySliverMargins(DomNode* node) {
 
 void RestoreSliverLayoutMetrics() {
   if (g_page == nullptr) return;
+  const MediaEnvironment media = SharedMedia();
   for (auto& entry : g_page->nodes) {
     DomNode* node = entry.second;
     if (node == nullptr || node->released || !node->sliver_layout) continue;
     if (node->parent != nullptr && node->parent->sliver_layout) continue;
     std::vector<NodeMetric> metrics;
-    LayoutNode(node, 0.0f, 0.0f, node->measured_w, node->measured_h, &metrics,
-               node->abs_x, node->abs_y);
+    LayoutNode(node, 0.0f, 0.0f, node->measured_w, node->measured_h, media,
+               &metrics, node->abs_x, node->abs_y);
     WriteLayoutMetrics(metrics);
     ApplySliverMargins(node);
   }

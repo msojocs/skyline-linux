@@ -331,9 +331,9 @@ TEST_SUITE("stylesheet at-rules") {
       CHECK(page.doc.rules[0].selector == ".a");
       CHECK(page.doc.rules[0].declarations[0].first == "width");
     }
-    Environment environment(320.0, 240.0);
-    SetPrefersDark(true);
     Page page;
+    page.media = Viewport(320.0, 240.0);
+    page.media.prefers_dark = true;
     page.Sheet(css);
     REQUIRE(page.doc.rules.size() == 1);
     CHECK(page.doc.rules[0].declarations[0].first == "color");

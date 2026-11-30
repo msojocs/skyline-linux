@@ -18,13 +18,14 @@ TEST_SUITE("known divergences") {
 
   TEST_CASE("env() falls back to its second argument" *
             doctest::should_fail()) {
-    Environment environment(375.0, 812.0);
-    SetSafeAreaInsets(0.0, 0.0, 34.0, 0.0);
+    MediaEnvironment media = Viewport(375.0, 812.0);
+    media.safe_area[2] = 34.0f;
     AppStyle style;
     ApplyDeclarations(&style,
                       ParseDeclarations("padding-bottom: env(safe-area-inset-"
                                         "bottom, 20px); padding-top: "
-                                        "env(unknown-inset, 20px)"));
+                                        "env(unknown-inset, 20px)"),
+                      media);
     CHECK(style.padding[2] == doctest::Approx(34.0f));
     CHECK(style.padding[0] == doctest::Approx(20.0f));
   }
@@ -40,7 +41,7 @@ TEST_SUITE("known divergences") {
   TEST_CASE("the flex shorthand accepts a percentage basis second" *
             doctest::should_fail()) {
     AppStyle style;
-    ApplyDeclarations(&style, ParseDeclarations("flex: 1 30%"));
+    ApplyDeclarations(&style, ParseDeclarations("flex: 1 30%"), {});
     CHECK(style.flex == 1.0f);
     CHECK(style.flex_shrink == 1.0f);
     CHECK(style.flex_basis_percent == doctest::Approx(0.3f));

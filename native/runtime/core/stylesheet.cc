@@ -3,7 +3,6 @@
 #include "core/stylesheet.hh"
 
 #include "core/css.hh"
-#include "core/environment.hh"
 #include "core/strings.hh"
 
 namespace appservice {
@@ -338,8 +337,9 @@ size_t FindMatchingBrace(const std::string& css, size_t open) {
 
 // `prefers-color-scheme` follows the media environment (light unless the
 // host set dark).
-bool MediaQueryMatches(const std::string& condition) {
-  const bool dark = PrefersDark();
+bool MediaQueryMatches(const std::string& condition,
+                       const MediaEnvironment& media) {
+  const bool dark = media.prefers_dark;
   if (condition.find("prefers-color-scheme") != std::string::npos) {
     if (condition.find("dark") != std::string::npos) return dark;
     if (condition.find("light") != std::string::npos) return !dark;
@@ -348,7 +348,8 @@ bool MediaQueryMatches(const std::string& condition) {
   return true;
 }
 
-void ParseStyleSheet(DomDocument& doc, const std::string& css, int style_scope,
+void ParseStyleSheet(DomDocument& doc, const std::string& css,
+                     const MediaEnvironment& media, int style_scope,
                      uint64_t context_id) {
   std::string cleaned;
   cleaned.reserve(css.size());
@@ -374,11 +375,11 @@ void ParseStyleSheet(DomDocument& doc, const std::string& css, int style_scope,
       const std::string at_rule = LowerAscii(selectors);
       if (at_rule.rfind("@media", 0) == 0) {
         // Nested rules keep the sheet's component scope and renderer context.
-        if (MediaQueryMatches(at_rule)) {
-          ParseStyleSheet(doc, body, style_scope, context_id);
+        if (MediaQueryMatches(at_rule, media)) {
+          ParseStyleSheet(doc, body, media, style_scope, context_id);
         }
       } else if (at_rule.rfind("@supports", 0) == 0) {
-        ParseStyleSheet(doc, body, style_scope, context_id);
+        ParseStyleSheet(doc, body, media, style_scope, context_id);
       } else if (at_rule.rfind("@font-face", 0) == 0) {
         const auto declarations = ParseDeclarations(body);
         FontFaceRequest font;
@@ -438,7 +439,7 @@ void ParseStyleSheet(DomDocument& doc, const std::string& css, int style_scope,
 }
 
 void ResolveStyles(const DomDocument& doc, DomNode* node,
-                   const AppStyle* parent,
+                   const AppStyle* parent, const MediaEnvironment& media,
                    const std::unordered_map<uint32_t, AppStyle>* overrides) {
   AppStyle style;
   if (parent != nullptr) {
@@ -482,11 +483,11 @@ void ResolveStyles(const DomDocument& doc, DomNode* node,
                 return a.order < b.order;
               });
     for (const Match& match : matches) {
-      ApplyDeclarations(&style, match.rule->declarations);
+      ApplyDeclarations(&style, match.rule->declarations, media);
     }
   }
   if (!node->inline_style.empty()) {
-    ApplyDeclarations(&style, ParseDeclarations(node->inline_style));
+    ApplyDeclarations(&style, ParseDeclarations(node->inline_style), media);
   }
   // `rendererOptions.skyline.defaultContentBox` (passed with the SDK's
   // createContext feature flags) makes every box content-box unless the
@@ -568,7 +569,7 @@ void ResolveStyles(const DomDocument& doc, DomNode* node,
     if (found != overrides->end()) node->style = found->second;
   }
   for (DomNode* child : node->children) {
-    ResolveStyles(doc, child, &node->style, overrides);
+    ResolveStyles(doc, child, &node->style, media, overrides);
   }
 }
 

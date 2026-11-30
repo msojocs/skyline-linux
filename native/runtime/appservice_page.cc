@@ -57,14 +57,15 @@ bool MaterializeAttachedPage(RuntimeHolder* holder, const RuntimeCallbacks& cb,
   ResolveStyles(layout_root, nullptr);
   ComputeInlineWhitespace(layout_root);
   ClearSliverLayoutMarks();
-  const float viewport_w = LayoutViewportWidth();
-  const float viewport_h = LayoutViewportHeight();
+  const MediaEnvironment media = SharedMedia();
+  const float viewport_w = media.LayoutWidth();
+  const float viewport_h = media.LayoutHeight();
   PrepareLayoutBuffers(layout_root);
   MeasureNode(layout_root, viewport_w, true, viewport_h, true);
   layout_root->measured_w = viewport_w;
   layout_root->measured_h = viewport_h;
   std::vector<NodeMetric> metrics;
-  LayoutNode(layout_root, 0.0f, 0.0f, viewport_w, viewport_h, &metrics);
+  LayoutNode(layout_root, 0.0f, 0.0f, viewport_w, viewport_h, media, &metrics);
   WriteLayoutMetrics(metrics);
 
   Dart_Handle host_widget = Dart_Null();
@@ -214,14 +215,15 @@ bool MaterializeAppBar(RuntimeHolder* holder, const RuntimeCallbacks& cb) {
     std::unordered_set<DomNode*> empty;
     ResetNodeHandlesSkipping(root, true, empty);
   }
-  const float viewport_w = LayoutViewportWidth();
-  const float viewport_h = LayoutViewportHeight();
+  const MediaEnvironment media = SharedMedia();
+  const float viewport_w = media.LayoutWidth();
+  const float viewport_h = media.LayoutHeight();
   PrepareLayoutBuffers(root);
   MeasureNode(root, viewport_w, true, viewport_h, true);
   root->measured_w = viewport_w;
   root->measured_h = viewport_h;
   std::vector<NodeMetric> metrics;
-  LayoutNode(root, 0.0f, 0.0f, viewport_w, viewport_h, &metrics);
+  LayoutNode(root, 0.0f, 0.0f, viewport_w, viewport_h, media, &metrics);
   WriteLayoutMetrics(metrics);
 
   ResetDeferredFixedNodes();

@@ -95,9 +95,10 @@ void MaterializeBuilderItem(RuntimeHolder* holder, intptr_t address,
     return;
   }
 
+  const MediaEnvironment media = SharedMedia();
   float width = builder->measured_w > 0.0f
                     ? builder->measured_w
-                    : static_cast<float>(ViewportWidth());
+                    : static_cast<float>(media.viewport_width);
   if (width <= 0.0f) width = 320.0f;
   if (state.kind == 1) {
     const int columns = std::max(1, state.cross_axis_count);
@@ -112,8 +113,8 @@ void MaterializeBuilderItem(RuntimeHolder* holder, intptr_t address,
   }
   if (item->measured_w <= 0.0f) item->measured_w = width;
   std::vector<NodeMetric> metrics;
-  LayoutNode(item, 0.0f, 0.0f, item->measured_w, item->measured_h, &metrics,
-             item->abs_x, item->abs_y);
+  LayoutNode(item, 0.0f, 0.0f, item->measured_w, item->measured_h, media,
+             &metrics, item->abs_x, item->abs_y);
   item->sliver_layout = true;
   WriteLayoutMetrics(metrics);
 
@@ -226,9 +227,10 @@ Dart_Handle RebuildBuilderItemContent(RuntimeHolder* holder, DomNode* builder,
   ResetNodeHandles(item, true);
   NodeBuilder& state = BuilderOf(builder);
   PrepareLayoutBuffers(item);
+  const MediaEnvironment media = SharedMedia();
   float width = builder->measured_w > 0.0f
                     ? builder->measured_w
-                    : static_cast<float>(ViewportWidth());
+                    : static_cast<float>(media.viewport_width);
   if (width <= 0.0f) width = 320.0f;
   if (state.kind == 1) {
     const int columns = std::max(1, state.cross_axis_count);
@@ -242,8 +244,8 @@ Dart_Handle RebuildBuilderItemContent(RuntimeHolder* holder, DomNode* builder,
   }
   if (item->measured_w <= 0.0f) item->measured_w = width;
   std::vector<NodeMetric> metrics;
-  LayoutNode(item, 0.0f, 0.0f, item->measured_w, item->measured_h, &metrics,
-             item->abs_x, item->abs_y);
+  LayoutNode(item, 0.0f, 0.0f, item->measured_w, item->measured_h, media,
+             &metrics, item->abs_x, item->abs_y);
   item->sliver_layout = true;
   WriteLayoutMetrics(metrics);
 

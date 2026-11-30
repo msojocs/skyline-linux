@@ -20,7 +20,8 @@ int ParseAlign(const std::string& value) {
   return 0;  // stretch
 }
 
-void ApplyFlexBasis(AppStyle* style, const std::string& raw) {
+void ApplyFlexBasis(AppStyle* style, const std::string& raw,
+                    const MediaEnvironment& media) {
   const std::string value = LowerAscii(TrimAscii(raw));
   if (value.empty() || value == "auto" || value == "content") {
     style->flex_basis = std::nanf("");
@@ -29,7 +30,7 @@ void ApplyFlexBasis(AppStyle* style, const std::string& raw) {
   }
   float px = -1.0f;
   float percent = -1.0f;
-  if (!ParseLength(value, &px, &percent)) return;
+  if (!ParseLength(value, media, &px, &percent)) return;
   if (percent >= 0.0f) {
     style->flex_basis_percent = percent;
     style->flex_basis = std::nanf("");
@@ -41,7 +42,8 @@ void ApplyFlexBasis(AppStyle* style, const std::string& raw) {
 
 // CSS `flex` shorthand: `<grow> [<shrink>] [<basis>]`, `none`, `auto` or
 // `initial`.  A single number implies `1` shrink and `0%` basis.
-void ApplyFlexShorthand(AppStyle* style, const std::string& raw) {
+void ApplyFlexShorthand(AppStyle* style, const std::string& raw,
+                        const MediaEnvironment& media) {
   const std::vector<std::string> parts = SplitWhitespace(raw);
   if (parts.empty()) return;
   const std::string first = LowerAscii(parts[0]);
@@ -59,7 +61,7 @@ void ApplyFlexShorthand(AppStyle* style, const std::string& raw) {
     }
     style->has_flex = true;
     style->has_flex_shrink = true;
-    ApplyFlexBasis(style, "auto");
+    ApplyFlexBasis(style, "auto", media);
     return;
   }
   double grow = 0.0;
@@ -68,20 +70,20 @@ void ApplyFlexShorthand(AppStyle* style, const std::string& raw) {
     style->has_flex = true;
     style->flex_shrink = 1.0f;
     style->has_flex_shrink = true;
-    ApplyFlexBasis(style, "0px");
+    ApplyFlexBasis(style, "0px", media);
     if (parts.size() >= 2) {
       double shrink = 0.0;
       if (ParseNumber(parts[1], &shrink)) {
         style->flex_shrink = static_cast<float>(shrink);
-        if (parts.size() >= 3) ApplyFlexBasis(style, parts[2]);
+        if (parts.size() >= 3) ApplyFlexBasis(style, parts[2], media);
       } else {
-        ApplyFlexBasis(style, parts[1]);
+        ApplyFlexBasis(style, parts[1], media);
       }
     }
     return;
   }
   // A lone width token: `1 1 <basis>`.
-  ApplyFlexBasis(style, parts[0]);
+  ApplyFlexBasis(style, parts[0], media);
   style->flex = 1.0f;
   style->has_flex = true;
   style->flex_shrink = 1.0f;
@@ -91,17 +93,17 @@ void ApplyFlexShorthand(AppStyle* style, const std::string& raw) {
 namespace {
 
 void ApplyFlexDirection(AppStyle* style, const std::string&,
-                        const std::string& value) {
+                        const std::string& value, const MediaEnvironment&) {
   style->row = StartsWith(value, "row");
 }
 
 void ApplyFlexWrap(AppStyle* style, const std::string&,
-                   const std::string& value) {
+                   const std::string& value, const MediaEnvironment&) {
   style->wrap = value == "wrap" || value == "wrap-reverse";
 }
 
 void ApplyAlignContent(AppStyle* style, const std::string&,
-                       const std::string& value) {
+                       const std::string& value, const MediaEnvironment&) {
   if (value == "flex-start" || value == "start") {
     style->align_content = 1;
   } else if (value == "center") {
@@ -114,7 +116,8 @@ void ApplyAlignContent(AppStyle* style, const std::string&,
   }
 }
 
-void ApplyOrder(AppStyle* style, const std::string&, const std::string& value) {
+void ApplyOrder(AppStyle* style, const std::string&, const std::string& value,
+                const MediaEnvironment&) {
   double number = 0.0;
   if (ParseNumber(value, &number)) {
     style->order = static_cast<int>(number);
@@ -122,31 +125,32 @@ void ApplyOrder(AppStyle* style, const std::string&, const std::string& value) {
 }
 
 void ApplyJustifyContent(AppStyle* style, const std::string&,
-                         const std::string& value) {
+                         const std::string& value, const MediaEnvironment&) {
   style->justify = ParseJustify(value);
 }
 
 void ApplyAlignItems(AppStyle* style, const std::string&,
-                     const std::string& value) {
+                     const std::string& value, const MediaEnvironment&) {
   style->align = ParseAlign(value);
 }
 
 void ApplyAlignSelf(AppStyle* style, const std::string&,
-                    const std::string& value) {
+                    const std::string& value, const MediaEnvironment&) {
   style->align_self = value == "auto" ? -1 : ParseAlign(value);
 }
 
 // `gap: <row> [<column>]`.
-void ApplyGap(AppStyle* style, const std::string&, const std::string& value) {
+void ApplyGap(AppStyle* style, const std::string&, const std::string& value,
+              const MediaEnvironment& media) {
   const std::vector<std::string> parts = SplitWhitespace(value);
   float row = 0.0f;
   float column = 0.0f;
   float percent = -1.0f;
-  if (parts.empty() || !ParseLength(parts[0], &row, &percent)) return;
+  if (parts.empty() || !ParseLength(parts[0], media, &row, &percent)) return;
   column = row;
   if (parts.size() > 1) {
     float second_percent = -1.0f;
-    ParseLength(parts[1], &column, &second_percent);
+    ParseLength(parts[1], media, &column, &second_percent);
   }
   style->gap = row;
   style->row_gap = row;
@@ -155,10 +159,10 @@ void ApplyGap(AppStyle* style, const std::string&, const std::string& value) {
 
 // `row-gap` / `column-gap`; either one also sets `gap`.
 void ApplyAxisGap(AppStyle* style, const std::string& key,
-                  const std::string& value) {
+                  const std::string& value, const MediaEnvironment& media) {
   float px = 0.0f;
   float percent = -1.0f;
-  if (ParseLength(value, &px, &percent) && px >= 0) {
+  if (ParseLength(value, media, &px, &percent) && px >= 0) {
     if (key == "row-gap") {
       style->row_gap = px;
     } else {
@@ -168,12 +172,13 @@ void ApplyAxisGap(AppStyle* style, const std::string& key,
   }
 }
 
-void ApplyFlex(AppStyle* style, const std::string&, const std::string& value) {
-  ApplyFlexShorthand(style, value);
+void ApplyFlex(AppStyle* style, const std::string&, const std::string& value,
+               const MediaEnvironment& media) {
+  ApplyFlexShorthand(style, value, media);
 }
 
 void ApplyFlexGrow(AppStyle* style, const std::string&,
-                   const std::string& value) {
+                   const std::string& value, const MediaEnvironment&) {
   double number = 0.0;
   if (ParseNumber(value, &number) && number >= 0.0) {
     style->flex = static_cast<float>(number);
@@ -182,7 +187,7 @@ void ApplyFlexGrow(AppStyle* style, const std::string&,
 }
 
 void ApplyFlexShrink(AppStyle* style, const std::string&,
-                     const std::string& value) {
+                     const std::string& value, const MediaEnvironment&) {
   double number = 0.0;
   if (ParseNumber(value, &number) && number >= 0.0) {
     style->flex_shrink = static_cast<float>(number);
@@ -191,8 +196,9 @@ void ApplyFlexShrink(AppStyle* style, const std::string&,
 }
 
 void ApplyFlexBasisProperty(AppStyle* style, const std::string&,
-                            const std::string& value) {
-  ApplyFlexBasis(style, value);
+                            const std::string& value,
+                            const MediaEnvironment& media) {
+  ApplyFlexBasis(style, value, media);
 }
 
 const CssProperty kFlexProperties[] = {

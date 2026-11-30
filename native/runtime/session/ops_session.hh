@@ -26,7 +26,8 @@ class OpsSession {
  public:
   explicit OpsSession(RuntimeHolder* holder) : holder_(holder) {}
 
-  // Starts an empty page owned by `holder_`.
+  // Starts the page owned by `holder_`.  Runs once per process (the startup
+  // replay or the first live batch), so `g_page` lives as long as the runtime.
   void ResetPage();
 
   // Applies `ops` (a JSON array) to the page, then brings the Flutter tree up
