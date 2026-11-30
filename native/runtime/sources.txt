@@ -108,6 +108,8 @@ appservice_widget_scroll.cc
 appservice_widget_text.cc
 appservice_builder.cc
 appservice_ops.cc
+appservice_ops_input.cc
+appservice_ops_automation.cc
 appservice_update.cc
 appservice_update_targeted.cc
 appservice_page.cc

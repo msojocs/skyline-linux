@@ -5,6 +5,10 @@
 #include "skyline_runtime_appservice.hh"
 
 namespace appservice {
+// Op families ApplyOperation dispatches to; false when `kind` is not part of
+// the family.
+bool ApplyAutomationOperation(const char* kind, const rapidjson::Value& op);
+bool ApplyInputOperation(const char* kind, const rapidjson::Value& op);
 bool IsAutomationOpKind(const char* kind);
 bool QueryAccessibilityBoldText();
 int Utf8CodepointCount(const std::string& text);
