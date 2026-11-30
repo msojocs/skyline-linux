@@ -490,6 +490,8 @@ bool SyncBuilderItems(RuntimeHolder* holder, const RuntimeCallbacks& cb,
 // whole attached subtree.  Returns true when at least one callback was issued.
 bool SyncAppServiceBuilders(RuntimeHolder* holder) {
   if (g_page == nullptr || holder == nullptr) return false;
+  // Most pages have no materialized builder: skip the style pass.
+  if (g_page->builders.by_address.empty()) return false;
   const RuntimeCallbacks& cb = CallbacksOf(holder);
   DomNode* root = FindNode(g_page->root_id);
   if (root != nullptr) ResolveStyles(root, nullptr);

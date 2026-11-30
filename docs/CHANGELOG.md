@@ -35,6 +35,9 @@
   不会被旧路由读到）。
 - 视口、安全区与配色偏好合并为 `MediaEnvironment`，由 `RuntimeState` 持有并显式传给
   core 的样式解析与布局；无障碍状态移入 `RuntimeState`。
+- 录制与实时批次统一处理，删除 `BatchPolicy`：所有批次原地同步 list/grid builder；
+  创建路由的批次不再紧接着重建页面（实时导航少一次整页重建）；删除必然失败的
+  attach 重试。
 
 ## 2026-11-28
 

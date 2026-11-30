@@ -1,19 +1,12 @@
 #pragma once
 // Page-op replay: recorded fixtures and the live DevTools bridge feed their
-// batches through one implementation.
+// batches through one implementation.  A recorded fixture is its first batch
+// followed by the `updates` batches, the same sequence of flushes the live
+// bridge delivers, and every batch is applied the same way whatever its
+// origin.
 #include "internal/skyline_runtime_appservice.hh"
 
 namespace appservice {
-
-// Where a batch of page ops came from.  A recorded fixture is its first batch
-// followed by the `updates` batches, the same sequence of flushes the live
-// bridge delivers; the origins only differ where the replay relies on it (see
-// BatchPolicy in ops_session.cc).
-enum class BatchOrigin {
-  kRecorded,        // the `ops` of a recorded fixture (SKYLINE_APP_SERVICE_OPS)
-  kRecordedUpdate,  // one of its `updates` batches
-  kLive,            // one SkylineApplyLiveOps flush
-};
 
 // What a batch changed (diagnostics).
 struct BatchResult {
@@ -32,9 +25,10 @@ class OpsSession {
 
   // Applies `ops` (a JSON array) to the page, then brings the Flutter tree up
   // to date: `attach`/`attachAppBar` materialize once the whole batch is
-  // applied (the SDK emits `attachCustomRoute` after `attach`), and the
+  // applied (the SDK emits `attachCustomRoute` after `attach`), so a new route
+  // needs no further page update; list/grid builders sync in place, and the
   // remaining changes go through a targeted update or a page rebuild.
-  BatchResult ApplyBatch(const rapidjson::Value& ops, BatchOrigin origin);
+  BatchResult ApplyBatch(const rapidjson::Value& ops);
 
  private:
   RuntimeHolder* holder_;

@@ -11,36 +11,6 @@ namespace appservice {
 
 namespace {
 
-// The places where the batch origins still behave differently.
-struct BatchPolicy {
-  // Recorded `updates` batches sync list/grid builders in place
-  // (SyncAppServiceBuilders) and skip the page update for changes the sync
-  // already applied; the live bridge updates the page instead.
-  bool sync_builders = false;
-  // A live flush also updates the page after it materialized a route.  A
-  // recorded batch that created a route built its final tree already.
-  bool update_after_route = false;
-  // The first batch of a recorded fixture renders its root even when the
-  // attach failed.
-  bool retry_attach = false;
-};
-
-BatchPolicy PolicyFor(BatchOrigin origin) {
-  BatchPolicy policy;
-  switch (origin) {
-    case BatchOrigin::kRecorded:
-      policy.retry_attach = true;
-      break;
-    case BatchOrigin::kRecordedUpdate:
-      policy.sync_builders = true;
-      break;
-    case BatchOrigin::kLive:
-      policy.update_after_route = true;
-      break;
-  }
-  return policy;
-}
-
 // Hoists detached root-portal content under the tree at `root_id` and
 // flattens fragments that were spliced before their children arrived.  True
 // when the tree changed.
@@ -99,14 +69,12 @@ void OpsSession::ResetPage() {
   RememberUiRunner();
 }
 
-BatchResult OpsSession::ApplyBatch(const rapidjson::Value& ops,
-                                   BatchOrigin origin) {
+BatchResult OpsSession::ApplyBatch(const rapidjson::Value& ops) {
   SKY_DCHECK_UI_THREAD();
-  const BatchPolicy policy = PolicyFor(origin);
   const RuntimeCallbacks& cb = CallbacksOf(holder_);
   BatchResult result;
   bool general_dirty = false;
-  // With `sync_builders`: every structural op stayed inside a builder.
+  // Every structural op stayed inside a builder.
   bool builder_structural_only = true;
   bool attach_pending = false;
   bool app_bar_pending = false;
@@ -126,11 +94,11 @@ BatchResult OpsSession::ApplyBatch(const rapidjson::Value& ops,
       result.needs_flush = true;
       if (IsStructuralOpKind(kind)) {
         result.structural = true;
-        if (policy.sync_builders && std::strcmp(kind, "createElement") != 0 &&
+        if (std::strcmp(kind, "createElement") != 0 &&
             !TargetsBuilderSubtree(op)) {
           builder_structural_only = false;
         }
-      } else if (!policy.sync_builders || !TargetsBuilderSubtree(op)) {
+      } else if (!TargetsBuilderSubtree(op)) {
         // Builder sync applies builder-subtree changes by itself.
         general_dirty = true;
       }
@@ -155,19 +123,14 @@ BatchResult OpsSession::ApplyBatch(const rapidjson::Value& ops,
     g_page->pending_page_id = 0;
     g_page->pending_callback_id = 0;
   }
-  if (policy.retry_attach && g_page->page_count == 0 && g_page->root_id != 0) {
-    PrepareTree(g_page->root_id);
-    if (MaterializeAttachedPage(holder_, cb, g_page->root_id,
-                                RouteOpenType::kAppLaunch, 0, 0)) {
-      result.created_route = true;
-    }
-  }
   if (app_bar_pending) {
     PrepareTree(g_page->appbar_root_id);
     MaterializeAppBar(holder_, cb);
   }
 
-  const bool synced = policy.sync_builders && SyncAppServiceBuilders(holder_);
+  // List/grid builders apply their metadata and item changes in place; the
+  // page update below skips what the sync already applied.
+  const bool synced = SyncAppServiceBuilders(holder_);
   if (g_page->force_rebuild) {
     result.structural = true;
     g_page->force_rebuild = false;
@@ -185,14 +148,16 @@ BatchResult OpsSession::ApplyBatch(const rapidjson::Value& ops,
   const bool app_bar_batch =
       g_page->appbar_context_id != 0 &&
       g_page->active_context_id == g_page->appbar_context_id;
-  const bool update_page =
-      result.needs_flush && g_page->page_count > 0 &&
-      (policy.update_after_route || !result.created_route) &&
-      (result.structural || general_dirty || !synced);
+  const bool update_page = result.needs_flush && g_page->page_count > 0 &&
+                           (result.structural || general_dirty || !synced);
   if (app_bar_batch) {
     // setData/animated-style updates from the app-bar context rebuild the
     // overlay; the page route is untouched.
     if (result.needs_flush && !app_bar_pending) MaterializeAppBar(holder_, cb);
+  } else if (result.created_route) {
+    // The route was built once the whole batch was applied, so rebuilding it
+    // would repeat the same tree; only its animated styles are still pending.
+    SchedulePendingAnimatedStyles(holder_);
   } else if (update_page) {
     if (result.structural) {
       ClearTransitions();
@@ -302,7 +267,7 @@ void ScheduleRecordedUpdates(RuntimeHolder* holder,
             return;
           }
           DartApiScope scope;
-          OpsSession(holder).ApplyBatch(*ops, BatchOrigin::kRecordedUpdate);
+          OpsSession(holder).ApplyBatch(*ops);
         },
         fml::TimeDelta::FromMilliseconds(delay_ms));
     SKY_LOG(kDebug, kLogRuntime, "appservice update in %d ms (%u ops)",
@@ -325,13 +290,12 @@ void ApplyOpsPage(RuntimeHolder* holder, const char* descriptor) {
 
   OpsSession session(holder);
   session.ResetPage();
-  session.ApplyBatch(*ops, BatchOrigin::kRecorded);
+  session.ApplyBatch(*ops);
   if (g_page->page_count == 0) {
     SKY_LOG(kInfo, kLogRuntime, "appservice ops: no attach root (root=%u)",
             g_page->root_id);
     return;
   }
-  SchedulePendingAnimatedStyles(holder);
   if (SKY_LOG_ENABLED(kDebug)) {
     DebugDumpNode(FindNode(g_page->root_id), 0);
   }
@@ -360,7 +324,7 @@ void ApplyLiveOpsBatch(RuntimeHolder* holder, const char* descriptor) {
   OpsSession session(holder);
   const bool first_batch = g_page == nullptr;
   if (first_batch) session.ResetPage();
-  const BatchResult result = session.ApplyBatch(*ops, BatchOrigin::kLive);
+  const BatchResult result = session.ApplyBatch(*ops);
   SKY_LOG(kDebug, kLogRuntime,
           "live ops: %u ops (first=%d structural=%d flush=%d route=%d pages=%d "
           "ctx=%llu appbar_ctx=%llu",

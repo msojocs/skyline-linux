@@ -14,10 +14,13 @@ P0–P6 已于 2026-11-27 至 2026-11-30 在分支 `refactor/stabilize` 上完�
       无障碍状态同样移入 `RuntimeState`。`g_page` 与节点表只属于 UI 线程，按
       `RuntimeState` 的约定不搬入；它在每个进程只创建一次（启动回放或首个实时批次），
       不存在重复分配。
-- [ ] **回放统一**：录制回放与实时回放已合并为 `OpsSession::ApplyBatch`，但
-      `session/ops_session.cc` 的 `BatchPolicy` 仍保留 3 处来源差异：只有录制 updates
-      批次同步 builder；只有实时批次在创建路由后更新页面；只有录制首批在 attach 失败
-      时重试物化。
+- [x] **回放统一**：`BatchPolicy` 与 `BatchOrigin` 已删除，录制与实时批次的处理完全
+      一致：
+      - 所有批次都原地同步 list/grid builder（实时页面因此也走细粒度 builder 回调）；
+      - 创建路由的批次不再更新页面：attach 在整批应用后才物化，路由已由最终的树构建，
+        实时路径原先紧接着的一次结构重建是多余的；该批次只调度 animated style；
+      - 录制首批的 attach 重试删除：物化失败的原因（缺根节点、缺回调、构建出错）在同一
+        批次内不会变化，重试必然失败。
 - [ ] **sticky 子算法**：sticky 仍在流布局中处理，没有和 flex / inline / grid /
       positioned 一样的独立子算法。
 - [ ] **装饰链表驱动**：装饰链是函数 `DecorateContent`（`appservice_widget.cc`，

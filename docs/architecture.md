@@ -101,15 +101,16 @@ appservice exparser（官方 JS）
   → bootstrap BridgePageContext 记录 createElement/appendChild/setStyle/... 操作
   → FramePump 的 liveFlush 任务（16ms）→ native.applyPageOps(windowId, json)
   → SkylineApplyLiveOps [any->ui]
-  → OpsSession::ApplyBatch(ops, BatchOrigin::kLive)          (UI 线程)
+  → OpsSession::ApplyBatch(ops)                              (UI 线程)
       core：DOM 操作 → CSS 级联 → 布局
-      首个批次：BuildWidget → CreatePageRoute（package:skyline 回调）
-      后续批次：ApplyTargetedUpdates（样式 diff → TargetedUpdate → updater）或重建
+      含 attach 的批次：整批应用后 BuildWidget → CreatePageRoute（package:skyline 回调），不再重建
+      list/grid builder：SyncAppServiceBuilders 原地同步
+      其余改动：ApplyTargetedUpdates（样式 diff → TargetedUpdate → updater）或重建
   → PublishNodeRects
 ```
 
-录制夹具（`SKYLINE_APP_SERVICE_OPS`）走同一个 `OpsSession::ApplyBatch`，origin 为
-`kRecorded` / `kRecordedUpdate`，因此测试回放与 DevTools 实时回放共用一条路径。
+录制夹具（`SKYLINE_APP_SERVICE_OPS`）的首批与 `updates` 各批走同一个
+`OpsSession::ApplyBatch`，且不区分来源，因此测试回放与 DevTools 实时回放是同一条路径。
 
 ### 帧
 
@@ -144,8 +145,8 @@ raster 线程软件光栅化 → present 回调
 
 1. **core**：纯 C++ 的 DOM、CSS 级联与布局。`skyline_core_tests`（doctest）与
    `skyline_layout_cli` 直接链接它，`npm run test:core` 无需引擎。
-2. **session**：`OpsSession::ApplyBatch` 把一批 op 应用到 core，并按 `BatchPolicy`
-   决定重建或增量更新。
+2. **session**：`OpsSession::ApplyBatch` 把一批 op 应用到 core，并决定 builder 同步、
+   重建或增量更新。
 3. **物化**（`appservice_*`）：把布局结果变成 `package:skyline` 的 widget 与 YGNode。
 
 | 模块 | 职责 |
