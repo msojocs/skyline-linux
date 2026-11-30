@@ -233,6 +233,7 @@ u32 frame_id | u32 frame_size | RGBA 像素
 | release 引擎 `out/linux-x64-release` | `--runtime-mode=release`，配 AOT `libapp.so`；约 60fps，DevTools 默认部署它 |
 | `native/build/` | `npm run native:build`，链接 `SKYLINE_ENGINE_ROOT`（默认 debug 引擎） |
 | `native/build-release/` | `npm run native:build:release`，链接 release 引擎 |
+| `native/build-asan/` | `npm run native:build:asan`，ASan + UBSan 插桩 CMake 目标（引擎不插桩），供 `npm run test:asan` |
 | 独立 `native/build/libskyline.so` | 只含 `[common]` + `[shared]`，经 Dart API DL 做引导，供 `test:appservice` 经 `skyline_host` 使用；DevTools 不需要它 |
 
 引擎内嵌运行时的源码指纹（`SkylineRuntimeBuildId`），`tools/build-status.js` 据此

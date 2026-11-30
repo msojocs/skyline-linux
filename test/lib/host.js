@@ -15,10 +15,15 @@ const repoRoot = path.resolve(__dirname, '..', '..');
 const engineRoot = path.join(repoRoot, 'native', 'engine');
 const skylineBuild = path.join(engineRoot, 'work', 'skyline-app', 'build');
 const toolchainIcu = path.join(engineRoot, 'toolchain', 'engine-artifacts', 'icudtl.dat');
+// The debug-engine CMake build; SKYLINE_TEST_NATIVE_BUILD points the tests at
+// another one (npm run test:asan uses native/build-asan).
+const nativeBuild = path.resolve(repoRoot,
+  process.env.SKYLINE_TEST_NATIVE_BUILD || path.join('native', 'build'));
+const buildDir = mode => (mode === 'release' ? path.join(repoRoot, 'native', 'build-release') : nativeBuild);
 
 const paths = {
   repoRoot,
-  host: mode => path.join(repoRoot, 'native', mode === 'release' ? 'build-release' : 'build', 'skyline_host'),
+  host: mode => path.join(buildDir(mode), 'skyline_host'),
   engineDir: mode => path.join(engineRoot, 'out', `linux-x64-${mode}`),
   engineLib: mode => path.join(paths.engineDir(mode), 'libflutter_engine.so'),
   icu(mode) {
@@ -26,11 +31,11 @@ const paths = {
     return fs.existsSync(staged) || !fs.existsSync(toolchainIcu) ? staged : toolchainIcu;
   },
   // Standalone libskyline.so (Dart API DL only), built by CMake.
-  stubRuntime: path.join(repoRoot, 'native', 'build', 'libskyline.so'),
+  stubRuntime: path.join(nativeBuild, 'libskyline.so'),
   // runtime/core without the engine (native/CMakeLists.txt).
-  coreTests: path.join(repoRoot, 'native', 'build', 'skyline_core_tests'),
-  layoutCli: path.join(repoRoot, 'native', 'build', 'skyline_layout_cli'),
-  addon: mode => path.join(repoRoot, 'native', mode === 'release' ? 'build-release' : 'build', 'skyline.node'),
+  coreTests: path.join(nativeBuild, 'skyline_core_tests'),
+  layoutCli: path.join(nativeBuild, 'skyline_layout_cli'),
+  addon: mode => path.join(buildDir(mode), 'skyline.node'),
   skylineAssets: path.join(skylineBuild, 'flutter_assets'),
   skylineKernel: path.join(skylineBuild, 'flutter_assets', 'kernel_blob.bin'),
   skylineAot: path.join(skylineBuild, 'libapp.so'),
@@ -240,6 +245,13 @@ function finishHost(invocation, result) {
   const threadViolation = /UI-thread check failed: .*/.exec(logs);
   if (threadViolation) {
     throw new Error(`${threadViolation[0]}\n${logs}`);
+  }
+  // Sanitizer builds (npm run test:asan) report memory and undefined-behavior
+  // errors on stderr; a report fails the test even where it ignores the exit
+  // status.
+  const sanitizerReport = /==\d+==ERROR: \w+Sanitizer.*|\S+:\d+:\d+: runtime error: .*/.exec(logs);
+  if (sanitizerReport) {
+    throw new Error(`${sanitizerReport[0]}\n${logs}`);
   }
   if (result.status === 77) {
     // The CMake stub host: the engine was missing when native/build* was

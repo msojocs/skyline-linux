@@ -71,12 +71,20 @@ node tools/build-status.js --json
 | `npm run test:l5` | L5 夹具/基线集合校验 + Linux 确定性基线 + Windows 逐像素容差比较 | debug 引擎 + kernel |
 | `npm run test:skyline:aot` | release 引擎 + AOT 上回放条纹页 | release 引擎 + AOT |
 | `npm run test:native` | 用 `native/build/skyline.node` 对比官方契约（L1/L2） | — |
+| `npm run test:asan` | 在 `npm run native:build:asan`（ASan + UBSan）的产物上跑 core 单测、布局 CLI、ops 回放、addon 生命周期与契约测试 | debug 引擎 + kernel |
 | `npm run gaps:check` | 缺口报告全部章节与 `docs/conformance-gaps.md` 一致 | debug 引擎；示例扫描需要 `../awesome-skyline` |
 
 宿主测试统一经 `test/lib/host.js` 启动 `skyline_host`；缺少前提时 skip，设
 `SKYLINE_REQUIRE_ENGINE=1` 改为失败（CI 对 AOT 冒烟测试这样做）。`npm test` 的
 并发度由 `SKYLINE_TEST_CONCURRENCY` 控制。测试数量只以命令输出与 CI 摘要为准，
 文档里不手写。
+
+`test:asan` 插桩的是 `native/` 的 CMake 目标：`runtime/core`（单测与布局 CLI 回放
+全部夹具）、`skyline_host` 与 embedder、`skyline.node`。引擎和编进引擎的
+`appservice_*` 没有插桩，ops 回放只检查宿主一侧。Node 本身也没有插桩，脚本用
+`LD_PRELOAD` 预加载 ASan 运行时并关闭泄漏检测（引擎与 Dart VM 持有进程级分配）。
+ASan 宿主的首帧约晚 0.5 s，三个在启动后固定时刻注入指针或结束的 ops 用例在
+`tools/asan-tests.js` 中跳过。
 
 ### 提交前
 

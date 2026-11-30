@@ -265,6 +265,13 @@
       "description": "设为 1 时，构建产物过期的 host 测试改为跳过。"
     },
     {
+      "name": "SKYLINE_TEST_NATIVE_BUILD",
+      "type": "path",
+      "default": "native/build",
+      "components": ["tests"],
+      "description": "测试使用的 debug 引擎 CMake 构建目录（skyline_host、skyline.node、core 单测与布局 CLI）；test:asan 指向 native/build-asan。"
+    },
+    {
       "name": "SKYLINE_TEST_CONCURRENCY",
       "type": "int",
       "default": "",

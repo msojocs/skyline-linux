@@ -60,6 +60,8 @@
     "devtools:stage:debug": "bash native/engine/stage-devtools-addon.sh --engine-mode debug",
     "devtools:aot": "bash native/engine/build-aot.sh --app-dir native/engine/work/skyline-app --entry native/engine/work/skyline-app/packages/sample/lib/devtools.dart --patched-sdk",
     "native:build:release": "cmake -S native -B native/build-release -DSKYLINE_ENGINE_ROOT=\"$PWD/native/engine/out/linux-x64-release\" -DCMAKE_BUILD_TYPE=Release && cmake --build native/build-release",
+    "native:build:asan": "cmake -S native -B native/build-asan -DCMAKE_BUILD_TYPE=RelWithDebInfo -DSKYLINE_SANITIZE=address,undefined && cmake --build native/build-asan",
+    "test:asan": "node tools/asan-tests.js",
     "test:kernel": "node --test test/kernel-rebuild.test.js",
     "engine:fetch": "bash native/engine/fetch-engine.sh",
     "engine:build": "bash native/engine/build-engine.sh",

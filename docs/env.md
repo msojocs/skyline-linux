@@ -100,6 +100,7 @@ Dart 侧：package:sample（native/engine/app_compat 补丁）
 | --- | --- | --- | --- | --- |
 | `SKYLINE_REQUIRE_ENGINE` | flag | — | tests | 设为 1 时，依赖引擎产物的测试在产物缺失时失败而不是跳过（CI 使用）。 |
 | `SKYLINE_ALLOW_STALE_BUILD` | flag | — | tests | 设为 1 时，构建产物过期的 host 测试改为跳过。 |
+| `SKYLINE_TEST_NATIVE_BUILD` | path | `native/build` | tests | 测试使用的 debug 引擎 CMake 构建目录（skyline_host、skyline.node、core 单测与布局 CLI）；test:asan 指向 native/build-asan。 |
 | `SKYLINE_L5_WINDOWS_BASELINE` | path | `spec/l5-baseline.win32.json` | tests | test:l5 使用的 Windows 基线索引。 |
 | `SKYLINE_LINUX_SKYLINE_ADDON` | path | `reference/skyline-node.js` | tests | 契约测试的目标实现（test:native 使用 native/build/skyline.node）。 |
 | `SKYLINE_LINUX_SHARED_MEMORY` | path | `native/build*/sharedMemory.node` | tests | 契约与共享内存测试使用的 Linux sharedMemory.node。 |

@@ -5,6 +5,7 @@ test/results/
 *.log
 native/build/
 native/build-release/
+native/build-asan/
 native/engine/checkout/
 native/engine/depot_tools/
 native/engine/out/

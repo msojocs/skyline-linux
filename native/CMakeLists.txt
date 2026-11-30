@@ -5,6 +5,17 @@ set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_POSITION_INDEPENDENT_CODE ON)
 
+# Sanitizer build (npm run native:build:asan -> native/build-asan): every
+# target below is instrumented -- the addons, skyline_host, the stub runtime
+# and runtime/core.  The engine, and the runtime embedded in it, are not.
+set(SKYLINE_SANITIZE "" CACHE STRING
+  "-fsanitize= list for every target, e.g. address,undefined (empty: none)")
+if(SKYLINE_SANITIZE)
+  add_compile_options(-fsanitize=${SKYLINE_SANITIZE} -fno-omit-frame-pointer)
+  add_link_options(-fsanitize=${SKYLINE_SANITIZE})
+  message(STATUS "Sanitizers: ${SKYLINE_SANITIZE}")
+endif()
+
 find_program(NODE_EXECUTABLE node REQUIRED)
 execute_process(
   COMMAND "${NODE_EXECUTABLE}" -p

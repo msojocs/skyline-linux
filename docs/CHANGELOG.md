@@ -44,6 +44,9 @@
   `RuntimeCallbacks` 读取。
 - addon 的 napi 返回值逐个审查：补齐字符串、`createWindow` 参数与阈值数组读取的
   检查；bootstrap 失败时先清除异常再删除 `__skylineNative`（原先必然删除失败）。
+- ASan + UBSan 构建（`npm run native:build:asan`）与 `npm run test:asan`：core 单测、
+  布局 CLI、ops 回放、addon 生命周期与契约测试均无 sanitizer 报告；引擎内的运行时
+  不在插桩范围内。
 
 ## 2026-11-28
 

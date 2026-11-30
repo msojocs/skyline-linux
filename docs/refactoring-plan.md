@@ -37,8 +37,14 @@ P0–P6 已于 2026-11-27 至 2026-11-30 在分支 `refactor/stabilize` 上完�
 
 ## 原生层
 
-- [ ] **ASan**：没有用 ASan 运行过 ops 测试。引擎本身没有插桩，只能覆盖宿主与
-      addon 代码。
+- [x] **ASan**：CMake 选项 `SKYLINE_SANITIZE`，`npm run native:build:asan` 以
+      ASan + UBSan 构建到 `native/build-asan`；`npm run test:asan`（`tools/asan-tests.js`）
+      经 `SKYLINE_TEST_NATIVE_BUILD` 把 core 单测、布局 CLI、ops 回放、addon 生命周期
+      与契约测试指向该目录，`test/lib/host.js` 把宿主输出中的 sanitizer 报告判为失败。
+      首次运行没有任何 ASan / UBSan 报告（core 单测在开启泄漏检测时同样干净）。
+      覆盖范围：core 全部插桩；ops 回放只插桩宿主与 embedder，编进引擎的
+      `appservice_*` 需要 ASan 引擎才能覆盖，没有做。三个依赖启动时序的 ops 用例
+      因 ASan 宿主首帧约晚 0.5 s 而跳过。
 - [x] **napi 返回值**：逐个审查了 `native/src` 的 napi 调用。
       - 补上检查：`Args::String` / `ToString` 第二次读取字符串、`createWindow` 参数的
         数字与布尔读取、`addIntersectionObserver` 的阈值数组长度。
