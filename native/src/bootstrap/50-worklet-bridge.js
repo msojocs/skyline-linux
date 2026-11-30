@@ -1,5 +1,5 @@
 function installWorkletBridge(ctx) {
-  const { native, state, scheduler, log } = ctx;
+  const { native, state, scheduler, sdk, log } = ctx;
   const {
     workletMappers, bridgeElements, attachedRoots, detachedPortals,
   } = state;
@@ -128,7 +128,7 @@ function installWorkletBridge(ctx) {
     const direct = (value) => {
       if (!value || typeof value !== 'object') return null;
       if (typeof value.setAnimatedStyle === 'function') return value;
-      const backend = value.$$;
+      const backend = sdk.backendElementOf(value);
       if (backend && typeof backend.setAnimatedStyle === 'function') {
         return backend;
       }
@@ -196,7 +196,7 @@ function installWorkletBridge(ctx) {
     }
     entry.misses = 0;
     try {
-      entry.worklet.call(entry.worklet._closure || undefined, undefined, nodes);
+      sdk.callWorklet(entry.worklet, undefined, nodes);
     } catch (error) {
       log.info(`worklet mapper failed: ${error && error.message}`);
     }
@@ -300,13 +300,13 @@ function installWorkletBridge(ctx) {
       },
       updateNodeStyle(node, style) {
         let element = null;
+        const backend = sdk.backendElementOf(node);
         if (node && typeof node.setAnimatedStyle === 'function') {
           element = node;
         } else if (typeof node === 'number') {
           element = bridgeElements.get(node) || null;
-        } else if (node && node.$$ &&
-                   typeof node.$$.setAnimatedStyle === 'function') {
-          element = node.$$;
+        } else if (backend && typeof backend.setAnimatedStyle === 'function') {
+          element = backend;
         }
         if (element) {
           element.setAnimatedStyle(style == null ? '' : String(style));
@@ -356,22 +356,12 @@ function installWorkletBridge(ctx) {
       installWorkletUIModule(globalThis);
     }
     try {
-      const pageGlobal = typeof window !== 'undefined'
-        ? (window.__global || window.__global__)
-        : null;
-      const maps = pageGlobal && pageGlobal.contextFrameMaps;
-      if (maps && typeof maps.forEach === 'function') {
-        maps.forEach((frame) => {
-          try {
-            const win = frame && frame.iframe && frame.iframe.contentWindow;
-            if (win) installWorkletUIModule(win);
-          } catch (error) {
-            log.swallow('worklet.uiModule', error);
-          }
-        });
+      for (const frame of sdk.contextFrames()) {
+        if (frame.window) installWorkletUIModule(frame.window);
       }
-      if (pageGlobal && typeof pageGlobal.getInstanceWindow === 'function') {
-        Promise.resolve(pageGlobal.getInstanceWindow()).then((win) => {
+      const instance = sdk.instanceWindow();
+      if (instance) {
+        instance.then((win) => {
           installWorkletUIModule(win);
         }).catch((error) => log.swallow('worklet.uiModule', error));
       }

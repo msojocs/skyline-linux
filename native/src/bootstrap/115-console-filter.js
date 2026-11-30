@@ -1,5 +1,5 @@
 function installConsoleFilter(ctx) {
-  const { state, scheduler, events, log } = ctx;
+  const { state, scheduler, events, sdk, log } = ctx;
 
   // The DevTools simulator does not implement Skyline native views (map,
   // canvas, video, camera).  The mini-program base library reports that
@@ -15,20 +15,6 @@ function installConsoleFilter(ctx) {
     '开发者工具暂未支持 Skyline 下的 canvas 组件调试';
   const FILTER_RETRY_MS = 250;
   const FILTER_RETRY_WINDOW_MS = 20000;
-
-  function contextFrameMaps() {
-    const globals = [];
-    if (typeof window !== 'undefined') {
-      globals.push(window.__global__, window.__global);
-    } else if (typeof globalThis !== 'undefined') {
-      globals.push(globalThis.__global__, globalThis.__global);
-    }
-    for (const pageGlobal of globals) {
-      const maps = pageGlobal && pageGlobal.contextFrameMaps;
-      if (maps && typeof maps.forEach === 'function') return maps;
-    }
-    return null;
-  }
 
   function installConsoleNoticeFilter(target) {
     let cons = null;
@@ -63,19 +49,10 @@ function installConsoleFilter(ctx) {
 
   function installConsoleNoticeFilters() {
     try {
-      const maps = contextFrameMaps();
-      if (maps === null) return;
       let installed = false;
-      maps.forEach((frame) => {
-        if (!frame || !frame.iframe) return;
-        let win = null;
-        try {
-          win = frame.iframe.contentWindow;
-        } catch (_error) {
-          return;
-        }
-        if (win && installConsoleNoticeFilter(win)) installed = true;
-      });
+      for (const frame of sdk.contextFrames()) {
+        if (frame.window && installConsoleNoticeFilter(frame.window)) installed = true;
+      }
       if (installed && !state.consoleNoticeFilterLogged) {
         state.consoleNoticeFilterLogged = true;
         log.info('console notice filter installed');

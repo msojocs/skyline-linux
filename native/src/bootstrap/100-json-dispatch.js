@@ -1,5 +1,5 @@
 function installJsonDispatch(ctx) {
-  const { state, api, log } = ctx;
+  const { state, api, sdk, log } = ctx;
   const {
     workletEventHandlers, intersectionEvents, selectionEvents,
     navigateBackIntercepts, accessibilityEvents, snapshotEvents,
@@ -130,7 +130,7 @@ function installJsonDispatch(ctx) {
       const worklet = workletEventHandlers.get(lookup);
       if (worklet) {
         try {
-          worklet.call(worklet._closure || undefined, {
+          sdk.callWorklet(worklet, {
             value: Number(event.value) || 0,
             status: Number(event.status) || 0,
           });
@@ -150,7 +150,7 @@ function installJsonDispatch(ctx) {
       const worklet = workletEventHandlers.get(String(event.hash || ''));
       if (worklet) {
         try {
-          worklet.call(worklet._closure || undefined, {
+          sdk.callWorklet(worklet, {
             type: 'frame',
             direction: Number(event.direction) || 0,
             progress: Number(event.progress) || 0,

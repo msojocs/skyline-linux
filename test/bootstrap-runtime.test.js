@@ -1,12 +1,13 @@
 'use strict';
 
 // Runtime behaviour of the bootstrap that is not tied to one widget: error
-// reporting through ctx.log and the on-demand scheduler (P5 of
-// docs/refactoring-plan.md).
+// reporting through ctx.log, the on-demand scheduler and the SDK version probe
+// (P5 of docs/refactoring-plan.md).
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { loadBootstrap } = require('./lib/bootstrap-harness');
+const { revisionValue } = require('./lib/env');
 
 function failingApplyPageOps() {
   throw new Error('replay rejected the batch');
@@ -54,9 +55,11 @@ test('bootstrap: swallowed errors are counted and logged with a rate limit', () 
 });
 
 // A DevTools page world with one render frame: the frame pump, the console
-// filter and the worklet module injection all have work to do.
-function devtoolsWindow() {
+// filter and the worklet module injection all have work to do.  `version`
+// becomes the frame's base library version global.
+function devtoolsWindow(version) {
   const frameWindow = { console: { error() {} } };
+  if (version) frameWindow.__libVersionInfo__ = { version, updateTime: 'test' };
   return {
     frameWindow,
     window: {
@@ -72,8 +75,8 @@ function devtoolsWindow() {
   };
 }
 
-function loadDevtoolsBootstrap() {
-  const { frameWindow, window } = devtoolsWindow();
+function loadDevtoolsBootstrap({ version } = {}) {
+  const { frameWindow, window } = devtoolsWindow(version);
   const presents = { value: null };
   const loaded = loadBootstrap({
     window,
@@ -181,4 +184,79 @@ test('bootstrap: an idle page holds no timers', () => {
   assert.ok(timers.pending() > 0);
   timers.advance(25000);
   assert.equal(timers.pending(), 0);
+});
+
+function warningsOf(logs) {
+  return logs.filter((entry) => entry.level === 'warning')
+    .map((entry) => entry.message);
+}
+
+test('bootstrap: the base library version is probed once a page context exists', () => {
+  const { sandbox, logs } = loadDevtoolsBootstrap({ version: '2.25.3' });
+  assert.equal(sandbox.__skylineDebug.sdk.probed, false,
+    'nothing is probed before the render frame creates a page');
+  new sandbox.SkylineGlobal.PageContext(4, 1).getRootNode();
+  const sdk = sandbox.__skylineDebug.sdk;
+  assert.equal(sdk.version, '2.25.3');
+  assert.equal(sdk.verified, true);
+  assert.deepEqual({ ...sdk.hooks }, {
+    contextFrameMaps: true, appFrame: false, renderFrame: true,
+    messager: false, instanceWindow: false,
+  });
+  assert.deepEqual(warningsOf(logs), [], 'a verified version is not reported');
+});
+
+test('bootstrap: an unverified base library version is reported once', () => {
+  const { sandbox, logs } = loadDevtoolsBootstrap({ version: '3.13.0' });
+  new sandbox.SkylineGlobal.PageContext(4, 1).getRootNode();
+  new sandbox.SkylineGlobal.PageContext(5, 1).getRootNode();
+  assert.equal(sandbox.__skylineDebug.sdk.verified, false);
+  assert.deepEqual(warningsOf(logs), [
+    'base library 3.13.0 is not verified with the Skyline bridge ' +
+      '(verified: 2.25.3); missing hooks: appFrame, messager, instanceWindow',
+  ]);
+});
+
+test('bootstrap: a DevTools page world without a version global is reported', () => {
+  const { sandbox, logs } = loadDevtoolsBootstrap();
+  new sandbox.SkylineGlobal.PageContext(4, 1).getRootNode();
+  assert.equal(sandbox.__skylineDebug.sdk.version, null);
+  assert.equal(warningsOf(logs).length, 1);
+  assert.match(warningsOf(logs)[0], /^base library \(version not found\) is not verified/);
+});
+
+test('bootstrap: outside the DevTools there is no version to verify', () => {
+  const { sandbox, logs } = loadBootstrap();
+  new sandbox.SkylineGlobal.PageContext(4, 4).getRootNode();
+  const sdk = sandbox.__skylineDebug.sdk;
+  assert.equal(sdk.probed, true);
+  assert.equal(sdk.version, null);
+  assert.deepEqual(warningsOf(logs), []);
+});
+
+test('bootstrap: the pinned base library is a verified SDK version', () => {
+  const { sandbox } = loadBootstrap();
+  assert.ok([...sandbox.__skylineDebug.sdk.verifiedVersions]
+    .includes(revisionValue('WXLIB_VERSION')),
+    'native/engine/REVISION WXLIB_VERSION must be listed in sdk-compat.js');
+});
+
+test('bootstrap: the createWindow response waits for the render frame', () => {
+  const sent = [];
+  const { window } = devtoolsWindow('2.25.3');
+  window.__global__ = { __messager__: { send(...args) { sent.push(args); } } };
+  const { sandbox, timers } = loadBootstrap({ window, timers: 'manual' });
+  const messager = window.__global__.__messager__;
+  messager.send('to', 'from', { command: 'OTHER' });
+  messager.send('to', 'from', { command: 'SAC6', data: { windowId: 1 } });
+  assert.deepEqual(sent.map((args) => args[2].command), ['OTHER'],
+    'only the createWindow response is held');
+  assert.equal(sandbox.__skylineDebug.heldWindowResponses.length, 1);
+  // The render frame never reports ready here: the response is released at
+  // the 8 s deadline rather than dropped.
+  timers.advance(8100);
+  assert.deepEqual(sent.map((args) => args[2].command), ['OTHER', 'SAC6']);
+  assert.equal(sandbox.__skylineDebug.renderContextPolling, false);
+  timers.advance(20000);
+  assert.equal(timers.pending(), 0, 'the poll stopped with the release');
 });

@@ -1,5 +1,5 @@
 function installPageContext(ctx) {
-  const { native, state, api, scheduler, events, log } = ctx;
+  const { native, state, api, scheduler, events, sdk, log } = ctx;
   const {
     compiledStyleSheets, liveContexts, attachedRoots, appBarRoots,
     attachedRootStack, detachedPortals,
@@ -353,8 +353,8 @@ function installPageContext(ctx) {
       let node = hitTestElement(windowId, root, x, y);
       // Text backend nodes may not carry the exparser back-reference; dispatch
       // to the nearest ancestor element instead.
-      while (node && !node.__wxElement) node = node.parent;
-      if (node && node.__wxElement) return node.__wxElement;
+      while (node && !sdk.wxElementOf(node)) node = node.parent;
+      if (node) return sdk.wxElementOf(node);
     }
     return null;
   }

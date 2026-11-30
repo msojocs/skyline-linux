@@ -3,7 +3,7 @@
 // getter, so the collections stay live but cannot be replaced from outside;
 // the remaining members are aliases and thin wrappers over the native addon.
 function createSkylineDebug(ctx) {
-  const { native, state, api, scheduler, log } = ctx;
+  const { native, state, api, scheduler, sdk, log } = ctx;
   const debug = {};
   for (const name of Object.keys(state)) {
     Object.defineProperty(debug, name, {
@@ -20,6 +20,8 @@ function createSkylineDebug(ctx) {
     swallowed: () => Object.assign({}, log.swallowedCounts),
     // The scheduler's woken tasks; empty once the page is idle.
     scheduler: () => scheduler.snapshot(),
+    // The base library version probe and the SDK hooks it found.
+    sdk: () => sdk.snapshot(),
   };
   for (const name of Object.keys(aliases)) {
     Object.defineProperty(debug, name, { get: aliases[name], enumerable: true });

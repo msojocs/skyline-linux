@@ -1,5 +1,5 @@
 function installScroll(ctx) {
-  const { state, log } = ctx;
+  const { state, sdk, log } = ctx;
   const {
     workletEventHandlers, scrollEventCallbacks, scrollStartEventCallbacks,
     scrollEndEventCallbacks, swiperScrollEventCallbacks, scrollOffsets,
@@ -50,10 +50,10 @@ function installScroll(ctx) {
         timeStamp: Date.now(),
       };
       try {
-        // Worklet factories capture shared values in `_closure`; calling with
-        // it as `this` keeps `this._sharedX` references working on the JS
-        // thread fallback.
-        worklet.call(worklet._closure || undefined, workletEvent);
+        // Worklet factories capture shared values in their closure; calling
+        // with it as `this` keeps `this._sharedX` references working on the
+        // JS thread fallback.
+        sdk.callWorklet(worklet, workletEvent);
       } catch (error) {
         log.info(`scroll worklet failed: ${error && error.message}`);
       }
@@ -102,7 +102,7 @@ function installScroll(ctx) {
   // (picker-view) and input focus/blur.  Touch events use the RuntimeCore
   // callback instead; these nodes have no such callback.
   function dispatchMirrorEvent(element, type, detail) {
-    const wxElement = element && element.__wxElement;
+    const wxElement = sdk.wxElementOf(element);
     if (!wxElement || typeof wxElement.dispatchEvent !== 'function') {
       return false;
     }
@@ -150,7 +150,7 @@ function installScroll(ctx) {
         const worklet = workletEventHandlers.get(`onChange-${tag}`);
         if (worklet) {
           try {
-            worklet.call(worklet._closure || undefined, {
+            sdk.callWorklet(worklet, {
               type: 'change',
               detail: {
                 current: value,
@@ -184,7 +184,7 @@ function installScroll(ctx) {
           const worklet = workletEventHandlers.get(`${name}-${tag}`);
           if (!worklet) continue;
           try {
-            worklet.call(worklet._closure || undefined, {
+            sdk.callWorklet(worklet, {
               type: name === 'onTransition' ? 'transition' : 'scroll',
               // The compiled `onTransition` dispatcher reads `detail.state`
               // (then deletes it) to route to the start/update/end handlers.

@@ -1,5 +1,5 @@
 function installGlobal(ctx) {
-  const { native, state, api, log } = ctx;
+  const { native, state, api, sdk, log } = ctx;
   const {
     jsValues, compiledStyleSheets, heroElements, heroAttributeSignature,
     runtimeTouchCallbacks, runtimeMouseCallbacks, runtimeTransitionCallbacks,
@@ -180,9 +180,7 @@ function installGlobal(ctx) {
     try { pageGlobal = hasWindow ? typeof window.__global : 'no-window'; } catch (_e) { pageGlobal = 'err'; }
     try { globalGlobal = hasGlobal ? typeof globalThis.__global : 'no-global'; } catch (_e) { globalGlobal = 'err'; }
     try {
-      const maps = hasWindow && window.__global ? window.__global.contextFrameMaps
-        : (hasGlobal ? globalThis.__global && globalThis.__global.contextFrameMaps : null);
-      contextMaps = maps ? (typeof maps.forEach === 'function' ? 'map' : typeof maps) : 'none';
+      contextMaps = sdk.contextFrameMaps() ? 'map' : 'none';
     } catch (_e) { contextMaps = 'err'; }
     log.info(`env window=${hasWindow} globalThis=${hasGlobal} ` +
       `same=${hasWindow && hasGlobal && window === globalThis} ` +
@@ -200,7 +198,7 @@ function installGlobal(ctx) {
   function backfillHeroAttributes() {
     for (const element of heroElements.values()) {
       if (!element || element.viewTag == null) continue;
-      const wxElement = element.__wxElement;
+      const wxElement = sdk.wxElementOf(element);
       const data = wxElement && wxElement.data;
       if (!data) continue;
       const wanted = {};

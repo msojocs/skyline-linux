@@ -1,5 +1,5 @@
 function installShell(ctx) {
-  const { native, state, scheduler, log } = ctx;
+  const { native, state, scheduler, sdk, log } = ctx;
   const { rasterizedCallbacks } = state;
   const shellCallbacks = ctx.shell.callbacks;
 
@@ -9,7 +9,6 @@ function installShell(ctx) {
   // route arrives before the frame exists it is dropped and the simulator stays
   // white.  Hold the `SKYLINE_CREATE_WINDOW_RESPONSE` message (the project waits
   // on it before dispatching the route) until the frame reports ready.
-  const SKYLINE_CREATE_WINDOW_RESPONSE = 'SAC6';
   const RENDER_CONTEXT_TIMEOUT_MS = 8000;
 
   function renderContextDetail() {
@@ -18,30 +17,27 @@ function installShell(ctx) {
       app: false, window: false, found: false,
     };
     try {
-      const maps = typeof window !== 'undefined' && window.__global &&
-        window.__global.contextFrameMaps;
-      if (!maps || typeof maps.forEach !== 'function') return detail;
-      maps.forEach((frame) => {
-        if (!frame) return;
+      for (const frame of sdk.contextFrames()) {
         try {
-          const win = frame.iframe && frame.iframe.contentWindow;
-          if (frame.name === 'app' && win) {
+          const win = frame.window;
+          if (frame.name === sdk.APP_FRAME && win) {
             // The generated app code must be evaluated before a route can
             // create a page in the logic layer.
             detail.app = typeof win.getApp === 'function' && !!win.getApp();
           }
-          if (frame.name !== 'app_sub_render' || !win) return;
+          if (frame.name !== sdk.RENDER_FRAME || !win) continue;
           detail.found = true;
-          if (frame._ready === true) detail.frameReady = true;
-          detail.engine = !!win.__skylineEngine__;
+          if (frame.ready) detail.frameReady = true;
+          const engine = sdk.skylineEngine(win);
+          detail.engine = !!engine;
           detail.bridge = !!win.WeixinJSBridge;
           // SkylineGlobal is injected by the onSkylineGlobalReady replay,
           // which happens after the frame's engine exists.  Requiring it
           // ensures the route pipeline is subscribed before the route runs.
           detail.global = !!win.SkylineGlobal;
-          if (win.__skylineEngine__) {
+          if (engine) {
             try {
-              const runtime = win.__skylineEngine__.getRuntime();
+              const runtime = engine.getRuntime();
               const windows = runtime && runtime.allWindows;
               const count = windows && (windows.size !== undefined
                 ? windows.size
@@ -54,7 +50,7 @@ function installShell(ctx) {
         } catch (error) {
           log.swallow('renderContext.frame', error);
         }
-      });
+      }
     } catch (error) {
       log.swallow('renderContext.frames', error);
     }
@@ -106,16 +102,14 @@ function installShell(ctx) {
 
   function installCreateWindowResponseGate() {
     try {
-      const hasWindow = typeof window !== 'undefined';
-      const pageGlobal = hasWindow ? (window.__global__ || window.__global) : null;
-      const messager = pageGlobal && pageGlobal.__messager__;
+      const messager = sdk.messager();
       if (!messager || typeof messager.send !== 'function' || messager.__skylineGate) {
         return false;
       }
       const originalSend = messager.send;
       messager.send = function (...args) {
         const data = args[2];
-        if (data && data.command === SKYLINE_CREATE_WINDOW_RESPONSE) {
+        if (data && data.command === sdk.CREATE_WINDOW_RESPONSE) {
           const windowId = data.data && data.data.windowId;
           state.heldWindowResponses.push({
             windowId,
@@ -157,22 +151,9 @@ function installShell(ctx) {
   // page.  The route is replayed through the SDK rather than faking ops.
   function appFrameWindow() {
     try {
-      const maps = typeof window !== 'undefined' && window.__global &&
-        window.__global.contextFrameMaps;
-      let app = null;
-      if (maps && typeof maps.forEach === 'function') {
-        maps.forEach((frame) => {
-          if (frame && frame.name === 'app' && frame.iframe) {
-            try {
-              app = frame.iframe.contentWindow;
-            } catch (error) {
-              log.swallow('launch.appFrame', error);
-            }
-          }
-        });
-      }
-      return app;
-    } catch (_error) {
+      return sdk.frameWindow(sdk.APP_FRAME);
+    } catch (error) {
+      log.swallow('launch.appFrame', error);
       return null;
     }
   }
@@ -184,7 +165,7 @@ function installShell(ctx) {
   // appservice bridge, which creates the page before routeDone is sent.
   function triggerBridgeEvent(win, eventName, data, webviewId) {
     try {
-      const pageGlobal = win && (win.__global || win.__global__);
+      const pageGlobal = sdk.pageGlobalOf(win);
       const bridge = pageGlobal && pageGlobal.WeixinJSBridge;
       if (bridge && typeof bridge.__triggerOnEvent === 'function') {
         bridge.__triggerOnEvent(eventName, data, webviewId);
@@ -197,13 +178,6 @@ function installShell(ctx) {
   }
 
   function replayAppLaunchRoute(windowId, pageId) {
-    const pageGlobal = typeof window !== 'undefined'
-      ? (window.__global || window.__global__)
-      : null;
-    if (!pageGlobal ||
-        typeof pageGlobal.getInstanceWindow !== 'function') {
-      return Promise.resolve(false);
-    }
     let path = '';
     let query = {};
     let scene = 1001;
@@ -237,7 +211,9 @@ function installShell(ctx) {
     // it fans it out to the app/render sub-contexts just like the DevTools
     // broadcast did.  Triggering the sub-contexts directly creates duplicate
     // pages (`appLaunch with an already exist webviewId`).
-    return Promise.resolve(pageGlobal.getInstanceWindow()).then((win) => {
+    const instance = sdk.instanceWindow();
+    if (!instance) return Promise.resolve(false);
+    return instance.then((win) => {
       // The original route may have been delivered while the instance window
       // promise settled; re-check before replaying to avoid duplicate pages.
       if (hasLaunchPage()) return false;
@@ -391,12 +367,7 @@ function installShell(ctx) {
   const FRAME_PUMP_INTERVAL_MS = 8;
   const FRAME_PUMP_IDLE_MS = 250;
   function framePumpEligible() {
-    try {
-      return typeof window !== 'undefined' && !!window.__global &&
-        !!window.__global.contextFrameMaps;
-    } catch (_error) {
-      return false;
-    }
+    return sdk.contextFrameMaps() !== null;
   }
   function replayRasterizedFrames(now) {
     let active = false;

@@ -1,5 +1,5 @@
 function installTail(ctx) {
-  const { api, scheduler, events, log } = ctx;
+  const { api, scheduler, events, sdk, log } = ctx;
 
   // The worklet UI module has to reach every realm the SDK runs worklets in,
   // and the frames appear while windows and pages are created.  Retry the
@@ -9,6 +9,10 @@ function installTail(ctx) {
   events.on('window-created', restartWorkletModules);
   events.on('page-context-created', restartWorkletModules);
   restartWorkletModules();
+
+  // The render frame has loaded the base library by the time it creates a
+  // page context: check its version then (ctx.sdk warns once if unverified).
+  events.on('page-context-created', () => sdk.probe());
 
   const gateInstalled = api.installCreateWindowResponseGate();
   log.info(`createWindow response gate installed=${gateInstalled}`);

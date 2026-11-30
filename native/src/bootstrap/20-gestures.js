@@ -1,5 +1,5 @@
 function installGestures(ctx) {
-  const { state, api, log } = ctx;
+  const { state, api, sdk, log } = ctx;
   const {
     gestureHandlers, gestureHandlersByNode, workletEventHandlers,
     attachedRoots, appBarRoots,
@@ -148,8 +148,7 @@ function installGestures(ctx) {
     const worklet = gestureWorklet('onGestureHandlerEvent', entry);
     if (typeof worklet !== 'function') return;
     try {
-      worklet.call(worklet._closure || undefined,
-                   gesturePayload(entry, state, x, y, dx, dy, vx, vy));
+      sdk.callWorklet(worklet, gesturePayload(entry, state, x, y, dx, dy, vx, vy));
     } catch (error) {
       log.info(`gesture worklet failed: ${error && error.message}`);
     }
@@ -159,9 +158,8 @@ function installGestures(ctx) {
     const worklet = gestureWorklet('shouldResponseOnMove', entry);
     if (typeof worklet !== 'function') return true;
     try {
-      return !!worklet.call(worklet._closure || undefined,
-                            gesturePayload(entry, GESTURE_STATE_ACTIVE,
-                                           x, y, dx, dy, 0, 0));
+      return !!sdk.callWorklet(worklet, gesturePayload(entry, GESTURE_STATE_ACTIVE,
+                                                      x, y, dx, dy, 0, 0));
     } catch (_error) {
       return true;
     }
@@ -242,7 +240,7 @@ function installGestures(ctx) {
       const accept = gestureWorklet('shouldAcceptGesture', entry);
       if (typeof accept === 'function') {
         try {
-          if (!accept.call(accept._closure || undefined)) {
+          if (!sdk.callWorklet(accept)) {
             entry.cancelled = true;
             return;
           }

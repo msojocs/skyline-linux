@@ -14,6 +14,8 @@
 //   scheduler createFramePump(): the one on-demand pump for recurring work
 //            (frame replay, live flush, mappers, animation frames, retries)
 //   events   createEventBus(): lifecycle events between the parts
+//   sdk      createSdkCompat(): the DevTools / base library internals the
+//            bridge relies on, and the base library version probe
 function runSkylineBootstrap(native) {
   if (!native) throw new Error('native Skyline bridge is missing');
   const ctx = createBootstrapContext(native);
@@ -41,6 +43,7 @@ function createBootstrapContext(native) {
     log,
     scheduler: createFramePump(log),
     events: createEventBus(log),
+    sdk: createSdkCompat(log),
     state: createBootstrapState(),
     shell: { callbacks: Object.create(null) },
     api,

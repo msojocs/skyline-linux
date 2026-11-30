@@ -1,5 +1,5 @@
 function installBridgeElement(ctx) {
-  const { native, state, api, log } = ctx;
+  const { native, state, api, sdk, log } = ctx;
   const {
     workletMappers, scrollEventCallbacks, scrollStartEventCallbacks,
     scrollEndEventCallbacks, swiperScrollEventCallbacks, scrollOffsets,
@@ -523,10 +523,11 @@ function installBridgeElement(ctx) {
       const thresholds = opts.thresholds || [0];
       let rootId = 0;
       if (opts.root && typeof opts.root === 'object') {
+        const backend = sdk.backendElementOf(opts.root);
         if (typeof opts.root.viewTag === 'number') {
           rootId = opts.root.viewTag;
-        } else if (opts.root.$$ && typeof opts.root.$$.viewTag === 'number') {
-          rootId = opts.root.$$.viewTag;
+        } else if (backend && typeof backend.viewTag === 'number') {
+          rootId = backend.viewTag;
         }
       } else if (typeof opts.root === 'number') {
         rootId = opts.root;

@@ -3,6 +3,7 @@ state.js
 log.js
 frame-pump.js
 events.js
+sdk-compat.js
 debug.js
 00-shell.js
 10-shell-prototype.js

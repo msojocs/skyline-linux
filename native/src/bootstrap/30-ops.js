@@ -1,5 +1,5 @@
 function installOps(ctx) {
-  const { state } = ctx;
+  const { state, sdk } = ctx;
 
 
   function bridgeId(value) {
@@ -183,8 +183,7 @@ function installOps(ctx) {
   function loadStyleSheetText(path) {
     if (typeof path !== 'string' || path.startsWith('wxlibfile://')) return null;
     try {
-      const pageGlobal = (typeof window !== 'undefined' &&
-        (window.__global || window.__global__)) || null;
+      const pageGlobal = sdk.pageGlobal();
       const Xhr = pageGlobal && pageGlobal.XMLHttpRequest;
       if (typeof Xhr !== 'function') return null;
       const xhr = new Xhr();
