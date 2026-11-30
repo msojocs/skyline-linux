@@ -715,6 +715,81 @@ debug host 上用 ASan 运行 ops 测试，不出现新报告。
 验收：所有子步骤保持 golden 逐字节一致；直接调用 `FindCallback` 的地方不超过 5 处；
 runtime 中没有超过 1000 行的手写文件；core 单测在 CI 中运行。
 
+**状态（2026-11-30）：已完成，个别条目有调整。**
+
+- FFI 生成：`tools/gen-ffi.js`（`npm run ffi:gen` / `ffi:check`）从
+  `spec/kernel-symbols.json` 生成 `ffi/skyline_ffi_callbacks.hh`（375 个注册回调的
+  签名、哈希与类型化的 `RuntimeCallbacks`）和 `ffi/skyline_ffi_exports.hh`（73 个
+  lookup 符号的签名检查，Float/Double、Int32/IntPtr 写错时编译失败）。`FfiTable`
+  改为哈希表，删除手写的 116 个 typedef 与 143 个哈希常量，直接调用 `FindCallback`
+  只剩 `NotifyFlutterReady` 一处。生成时发现 4 个 builder 浮点更新回调一直按 double
+  传参（挂载后修改 `main-axis-gap` 等不生效），先在 `overrides.json` 中保留旧行为，
+  再单独提交修复并加用例；`LoadResourceAsync` 的 `callback_id` 改为 `intptr_t`。
+  `test/ffi.test.js` 检查生成文件最新、`FindCallback` 调用不超过 5 处。
+- 枚举与 ID：`CssPosition`、`WhiteSpace` 改为 enum class；
+  `internal/skyline_runtime_dart_enums.hh` 按 package:skyline 的声明顺序镜像
+  `WidgetType`、`ScrollViewType`、`GridViewType`、`GridBuilderType`（分别映射）与
+  `RouteOpenType`，`pending_open_type` 改为 `std::optional`（原先用 0 表示未设置，
+  与 `kAppLaunch` 冲突）；节点地址与请求 ID 基址收进
+  `internal/skyline_runtime_id_ranges.hh`。
+- 属性规范化：属性名进入节点时经 `CanonicalAttrName` 转为 kebab-case 并映射别名
+  （`url` / `imageUrl` / `image` / `path` → `src`、`role` → `aria-role` 等），读取
+  收进 `AttributeMap`。同一属性的多种拼写由“按固定顺序取第一个”改为“最后写入的
+  生效”，现有夹具不受影响。
+- 演示代码：生产路径依赖的函数迁出后，演示页移入 `runtime/demo/`（sources.txt 的
+  `[demo]` 段），只编入 debug 引擎（`SKYLINE_RUNTIME_DEMO`）；其他构建的
+  `YogaCalculateLayout` 是空实现，设置 `SKYLINE_STUB_PAGE` 只会告警。release AOT
+  冒烟测试本来就用 ops 夹具，不受影响。
+- 回放会话：`session/ops_session.cc` 的 `OpsSession::ApplyBatch(ops, BatchOrigin)`
+  取代三份平行的循环，attach 延后物化、portal 提升与 fragment 展平只实现一次。与计划
+  的差异：来源之间仍有 3 处差异，集中在 `BatchPolicy` 中逐条注明（只有录制 updates
+  批次同步 builder，只有实时批次在创建路由后更新页面，只有录制首批在 attach 失败时
+  重试物化）；其余差异统一为实时路径的行为。
+- 数据模型：`AppNode` → `DomNode`、`OpPage` → `PageState`。Dart 句柄
+  （`NodeHandles`，析构时删除持久句柄）、图片、输入、builder 状态、动画覆盖层
+  （稀疏表）、回调目标与 IntersectionObserver 注册都改为 `PageState` 持有的旁路表，
+  `DomNode` 只含 DOM 数据、解析后的样式与布局盒；跨线程读取的节点矩形快照移到
+  `RuntimeState`。与计划的差异：`previous_style` 没有改为只在定向更新期间存在，
+  因为定向更新与 transition 都以上次物化的样式为起点，基线必须跨批次保留，现在是
+  `StyleBaseline` 旁路表；节点在页面存续期间仍不释放（原有行为）。
+- core 静态库：`native/runtime/core/`（`[core]` 段）包含 DOM 操作、CSS 解析、选择器
+  与级联、文本度量、盒模型与布局，不依赖 Dart / Flutter；运行时经 `DomOpObserver`
+  维护旁路表，图片固有尺寸经 `SetImageSizeProvider` 注入。CMake 新增 `skyline_core`、
+  `skyline_core_tests`（doctest，121 个用例）与 `skyline_layout_cli`；
+  `npm run test:core` 在 release.yml 中运行，`layout-cli.test.js` 要求 CLI 输出的
+  布局按顺序出现在 golden 中（3 个依赖物化的夹具单列原因）。
+  `known_divergences_test.cc` 以 `should_fail` 记录与 CSS 不符、但 golden 依赖的
+  现状（`#RRGGBBAA`、`env()` 回退值、`calc` 中百分比与 px 混用、`flex: 1 30%`、
+  负 margin、拉伸块忽略 `max-width`、relative 偏移、伪元素 / 伪类、`:not()`），
+  重构中不修。3.9 第 1 条（嵌套 `@media` / `@supports` 丢失样式作用域）单独提交修复
+  并附单测。
+- 拆分巨型函数（各步 golden、`test:ops`、L5 不变）：
+  - `ApplyDeclaration`：511 行的 if/else 链改为 `{name → handler}` 表，按 box /
+    flex / text / visual / transform / animation 分文件；与旧实现对 13.4 万条声明
+    比对 `AppStyle` 字节，无差异。
+  - `LayoutNode` / `MeasureNode`：拆为 flex、inline 行盒、grid、absolute / fixed
+    子算法，公共的盒模型计算收进 `core/box`（最长函数 671 → 98 行）；对 4000 个随机
+    夹具按十六进制浮点比对节点矩形，无差异。与计划的差异：sticky 仍在流中处理，
+    没有单独的子算法。
+  - `BuildWidget`：`kWidgetBuilders` 注册表按原顺序匹配（976 → 17 行）；装饰器链
+    是函数 `DecorateContent`（WrapVisualStyle → Hero → Snapshot → Semantics），
+    没有做成表。
+  - `ApplyTargetedUpdates`：样式 diff → `TargetedUpdate` 变更集 → 各 updater
+    （371 → 67 行）。
+  - `ApplyOperation`：tree / attr / style 由 core 的 `ApplyDomOperation` 处理，其余
+    依次交给 input / widget / route / automation 族，不认识 kind 时返回 false
+    （340 → 25 行）；scroll 归在 widget 族。
+  - 另外拆分了演示 JSON 页（`demo_json_page.cc`）与 `SyncAppServiceBuilders`
+    （213 → 22 行）。
+- 度量：runtime 中最长的手写函数为 187 行（`ApplyDomOperation`），最大的手写文件为
+  882 行（`appservice_image.cc`），超过 1000 行的只有生成的
+  `ffi/skyline_ffi_callbacks.hh`；`test/runtime-manifest.test.js` 检查手写文件不超过
+  1000 行。直接调用 `FindCallback` 的位置为 1 处。
+- 验证（两种模式重新嵌入运行时后）：`npm test` 共 418 个用例，394 pass、0 fail、
+  24 skip；`test:ops` 115/115；`test:core` 63/63（doctest 121 个用例）；
+  `test:l5` 4/4（3 个已知差异夹具照旧跳过）；`test:native` 53 pass、10 skip。
+  `build-deps` 仍需重新发布（运行时源码在 P4 中再次变化）。
+
 ### P5 Bootstrap JS 模块化（5–8 人日，可与 P4 并行）
 
 任务：
