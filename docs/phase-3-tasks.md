@@ -1,5 +1,11 @@
 # 阶段 3 任务清单
 
+> **已冻结（2026-11-30）**：本文是阶段 3 的历史记录，不再更新。之后的待办在
+> [roadmap.md](roadmap.md) 跟踪，进展记录在 [CHANGELOG.md](CHANGELOG.md)；文中的
+> 测试数量是当时的快照，当前结果以 CI 摘要与本地运行输出为准。部分路径已变化：
+> `tools/win-oracle-app/` 与 `tools/l5-win-app/` 合并为 `tools/win-host/`，
+> Windows L5 基线改为 `spec/l5/win32/*.png` + `spec/l5-baseline.win32.json` 索引。
+>
 > 最后更新：2026-11-22
 > 分支：`feature/phase3-gesture-list-image-channels`
 > 进度格式：**x / y** = 已完成任务 / 总任务
@@ -266,13 +272,14 @@
     自动化快照与内存 API）：无剩余行为候选。
   - 回归：`test:ops` 70/70（含 2 个 pointer-events 探针）；顺带把
     “移除背景” 用例的 200ms 更新改为 600ms，消除初始物化竞态。
-- [ ] **D4** 真实页面 ops 录制与整页差分
+- [ ] **D4** 真实页面 ops 录制与整页差分（移至 [roadmap.md](roadmap.md)）
   - Linux DevTools 与 Windows 原版使用同一份官方 renderer bundle；把 Linux
     侧 `applyPageOps` 的真实 ops 录下来，喂给 Wine 官方引擎与 Linux 引擎，
     对 `awesome-skyline/examples` 做整页像素/树结构对比。
-- [ ] **D5** 把 `npm run gaps` 纳入基线
-  - 固定报告格式，加入 CI：或提交 `docs/conformance-gaps.md` 基线，
-    在契约/L5 结果变化时显式更新。
+- [x] **D5** 把 `npm run gaps` 纳入基线（2026-11-30）
+  - `docs/conformance-gaps.md` 入库，`npm test` 校验与引擎无关的章节，
+    `npm run gaps:check` 校验全部章节，CI 以 `--no-l5 --check` 运行；结果有意
+    变化时用 `npm run gaps:update` 更新。
 - [x] **D6** 修复 D2 探针确认的 CSS/布局差异
   - `aspect-ratio`：解析 `auto`/`n`/`n / m`，在确定轴上推导另一轴（含
     border-box/content-box、min/max 与 flex stretch 语义）。L5 探针现与官方
@@ -466,6 +473,8 @@
 
 ## 测试基线（x / y）
 
+2026-11-22 的快照，不再更新。
+
 | 套件 | 结果 | 说明 |
 | --- | ---: | --- |
 | `npm test` | **177 / 201** | 24 skipped，0 fail |
@@ -475,8 +484,5 @@
 
 ## 维护方式
 
-1. 完成任务后把对应 `[ ]` 改为 `[x]`。
-2. 同步更新该分组的 `x / y`、顶部“核心/长尾/全部”计数与总览表。
-3. 新增任务时分配下一个编号（`A#`/`B#`/`C#`），并更新总数。
-4. 若任务被外部条件阻塞，保留 `[ ]` 并标注 `blocked`，不要计入已完成。
-5. 每次阶段提交后在“最后更新”写入日期，测试基线按最新 `npm test` 结果更新。
+本文已冻结，不再勾选或新增任务。新任务写入 [roadmap.md](roadmap.md)，完成后记入
+[CHANGELOG.md](CHANGELOG.md)。
