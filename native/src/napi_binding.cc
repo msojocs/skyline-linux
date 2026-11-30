@@ -42,6 +42,7 @@ napi_value Dispatch(napi_env env, napi_callback_info info) {
   } catch (const std::exception& error) {
     bool pending = false;
     if (napi_is_exception_pending(env, &pending) != napi_ok || !pending) {
+      // If even this fails the env is unusable and the call returns undefined.
       napi_throw_error(env, nullptr, error.what());
     }
     return nullptr;
@@ -99,7 +100,10 @@ std::string Args::String(size_t index) const {
   }
   std::string result(length, '\0');
   size_t copied = 0;
-  napi_get_value_string_utf8(env_, value, result.data(), length + 1, &copied);
+  if (napi_get_value_string_utf8(env_, value, result.data(), length + 1,
+                                 &copied) != napi_ok) {
+    return {};
+  }
   result.resize(copied);
   return result;
 }
@@ -194,8 +198,10 @@ std::string ToString(napi_env env, napi_value value) {
   }
   std::vector<char> buffer(length + 1, '\0');
   size_t copied = 0;
-  napi_get_value_string_utf8(env, string_value, buffer.data(), buffer.size(),
-                             &copied);
+  if (napi_get_value_string_utf8(env, string_value, buffer.data(),
+                                 buffer.size(), &copied) != napi_ok) {
+    return {};
+  }
   return std::string(buffer.data(), copied);
 }
 

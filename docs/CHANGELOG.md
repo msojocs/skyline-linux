@@ -42,6 +42,8 @@
   sticky sliver 计算，没有可拆出的算法。
 - widget 装饰链改为 `kWidgetDecorators` 表，包装函数签名统一，回调从传入的
   `RuntimeCallbacks` 读取。
+- addon 的 napi 返回值逐个审查：补齐字符串、`createWindow` 参数与阈值数组读取的
+  检查；bootstrap 失败时先清除异常再删除 `__skylineNative`（原先必然删除失败）。
 
 ## 2026-11-28
 

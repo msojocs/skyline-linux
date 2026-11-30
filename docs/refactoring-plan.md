@@ -39,8 +39,17 @@ P0–P6 已于 2026-11-27 至 2026-11-30 在分支 `refactor/stabilize` 上完�
 
 - [ ] **ASan**：没有用 ASan 运行过 ops 测试。引擎本身没有插桩，只能覆盖宿主与
       addon 代码。
-- [ ] **napi 返回值**：addon 中 napi 调用的返回值只在 helper 中统一检查，没有逐个
-      调用审查。
+- [x] **napi 返回值**：逐个审查了 `native/src` 的 napi 调用。
+      - 补上检查：`Args::String` / `ToString` 第二次读取字符串、`createWindow` 参数的
+        数字与布尔读取、`addIntersectionObserver` 的阈值数组长度。
+      - 修正：bootstrap 脚本抛错时，删除 `globalThis.__skylineNative` 原先排在清除
+        异常之前，必然失败；改为先取出异常再删除，删除失败记 warning。
+      - 有意忽略并加注释的：`napi_unref_threadsafe_function` 只会因参数非法失败；
+        `napi_release_threadsafe_function` 只在函数已关闭时失败，此时无需释放；
+        `CallJs` 中回调抛出的异常保持 pending，由 Node 报告；`Dispatch` 与模块入口的
+        `napi_throw_error` 是最后的出错路径。
+      - `native/shared-memory` 用 node-addon-api 的 C++ 异常模式，每个调用都检查
+        状态并抛出，不在审查范围内。
 
 ## Bootstrap
 

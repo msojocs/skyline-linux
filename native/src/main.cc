@@ -304,8 +304,7 @@ skyline::CreateWindowArgs ParseCreateWindow(napi_env env, napi_value array) {
   };
   auto number = [env](napi_value value) {
     double result = 0.0;
-    napi_get_value_double(env, value, &result);
-    return result;
+    return napi_get_value_double(env, value, &result) == napi_ok ? result : 0.0;
   };
   skyline::CreateWindowArgs args;
   if (is(items[0], napi_number)) args.window_id = number(items[0]);
@@ -315,9 +314,9 @@ skyline::CreateWindowArgs ParseCreateWindow(napi_env env, napi_value array) {
   if (is(items[2], napi_number)) args.width = number(items[2]);
   if (is(items[3], napi_number)) args.height = number(items[3]);
   if (is(items[4], napi_number)) args.device_pixel_ratio = number(items[4]);
-  if (is(items[5], napi_boolean)) {
-    bool hide = false;
-    napi_get_value_bool(env, items[5], &hide);
+  bool hide = false;
+  if (is(items[5], napi_boolean) &&
+      napi_get_value_bool(env, items[5], &hide) == napi_ok) {
     args.hide_window = hide;
   }
   if (is(items[7], napi_string)) {
@@ -605,10 +604,9 @@ napi_value AddIntersectionObserver(const Args& args) {
   std::vector<double> thresholds;
   napi_value list = args[8];
   bool is_array = false;
+  uint32_t length = 0;
   if (list != nullptr && napi_is_array(env, list, &is_array) == napi_ok &&
-      is_array) {
-    uint32_t length = 0;
-    napi_get_array_length(env, list, &length);
+      is_array && napi_get_array_length(env, list, &length) == napi_ok) {
     for (uint32_t i = 0; i < length; i++) {
       napi_value item = nullptr;
       double value = 0.0;
@@ -887,25 +885,31 @@ napi_value Init(napi_env env) {
   napi_value ignored = nullptr;
   const napi_status status = napi_run_script(env, script, &ignored);
 
+  // Take the script's exception first: deleting a property fails while one is
+  // pending.
+  std::string failure;
+  if (status != napi_ok) {
+    napi_value exception = nullptr;
+    if (napi_get_and_clear_last_exception(env, &exception) == napi_ok &&
+        exception != nullptr) {
+      failure = skyline::napi::ToString(env, exception);
+    }
+    if (failure.empty()) {
+      failure = "status " + std::to_string(static_cast<int>(status));
+    }
+  }
+
   napi_value key = nullptr;
   bool deleted = false;
-  if (napi_create_string_utf8(env, "__skylineNative", NAPI_AUTO_LENGTH,
-                              &key) == napi_ok) {
-    napi_delete_property(env, global, key, &deleted);
+  if (napi_create_string_utf8(env, "__skylineNative", NAPI_AUTO_LENGTH, &key) !=
+          napi_ok ||
+      napi_delete_property(env, global, key, &deleted) != napi_ok || !deleted) {
+    SKY_LOG(kWarning, kLog, "could not remove globalThis.__skylineNative");
   }
 
   if (status != napi_ok) {
-    napi_value exception = nullptr;
-    std::string message;
-    if (napi_get_and_clear_last_exception(env, &exception) == napi_ok &&
-        exception != nullptr) {
-      message = skyline::napi::ToString(env, exception);
-    }
-    if (message.empty()) {
-      message = "status " + std::to_string(static_cast<int>(status));
-    }
     // Surface the cause to require() instead of an empty module.
-    throw Error("skyline.node bootstrap failed: " + message);
+    throw Error("skyline.node bootstrap failed: " + failure);
   }
   SKY_LOG(kInfo, kLog, "init ok");
 
@@ -922,6 +926,7 @@ NAPI_MODULE_INIT() {
     SKY_LOG(kError, kLog, "init failed: %s", error.what());
     bool pending = false;
     if (napi_is_exception_pending(env, &pending) != napi_ok || !pending) {
+      // If even this fails the env is unusable; the error is already logged.
       napi_throw_error(env, nullptr, error.what());
     }
     return nullptr;

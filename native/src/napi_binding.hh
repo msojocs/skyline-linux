@@ -126,6 +126,7 @@ class ThreadsafeSink {
       throw Error(std::string("Unable to create ") + description_ +
                   " callback");
     }
+    // Only fails for invalid arguments, which the create call just ruled out.
     if (!keep_loop_alive_) napi_unref_threadsafe_function(env, tsfn);
     napi_threadsafe_function previous = nullptr;
     {
@@ -133,6 +134,8 @@ class ThreadsafeSink {
       previous = tsfn_;
       tsfn_ = tsfn;
     }
+    // Release fails only for a function that is already closing; then there is
+    // nothing left to release.
     if (previous != nullptr) {
       napi_release_threadsafe_function(previous, napi_tsfn_release);
     }
@@ -161,6 +164,7 @@ class ThreadsafeSink {
       tsfn = tsfn_;
       tsfn_ = nullptr;
     }
+    // As in Install(): a failure means the function is already closing.
     if (tsfn != nullptr) napi_release_threadsafe_function(tsfn, mode);
   }
 
@@ -174,6 +178,9 @@ class ThreadsafeSink {
       napi_value argument = ToJs(env, *event);
       napi_value undefined = Undefined(env);
       napi_value result = nullptr;
+      // A callback that throws leaves its exception pending; Node reports it
+      // when CallJs returns (as an uncaught exception or a DEP0168 warning),
+      // so the status adds nothing here.
       napi_call_function(env, undefined, callback, 1, &argument, &result);
     } catch (const std::exception&) {
       // Building the argument failed; drop the event.
