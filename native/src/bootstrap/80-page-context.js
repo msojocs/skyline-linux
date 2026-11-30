@@ -1,5 +1,5 @@
 function installPageContext(ctx) {
-  const { native, state, api } = ctx;
+  const { native, state, api, log } = ctx;
   const {
     compiledStyleSheets, liveContexts, attachedRoots, appBarRoots,
     attachedRootStack, detachedPortals,
@@ -33,9 +33,7 @@ function installPageContext(ctx) {
       this.clientHeight = size ? size.height : 0;
       this.ops.push({ op: 'createContext', id, windowId,
                       flags: this.featureFlags });
-      if (typeof native.log === 'function') {
-        native.log(`PageContext(${id}) window=${windowId}`);
-      }
+      log.info(`PageContext(${id}) window=${windowId}`);
     }
     createElement(tag, name) {
       const node = new api.BridgeElement(tag, name, this.ops, this.windowId);
@@ -48,10 +46,8 @@ function installPageContext(ctx) {
           detachedPortals.set(this.windowId, portals);
         }
         portals.push(node);
-        if (typeof native.log === 'function') {
-          native.log(`tracked detached portal ${name} window=${this.windowId} ` +
-            `id=${node.viewTag} count=${portals.length}`);
-        }
+        log.info(`tracked detached portal ${name} window=${this.windowId} ` +
+          `id=${node.viewTag} count=${portals.length}`);
       }
       return node;
     }
@@ -78,10 +74,8 @@ function installPageContext(ctx) {
     }
     appendCompiledStyleSheet(scopeId, compiled) {
       const css = compiledStyleSheets.get(compiled);
-      if (typeof native.log === 'function') {
-        native.log(`compiledStyleSheet scope=${scopeId} id=${compiled} ` +
-          `css=${css ? css.length : 'none'}`);
-      }
+      log.info(`compiledStyleSheet scope=${scopeId} id=${compiled} ` +
+        `css=${css ? css.length : 'none'}`);
       if (css) {
         // The native replay consumes plain CSS; `index` is currently unused by
         // the runtime but kept for the recorded fixture schema.
@@ -93,8 +87,8 @@ function installPageContext(ctx) {
       for (const sheet of list || []) {
         if (sheet && sheet.path) paths.push(sheet.path);
       }
-      if (paths.length && typeof native.log === 'function') {
-        native.log(`compiledStyleSheets ${paths.slice(0, 4).join(',')}${paths.length > 4 ? ',...' : ''}`);
+      if (paths.length) {
+        log.info(`compiledStyleSheets ${paths.slice(0, 4).join(',')}${paths.length > 4 ? ',...' : ''}`);
       }
     }
     clearStylesheets() {}
@@ -174,7 +168,9 @@ function installPageContext(ctx) {
         const list = Array.isArray(texts) ? texts : [];
         try {
           callback(list.map(() => 0));
-        } catch (_error) {}
+        } catch (error) {
+          log.swallow('page.measureText', error);
+        }
       }
     }
     flush() {
@@ -205,20 +201,22 @@ function installPageContext(ctx) {
       try {
         payload = api.serializeOps(this.ops);
       } catch (error) {
-        if (typeof native.log === 'function') {
-          native.log(`PageContext.flush serialize failed window=${this.windowId} ops=${count} error=${error && error.message}`);
-        }
+        log.warn(`PageContext.flush serialize failed window=${this.windowId} ops=${count} error=${error && error.message}`);
         this.flushing = false;
         return;
       }
       this.ops.length = 0;
-      if (typeof native.log === 'function') {
-        native.log(`PageContext.flush window=${this.windowId} ops=${count} kinds=${kinds}`);
-      }
+      log.info(`PageContext.flush window=${this.windowId} ops=${count} kinds=${kinds}`);
       try {
         if (typeof native.applyPageOps === 'function') {
           native.applyPageOps(this.windowId, payload);
         }
+      } catch (error) {
+        // The caller decides whether to rethrow into the SDK; the failure is
+        // reported here so a dropped batch is never silent.
+        log.warn(`PageContext.flush applyPageOps failed window=${this.windowId} ` +
+          `ops=${count} kinds=${kinds}: ${error && error.message}`);
+        throw error;
       } finally {
         this.flushing = false;
       }

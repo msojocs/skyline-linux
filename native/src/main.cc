@@ -769,8 +769,21 @@ napi_value DebugInfo(const Args& args) {
   return object;
 }
 
+// log(message[, level]): the bootstrap's ctx.log passes "debug", "warning" or
+// "error"; anything else (including no level) logs at info.
 napi_value LogFromJs(const Args& args) {
-  SKY_LOG(kInfo, kLog, "js: %s", args.String(0).c_str());
+  const std::string level = args.String(1);
+  auto severity = skyline::log::Level::kInfo;
+  if (level == "debug") {
+    severity = skyline::log::Level::kDebug;
+  } else if (level == "warning") {
+    severity = skyline::log::Level::kWarning;
+  } else if (level == "error") {
+    severity = skyline::log::Level::kError;
+  }
+  if (skyline::log::Enabled(severity)) {
+    skyline::log::Write(severity, kLog, "js: %s", args.String(0).c_str());
+  }
   return nullptr;
 }
 

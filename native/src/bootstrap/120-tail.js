@@ -1,5 +1,5 @@
 function installTail(ctx) {
-  const { native, state, api } = ctx;
+  const { state, api, log } = ctx;
   const { liveContexts } = state;
 
   // The official PageContext applies each mutation immediately; our bridge
@@ -11,7 +11,9 @@ function installTail(ctx) {
       if (context.rendered && context.ops.length > 0) {
         try {
           context.flush();
-        } catch (_error) {}
+        } catch (error) {
+          log.swallow('liveFlush', error);
+        }
       }
     }
   }, 16);
@@ -27,9 +29,7 @@ function installTail(ctx) {
   }, 20000);
 
   const gateInstalled = api.installCreateWindowResponseGate();
-  if (typeof native.log === 'function') {
-    native.log(`createWindow response gate installed=${gateInstalled}`);
-  }
+  log.info(`createWindow response gate installed=${gateInstalled}`);
   // Electron loads native modules through the preload/native bridge; the
   // DevTools extensions read these globals from the page world, so publish
   // them on window/globalThis as well as the module's own global.

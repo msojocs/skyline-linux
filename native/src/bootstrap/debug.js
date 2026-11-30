@@ -3,7 +3,7 @@
 // getter, so the collections stay live but cannot be replaced from outside;
 // the remaining members are aliases and thin wrappers over the native addon.
 function createSkylineDebug(ctx) {
-  const { native, state, api } = ctx;
+  const { native, state, api, log } = ctx;
   const debug = {};
   for (const name of Object.keys(state)) {
     Object.defineProperty(debug, name, {
@@ -16,6 +16,8 @@ function createSkylineDebug(ctx) {
     resolveWorkletNodes: () => api.workletSelectorNodes,
     rect: () => api.nodeRect,
     hit: () => api.hitTestElement,
+    // Per-category counts of the errors ctx.log.swallow absorbed.
+    swallowed: () => Object.assign({}, log.swallowedCounts),
   };
   for (const name of Object.keys(aliases)) {
     Object.defineProperty(debug, name, { get: aliases[name], enumerable: true });
@@ -59,9 +61,7 @@ function createSkylineDebug(ctx) {
       return undefined;
     },
     scrollTo(windowId, nodeId, top) {
-      if (typeof native.log === 'function') {
-        native.log(`scroll-into-view node=${nodeId} top=${top}`);
-      }
+      log.info(`scroll-into-view node=${nodeId} top=${top}`);
       if (typeof native.scrollNodeTo === 'function') {
         native.scrollNodeTo(windowId, nodeId, top);
       }
@@ -137,7 +137,7 @@ function createSkylineDebug(ctx) {
       return undefined;
     },
     log(message) {
-      if (typeof native.log === 'function') native.log(String(message));
+      log.info(message);
     },
   });
   return Object.freeze(debug);

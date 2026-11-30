@@ -1,5 +1,6 @@
 bootstrap.js
 state.js
+log.js
 debug.js
 00-shell.js
 10-shell-prototype.js

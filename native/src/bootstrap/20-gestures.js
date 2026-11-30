@@ -1,5 +1,5 @@
 function installGestures(ctx) {
-  const { native, state, api } = ctx;
+  const { state, api, log } = ctx;
   const {
     gestureHandlers, gestureHandlersByNode, workletEventHandlers,
     attachedRoots, appBarRoots,
@@ -38,7 +38,9 @@ function installGestures(ctx) {
       try {
         const hit = api.hitTestElement(windowId, appBar, x, y);
         if (hit) return hit;
-      } catch (_error) {}
+      } catch (error) {
+        log.swallow('gesture.appBarHitTest', error);
+      }
     }
     const root = attachedRoots.get(windowId);
     try {
@@ -149,9 +151,7 @@ function installGestures(ctx) {
       worklet.call(worklet._closure || undefined,
                    gesturePayload(entry, state, x, y, dx, dy, vx, vy));
     } catch (error) {
-      if (typeof native.log === 'function') {
-        native.log(`gesture worklet failed: ${error && error.message}`);
-      }
+      log.info(`gesture worklet failed: ${error && error.message}`);
     }
   }
 
@@ -246,7 +246,9 @@ function installGestures(ctx) {
             entry.cancelled = true;
             return;
           }
-        } catch (_error) {}
+        } catch (error) {
+          log.swallow('gesture.shouldAccept', error);
+        }
       }
       entry.active = true;
       emitGesture(entry, GESTURE_STATE_BEGIN, x, y, dx, dy, vx, vy);

@@ -1,5 +1,5 @@
 function installScroll(ctx) {
-  const { native, state } = ctx;
+  const { state, log } = ctx;
   const {
     workletEventHandlers, scrollEventCallbacks, scrollStartEventCallbacks,
     scrollEndEventCallbacks, swiperScrollEventCallbacks, scrollOffsets,
@@ -14,9 +14,7 @@ function installScroll(ctx) {
       try {
         callback(event);
       } catch (error) {
-        if (typeof native.log === 'function') {
-          native.log(`touch callback failed: ${error && error.message}`);
-        }
+        log.info(`touch callback failed: ${error && error.message}`);
       }
     }
   }
@@ -57,9 +55,7 @@ function installScroll(ctx) {
         // thread fallback.
         worklet.call(worklet._closure || undefined, workletEvent);
       } catch (error) {
-        if (typeof native.log === 'function') {
-          native.log(`scroll worklet failed: ${error && error.message}`);
-        }
+        log.info(`scroll worklet failed: ${error && error.message}`);
       }
     }
     const callbacks = isStart ? scrollStartEventCallbacks
@@ -70,9 +66,7 @@ function installScroll(ctx) {
         callback(detail.scrollTop, detail.scrollLeft, detail.scrollWidth,
                  detail.scrollHeight, detail.deltaX, detail.deltaY);
       } catch (error) {
-        if (typeof native.log === 'function') {
-          native.log(`scroll callback failed: ${error && error.message}`);
-        }
+        log.info(`scroll callback failed: ${error && error.message}`);
       }
     }
   }
@@ -125,9 +119,9 @@ function installScroll(ctx) {
       });
       return true;
     } catch (error) {
-      if (state.mirrorEventFailures < 5 && typeof native.log === 'function') {
+      if (state.mirrorEventFailures < 5) {
         state.mirrorEventFailures += 1;
-        native.log(`mirror ${type} event failed: ${error && error.message}`);
+        log.info(`mirror ${type} event failed: ${error && error.message}`);
       }
       return false;
     }
@@ -150,9 +144,7 @@ function installScroll(ctx) {
           try {
             element.changeEventCallback(value, extra);
           } catch (error) {
-            if (typeof native.log === 'function') {
-              native.log(`swiper change callback failed: ${error && error.message}`);
-            }
+            log.info(`swiper change callback failed: ${error && error.message}`);
           }
         }
         const worklet = workletEventHandlers.get(`onChange-${tag}`);
@@ -167,9 +159,7 @@ function installScroll(ctx) {
               timeStamp: Date.now(),
             });
           } catch (error) {
-            if (typeof native.log === 'function') {
-              native.log(`swiper change worklet failed: ${error && error.message}`);
-            }
+            log.info(`swiper change worklet failed: ${error && error.message}`);
           }
         }
         return;
@@ -180,9 +170,7 @@ function installScroll(ctx) {
           try {
             callback(value);
           } catch (error) {
-            if (typeof native.log === 'function') {
-              native.log(`swiper scroll callback failed: ${error && error.message}`);
-            }
+            log.info(`swiper scroll callback failed: ${error && error.message}`);
           }
         }
         const vertical = !!(element && element.attrs &&
@@ -205,9 +193,7 @@ function installScroll(ctx) {
               timeStamp: Date.now(),
             });
           } catch (error) {
-            if (typeof native.log === 'function') {
-              native.log(`swiper ${name} worklet failed: ${error && error.message}`);
-            }
+            log.info(`swiper ${name} worklet failed: ${error && error.message}`);
           }
         }
         return;
@@ -254,9 +240,7 @@ function installScroll(ctx) {
             if (type === 'status') callback(value, extra);
             else callback(value);
           } catch (error) {
-            if (typeof native.log === 'function') {
-              native.log(`refresher ${type} callback failed: ${error && error.message}`);
-            }
+            log.info(`refresher ${type} callback failed: ${error && error.message}`);
           }
         }
         return;

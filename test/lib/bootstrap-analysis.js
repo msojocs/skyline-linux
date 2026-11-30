@@ -9,7 +9,9 @@
 // For every part: its top-level statements, the identifiers it reads from the
 // enclosing scope (other parts' functions or globals), the `api.<name>` and
 // `state.<name>` members it uses, what it passes to `ctx.provide`, and the
-// names it destructures from `ctx`/`state`.  The state and context keys are
+// names it destructures from `ctx`/`state`, and the lines of its empty catch
+// handlers (`catch {}` blocks with no statements and `.catch(() => {})`
+// callbacks).  The state and context keys are
 // read from the object literals createBootstrapState() and
 // createBootstrapContext() return.
 
@@ -138,6 +140,7 @@ function analyzePart(part) {
   const provided = [];
   const destructured = []; // { name, from, line }
   const used = new Set(); // destructured names that are referenced
+  const emptyCatches = [];
 
   // Bindings destructured from `ctx` / `state` (`const { a } = state;`).
   walk.simple(ast, {
@@ -178,6 +181,21 @@ function analyzePart(part) {
     }
   });
 
+  walk.simple(ast, {
+    CatchClause(node) {
+      if (node.body.body.length === 0) emptyCatches.push(node.loc.start.line);
+    },
+    CallExpression(node) {
+      const handler = node.arguments[0];
+      if (node.callee.type === 'MemberExpression' && !node.callee.computed &&
+          node.callee.property.name === 'catch' && handler &&
+          /Function/.test(handler.type) && handler.body.type === 'BlockStatement' &&
+          handler.body.body.length === 0) {
+        emptyCatches.push(node.loc.start.line);
+      }
+    },
+  });
+
   walk.fullAncestor(ast, (node, _st, ancestors) => {
     if (node.type === 'MemberExpression' && !node.computed &&
         node.object.type === 'Identifier') {
@@ -211,6 +229,7 @@ function analyzePart(part) {
     unusedDestructured: destructured
       .filter((d) => !used.has(d.name))
       .map((d) => `${d.name} (from ${d.from}, line ${d.line})`),
+    emptyCatches: emptyCatches.sort((a, b) => a - b),
   };
 }
 

@@ -1,5 +1,5 @@
 function installWorkletBridge(ctx) {
-  const { native, state } = ctx;
+  const { native, state, log } = ctx;
   const {
     workletMappers, bridgeElements, attachedRoots, detachedPortals,
   } = state;
@@ -198,9 +198,7 @@ function installWorkletBridge(ctx) {
     try {
       entry.worklet.call(entry.worklet._closure || undefined, undefined, nodes);
     } catch (error) {
-      if (typeof native.log === 'function') {
-        native.log(`worklet mapper failed: ${error && error.message}`);
-      }
+      log.info(`worklet mapper failed: ${error && error.message}`);
     }
   }
 
@@ -230,7 +228,9 @@ function installWorkletBridge(ctx) {
     for (const input of entry.inputs) {
       try {
         input.removeListener(entry.listener);
-      } catch (_error) {}
+      } catch (error) {
+        log.swallow('worklet.removeListener', error);
+      }
     }
   }
 
@@ -270,7 +270,9 @@ function installWorkletBridge(ctx) {
         return setTimeout(() => {
           try {
             frame(Date.now());
-          } catch (_error) {}
+          } catch (error) {
+            log.swallow('worklet.requestFrame', error);
+          }
         }, 16);
       },
       cancelFrame(windowId, frameId) {
@@ -344,7 +346,9 @@ function installWorkletBridge(ctx) {
           return module.updateAnimationController(windowId, pageId, value);
         };
       }
-    } catch (_error) {}
+    } catch (error) {
+      log.swallow('worklet.uiModule', error);
+    }
   }
 
   function installWorkletUIModules() {
@@ -363,15 +367,19 @@ function installWorkletBridge(ctx) {
           try {
             const win = frame && frame.iframe && frame.iframe.contentWindow;
             if (win) installWorkletUIModule(win);
-          } catch (_error) {}
+          } catch (error) {
+            log.swallow('worklet.uiModule', error);
+          }
         });
       }
       if (pageGlobal && typeof pageGlobal.getInstanceWindow === 'function') {
         Promise.resolve(pageGlobal.getInstanceWindow()).then((win) => {
           installWorkletUIModule(win);
-        }).catch(() => {});
+        }).catch((error) => log.swallow('worklet.uiModule', error));
       }
-    } catch (_error) {}
+    } catch (error) {
+      log.swallow('worklet.uiModule', error);
+    }
   }
 
   ctx.provide({

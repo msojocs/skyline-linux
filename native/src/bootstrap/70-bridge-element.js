@@ -1,5 +1,5 @@
 function installBridgeElement(ctx) {
-  const { native, state, api } = ctx;
+  const { native, state, api, log } = ctx;
   const {
     workletMappers, scrollEventCallbacks, scrollStartEventCallbacks,
     scrollEndEventCallbacks, swiperScrollEventCallbacks, scrollOffsets,
@@ -423,35 +423,23 @@ function installBridgeElement(ctx) {
           Number(opts.offset) || 0, alignment);
         return;
       }
-      if (typeof native.log === 'function') {
-        native.log(`scrollIntoView id=${this.viewTag} target=${targetId} ` +
-          `alignment=${alignment}`);
-      }
+      log.info(`scrollIntoView id=${this.viewTag} target=${targetId} ` +
+        `alignment=${alignment}`);
     }
     scrollIntoViewWithinExtent(...args) {
-      if (typeof native.log === 'function') {
-        native.log(`scrollIntoViewWithinExtent id=${this.viewTag} args=${api.debugArgs(args)}`);
-      }
+      log.info(`scrollIntoViewWithinExtent id=${this.viewTag} args=${api.debugArgs(args)}`);
     }
     scrollIntoViewAlignment(...args) {
-      if (typeof native.log === 'function') {
-        native.log(`scrollIntoViewAlignment id=${this.viewTag} args=${api.debugArgs(args)}`);
-      }
+      log.info(`scrollIntoViewAlignment id=${this.viewTag} args=${api.debugArgs(args)}`);
     }
     scrollIntoViewOffset(...args) {
-      if (typeof native.log === 'function') {
-        native.log(`scrollIntoViewOffset id=${this.viewTag} args=${api.debugArgs(args)}`);
-      }
+      log.info(`scrollIntoViewOffset id=${this.viewTag} args=${api.debugArgs(args)}`);
     }
     scrollWithAnimation(...args) {
-      if (typeof native.log === 'function') {
-        native.log(`scrollWithAnimation id=${this.viewTag} args=${api.debugArgs(args)}`);
-      }
+      log.info(`scrollWithAnimation id=${this.viewTag} args=${api.debugArgs(args)}`);
     }
     holdPosition(...args) {
-      if (typeof native.log === 'function') {
-        native.log(`holdPosition id=${this.viewTag} args=${api.debugArgs(args)}`);
-      }
+      log.info(`holdPosition id=${this.viewTag} args=${api.debugArgs(args)}`);
     }
     requestRefresherRefresh(open = true) {
       if (typeof native.refresherTriggered === 'function') {

@@ -1,5 +1,5 @@
 function installShell(ctx) {
-  const { native, state } = ctx;
+  const { native, state, log } = ctx;
   const { rasterizedCallbacks } = state;
   const shellCallbacks = ctx.shell.callbacks;
 
@@ -47,11 +47,17 @@ function installShell(ctx) {
                 ? windows.size
                 : Object.keys(windows).length);
               detail.window = count > 0;
-            } catch (_error) {}
+            } catch (error) {
+              log.swallow('renderContext.window', error);
+            }
           }
-        } catch (_error) {}
+        } catch (error) {
+          log.swallow('renderContext.frame', error);
+        }
       });
-    } catch (_error) {}
+    } catch (error) {
+      log.swallow('renderContext.frames', error);
+    }
     return detail;
   }
 
@@ -67,16 +73,12 @@ function installShell(ctx) {
     const held = state.heldWindowResponses;
     state.heldWindowResponses = [];
     for (const entry of held) {
-      if (typeof native.log === 'function') {
-        native.log(`release CREATE_WINDOW_RESPONSE window=${entry.windowId} ` +
-          `renderContext=${renderState}`);
-      }
+      log.info(`release CREATE_WINDOW_RESPONSE window=${entry.windowId} ` +
+        `renderContext=${renderState}`);
       try {
         entry.send();
       } catch (error) {
-        if (typeof native.log === 'function') {
-          native.log(`release window response failed: ${error && error.message}`);
-        }
+        log.info(`release window response failed: ${error && error.message}`);
       }
     }
   }
@@ -89,13 +91,11 @@ function installShell(ctx) {
     // replay finishes installing the route pipeline.
     const ticks = renderState === 'ready' ? readyTicks + 1 : 0;
     if ((renderState === 'ready' && ticks >= 12) || waited >= RENDER_CONTEXT_TIMEOUT_MS) {
-      if (typeof native.log === 'function') {
-        const detail = renderContextDetail();
-        native.log(`render context settle: state=${renderState} waited=${waited}ms ` +
-          `frame=${detail.frameReady} engine=${detail.engine} ` +
-          `bridge=${detail.bridge} global=${detail.global} ` +
-          `app=${detail.app} window=${detail.window}`);
-      }
+      const detail = renderContextDetail();
+      log.info(`render context settle: state=${renderState} waited=${waited}ms ` +
+        `frame=${detail.frameReady} engine=${detail.engine} ` +
+        `bridge=${detail.bridge} global=${detail.global} ` +
+        `app=${detail.app} window=${detail.window}`);
       state.renderContextPolling = false;
       releaseHeldWindowResponses(renderState);
       return;
@@ -121,9 +121,7 @@ function installShell(ctx) {
             windowId,
             send: () => originalSend.apply(messager, args),
           });
-          if (typeof native.log === 'function') {
-            native.log(`hold CREATE_WINDOW_RESPONSE window=${windowId}`);
-          }
+          log.info(`hold CREATE_WINDOW_RESPONSE window=${windowId}`);
           if (!state.renderContextPolling) waitForRenderContext(0);
           return undefined;
         }
@@ -165,7 +163,11 @@ function installShell(ctx) {
       if (maps && typeof maps.forEach === 'function') {
         maps.forEach((frame) => {
           if (frame && frame.name === 'app' && frame.iframe) {
-            try { app = frame.iframe.contentWindow; } catch (_error) {}
+            try {
+              app = frame.iframe.contentWindow;
+            } catch (error) {
+              log.swallow('launch.appFrame', error);
+            }
           }
         });
       }
@@ -188,7 +190,9 @@ function installShell(ctx) {
         bridge.__triggerOnEvent(eventName, data, webviewId);
         return true;
       }
-    } catch (_error) {}
+    } catch (error) {
+      log.swallow('launch.triggerRoute', error);
+    }
     return false;
   }
 
@@ -212,7 +216,9 @@ function installShell(ctx) {
         query = options.query || {};
         if (typeof options.scene === 'number') scene = options.scene;
       }
-    } catch (_error) {}
+    } catch (error) {
+      log.swallow('launch.options', error);
+    }
     if (!path) return Promise.resolve(false);
     const data = {
       path,
@@ -236,12 +242,15 @@ function installShell(ctx) {
       // promise settled; re-check before replaying to avoid duplicate pages.
       if (hasLaunchPage()) return false;
       const replayed = triggerBridgeEvent(win, 'onAppRoute', data, pageId);
-      if (replayed && typeof native.log === 'function') {
-        native.log(`replayed appLaunch route webview=${pageId} ` +
+      if (replayed) {
+        log.info(`replayed appLaunch route webview=${pageId} ` +
           'into the appservice engine');
       }
       return replayed;
-    }).catch(() => false);
+    }).catch((error) => {
+      log.swallow('launch.replayRoute', error);
+      return false;
+    });
   }
 
   // The first onAppRoute is a race: sometimes the SDK drops it, sometimes it
@@ -252,9 +261,7 @@ function installShell(ctx) {
       const started = Date.now();
       const poll = () => {
         if (hasLaunchPage()) {
-          if (typeof native.log === 'function') {
-            native.log(`launch page ready after ${Date.now() - started}ms`);
-          }
+          log.info(`launch page ready after ${Date.now() - started}ms`);
           resolve(false);
           return;
         }
@@ -278,7 +285,9 @@ function installShell(ctx) {
             candidate.getCurrentPages().length > 0) {
           return true;
         }
-      } catch (_error) {}
+      } catch (error) {
+        log.swallow('launch.pageCount', error);
+      }
     }
     return false;
   }
@@ -287,14 +296,18 @@ function installShell(ctx) {
     let main = -1;
     try {
       main = typeof getCurrentPages === 'function' ? getCurrentPages().length : -1;
-    } catch (_error) {}
+    } catch (error) {
+      log.swallow('launch.pageStack', error);
+    }
     let app = -1;
     try {
       const frame = appFrameWindow();
       app = frame && typeof frame.getCurrentPages === 'function'
         ? frame.getCurrentPages().length
         : -1;
-    } catch (_error) {}
+    } catch (error) {
+      log.swallow('launch.pageStack', error);
+    }
     return `main=${main} app=${app}`;
   }
 
@@ -313,10 +326,8 @@ function installShell(ctx) {
       pages = 0;
     }
     if (pages > 0) {
-      if (typeof native.log === 'function') {
-        native.log(`initial route created ${pages} page(s) ` +
-          `(${pageStackSummary()})`);
-      }
+      log.info(`initial route created ${pages} page(s) ` +
+        `(${pageStackSummary()})`);
       return;
     }
     if (attempt >= 2) return;
@@ -325,21 +336,19 @@ function installShell(ctx) {
       const options = app.wx && app.wx.getLaunchOptionsSync &&
         app.wx.getLaunchOptionsSync();
       path = options && options.path ? options.path : '';
-    } catch (_error) {}
+    } catch (error) {
+      log.swallow('launch.options', error);
+    }
     if (!path) return;
     const url = '/' + path.replace(/^\/+/, '');
     try {
       if (app.wx && typeof app.wx.reLaunch === 'function') {
-        if (typeof native.log === 'function') {
-          native.log(`retry initial route via reLaunch ${url} ` +
-            `(${pageStackSummary()})`);
-        }
+        log.info(`retry initial route via reLaunch ${url} ` +
+          `(${pageStackSummary()})`);
         app.wx.reLaunch({ url });
       }
     } catch (error) {
-      if (typeof native.log === 'function') {
-        native.log(`reLaunch retry failed: ${error && error.message}`);
-      }
+      log.info(`reLaunch retry failed: ${error && error.message}`);
     }
     setTimeout(() => retryLaunchIfNoPage(attempt + 1), 1500);
   }
@@ -354,14 +363,18 @@ function installShell(ctx) {
     let payload;
     try {
       payload = JSON.stringify({ ops: [{ op: kind, args: list }] });
-    } catch (_error) {
+    } catch (error) {
+      log.warn(`${kind} arguments are not serializable: ${error && error.message}`);
       return;
     }
     try {
       if (typeof native.applyPageOps === 'function') {
         native.applyPageOps(windowId, payload);
       }
-    } catch (_error) {}
+    } catch (error) {
+      log.warn(`applyPageOps ${kind} failed window=${windowId}: ` +
+        `${error && error.message}`);
+    }
   }
 
   // -- pageframe frame pump ---------------------------------------------------
@@ -398,7 +411,9 @@ function installShell(ctx) {
         active = true;
         try {
           entry.callback({ window_id: windowId });
-        } catch (_error) {}
+        } catch (error) {
+          log.swallow('framePump.callback', error);
+        }
       }
       if (!active) stopFramePump();
     }, FRAME_PUMP_INTERVAL_MS);

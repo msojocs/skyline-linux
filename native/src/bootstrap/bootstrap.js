@@ -9,6 +9,8 @@
 //            each other in both directions, so they read it late
 //            (`api.name(...)`) instead of destructuring it at install time.
 //   provide  publishes an installer's exports into `api`
+//   log      createBootstrapLog(): info/warn/debug lines and `swallow` for
+//            errors the bootstrap absorbs instead of throwing into the SDK
 function runSkylineBootstrap(native) {
   if (!native) throw new Error('native Skyline bridge is missing');
   const ctx = createBootstrapContext(native);
@@ -32,6 +34,7 @@ function createBootstrapContext(native) {
   const api = Object.create(null);
   return {
     native,
+    log: createBootstrapLog(native),
     state: createBootstrapState(),
     shell: { callbacks: Object.create(null) },
     api,

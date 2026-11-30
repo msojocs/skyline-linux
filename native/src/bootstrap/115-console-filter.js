@@ -1,5 +1,5 @@
 function installConsoleFilter(ctx) {
-  const { native, state } = ctx;
+  const { state, log } = ctx;
 
   // The DevTools simulator does not implement Skyline native views (map,
   // canvas, video, camera).  The mini-program base library reports that
@@ -40,9 +40,9 @@ function installConsoleFilter(ctx) {
     function filteredError(...args) {
       if (typeof args[0] === 'string' &&
           args[0].indexOf(DEVTOOLS_NATIVE_VIEW_NOTICE) !== -1) {
-        if (!state.suppressedNativeViewNotice && typeof native.log === 'function') {
+        if (!state.suppressedNativeViewNotice) {
           state.suppressedNativeViewNotice = true;
-          native.log(`suppressed devtools native-view notice: ${args[0]}`);
+          log.info(`suppressed devtools native-view notice: ${args[0]}`);
         }
         return undefined;
       }
@@ -73,13 +73,13 @@ function installConsoleFilter(ctx) {
         }
         if (win && installConsoleNoticeFilter(win)) installed = true;
       });
-      if (installed && !state.consoleNoticeFilterLogged &&
-          typeof native.log === 'function') {
+      if (installed && !state.consoleNoticeFilterLogged) {
         state.consoleNoticeFilterLogged = true;
-        native.log('console notice filter installed');
+        log.info('console notice filter installed');
       }
-    } catch (_error) {
+    } catch (error) {
       // The context map is populated asynchronously during startup.
+      log.swallow('consoleFilter.frames', error);
     }
   }
 

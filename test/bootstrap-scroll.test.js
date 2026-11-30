@@ -4,8 +4,9 @@
 //
 // `native/src/bootstrap/*.js` (ordered by `parts.txt`, wrapped by `entry.js`)
 // is embedded into the addon via `bootstrap_js.h`.
-// This test evaluates it in a VM with a minimal `__skylineNative` mock and
-// exercises the paths that the DevTools appservice uses:
+// This test evaluates it in a VM with a minimal `__skylineNative` mock
+// (test/lib/bootstrap-harness.js) and exercises the paths that the DevTools
+// appservice uses:
 //
 //   * the native scroll sink (set by `native.setScrollSink`) dispatches
 //     `onScroll`/`onScrollStart`/`onScrollEnd` to both the plain JS callback
@@ -16,94 +17,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const fs = require('node:fs');
-const path = require('node:path');
-const vm = require('node:vm');
-const { loadBootstrapSource } = require('./lib/bootstrap-source');
-
-const repoRoot = path.resolve(__dirname, '..');
-const bootstrapSource = loadBootstrapSource();
-
-function loadBootstrap(options = {}) {
-  const sink = { value: null };
-  const widgetSink = { value: null };
-  const jsonSink = { value: null };
-  const httpSink = { value: null };
-  const httpCompletions = [];
-  const calls = [];
-  const appliedOps = [];
-  const native = {
-    log() {},
-    debugInfo() { return {}; },
-    setCallback() {},
-    applyPageOps(windowId, json) { appliedOps.push({ windowId, json }); },
-    getNodeRect() { return { left: 0, top: 0, width: 0, height: 0 }; },
-    scrollNodeTo() {},
-    dispatchTouch() {},
-    dispatchWheel() {},
-    onWindowRasterized() {},
-    setScrollSink(callback) { sink.value = callback; },
-    setWidgetEventSink(callback) { widgetSink.value = callback; },
-    setJsonEventSink(callback) { jsonSink.value = callback; },
-    setHttpRequestSink(callback) { httpSink.value = callback; },
-    httpRequestComplete(requestId, bytes) {
-      httpCompletions.push({ requestId, length: bytes ? bytes.length : 0 });
-    },
-    swiperTo(...args) { calls.push(['swiperTo', ...args]); },
-    pickerColumnSetCurrent(...args) {
-      calls.push(['pickerColumnSetCurrent', ...args]);
-    },
-    inputFocus(...args) { calls.push(['inputFocus', ...args]); },
-    addIntersectionObserver(...args) {
-      calls.push(['addIntersectionObserver', ...args]);
-    },
-    removeIntersectionObserver(...args) {
-      calls.push(['removeIntersectionObserver', ...args]);
-    },
-    selectionSetRange(...args) { calls.push(['selectionSetRange', ...args]); },
-    refresherTriggered(...args) {
-      calls.push(['refresherTriggered', ...args]);
-    },
-    setNavigateBackInterception(...args) {
-      calls.push(['setNavigateBackInterception', ...args]);
-    },
-    setAccessibility(...args) { calls.push(['setAccessibility', ...args]); },
-    accessibilityState() { return 3; },
-    dumpElementTree(...args) { calls.push(['dumpElementTree', ...args]); },
-    dumpRenderTree(...args) { calls.push(['dumpRenderTree', ...args]); },
-    collectGarbage(...args) { calls.push(['collectGarbage', ...args]); },
-    sendMessageToRunner(...args) {
-      calls.push(['sendMessageToRunner', ...args]);
-    },
-    takeAppSnapshot(...args) { calls.push(['takeAppSnapshot', ...args]); },
-    snapshotNode(...args) { calls.push(['snapshotNode', ...args]); },
-    setUserGesture(...args) { calls.push(['setUserGesture', ...args]); },
-    navigatorPop(...args) { calls.push(['navigatorPop', ...args]); },
-    startUserGesture(...args) { calls.push(['startUserGesture', ...args]); },
-    stopUserGesture(...args) { calls.push(['stopUserGesture', ...args]); },
-    updateAnimationController(...args) {
-      calls.push(['updateAnimationController', ...args]);
-    },
-    relaunchApp(...args) { calls.push(['relaunchApp', ...args]); },
-    shutdownApplication(...args) {
-      calls.push(['shutdownApplication', ...args]);
-    },
-  };
-  const sandbox = {
-    __skylineNative: native,
-    console,
-    // Run scheduled work immediately: the bootstrap only uses timers for
-    // coalescing flushes and the setData render callback.
-    setTimeout(callback) { callback(); return 0; },
-    clearTimeout() {},
-    setInterval() { return { unref() {} }; },
-    clearInterval() {},
-  };
-  if (options.window) sandbox.window = options.window;
-  vm.createContext(sandbox);
-  vm.runInContext(bootstrapSource, sandbox, { filename: 'bootstrap.js' });
-  return { sandbox, sink, widgetSink, jsonSink, httpSink, httpCompletions, calls, appliedOps };
-}
+const { loadBootstrap } = require('./lib/bootstrap-harness');
 
 test('bootstrap: native scroll events dispatch to the window and worklet registrations', () => {
   const { sandbox, sink } = loadBootstrap();

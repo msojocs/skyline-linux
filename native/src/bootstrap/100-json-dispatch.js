@@ -1,5 +1,5 @@
 function installJsonDispatch(ctx) {
-  const { native, state, api } = ctx;
+  const { state, api, log } = ctx;
   const {
     workletEventHandlers, intersectionEvents, selectionEvents,
     navigateBackIntercepts, accessibilityEvents, snapshotEvents,
@@ -48,9 +48,7 @@ function installJsonDispatch(ctx) {
       try {
         listener.callback(entry, undefined);
       } catch (error) {
-        if (typeof native.log === 'function') {
-          native.log(`intersection callback failed: ${error && error.message}`);
-        }
+        log.info(`intersection callback failed: ${error && error.message}`);
       }
       return;
     }
@@ -83,9 +81,7 @@ function installJsonDispatch(ctx) {
           bridge.__triggerOnEvent('onNavigateBackIntercept', event, 0);
         }
       } catch (error) {
-        if (typeof native.log === 'function') {
-          native.log(`navigateBack intercept dispatch failed: ${error && error.message}`);
-        }
+        log.info(`navigateBack intercept dispatch failed: ${error && error.message}`);
       }
       return;
     }
@@ -106,9 +102,7 @@ function installJsonDispatch(ctx) {
         try {
           callback({ window_id: windowId, page_id: Number(event.pageId) || 0 });
         } catch (error) {
-          if (typeof native.log === 'function') {
-            native.log(`navigateBackByGesture dispatch failed: ${error && error.message}`);
-          }
+          log.info(`navigateBackByGesture dispatch failed: ${error && error.message}`);
         }
       }
       return;
@@ -122,9 +116,7 @@ function installJsonDispatch(ctx) {
             page_id: Number(event.pageId) || 0,
           });
         } catch (error) {
-          if (typeof native.log === 'function') {
-            native.log(`navigateBackDoneByGesture dispatch failed: ${error && error.message}`);
-          }
+          log.info(`navigateBackDoneByGesture dispatch failed: ${error && error.message}`);
         }
       }
       return;
@@ -143,9 +135,7 @@ function installJsonDispatch(ctx) {
             status: Number(event.status) || 0,
           });
         } catch (error) {
-          if (typeof native.log === 'function') {
-            native.log(`page route worklet failed: ${error && error.message}`);
-          }
+          log.info(`page route worklet failed: ${error && error.message}`);
         }
       }
       return;
@@ -169,9 +159,7 @@ function installJsonDispatch(ctx) {
             current: rectPayload(event.current),
           });
         } catch (error) {
-          if (typeof native.log === 'function') {
-            native.log(`hero frame worklet failed: ${error && error.message}`);
-          }
+          log.info(`hero frame worklet failed: ${error && error.message}`);
         }
       }
       return;

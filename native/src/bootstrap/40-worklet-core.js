@@ -1,5 +1,5 @@
 function installWorkletCore(ctx) {
-  const { state, api } = ctx;
+  const { state, api, log } = ctx;
   const { workletEventHandlers, workletMappers } = state;
 
   // The miniprogram SDK builds worklets with `module.createWorklet(fn)()`,
@@ -20,7 +20,11 @@ function installWorkletCore(ctx) {
     const listeners = new Set();
     function notify() {
       for (const listener of listeners) {
-        try { listener(); } catch (_error) {}
+        try {
+          listener();
+        } catch (error) {
+          log.swallow('worklet.listener', error);
+        }
       }
     }
     function startAnimation(descriptor) {
@@ -38,7 +42,9 @@ function installWorkletCore(ctx) {
         try {
           descriptor.onStart(descriptor, startValue, startTime,
                              previousAnimation || null);
-        } catch (_error) {}
+        } catch (error) {
+          log.swallow('worklet.animationStart', error);
+        }
       }
       const tick = () => {
         if (animation !== descriptor) return;
@@ -60,7 +66,9 @@ function installWorkletCore(ctx) {
         if (typeof descriptor.callback === 'function') {
           try {
             descriptor.callback(true);
-          } catch (_error) {}
+          } catch (error) {
+            log.swallow('worklet.animationCallback', error);
+          }
         }
       };
       setTimeout(tick, 16);
@@ -77,7 +85,11 @@ function installWorkletCore(ctx) {
           }
         }
         if (animation && typeof animation.cancel === 'function') {
-          try { animation.cancel(); } catch (_error) {}
+          try {
+            animation.cancel();
+          } catch (error) {
+            log.swallow('worklet.animationCancel', error);
+          }
         }
         animation = null;
         current = next;
@@ -104,7 +116,8 @@ function installWorkletCore(ctx) {
           computing = true;
           try {
             current = processor.call(processor._closure || undefined);
-          } catch (_error) {
+          } catch (error) {
+            log.swallow('worklet.derived', error);
           } finally {
             computing = false;
           }
@@ -113,7 +126,9 @@ function installWorkletCore(ctx) {
         for (const input of inputs) {
           try {
             input.addListener(recompute);
-          } catch (_error) {}
+          } catch (error) {
+            log.swallow('worklet.addListener', error);
+          }
         }
         recompute();
       },
@@ -171,7 +186,9 @@ function installWorkletCore(ctx) {
       for (const input of entry.inputs) {
         try {
           input.addListener(entry.listener);
-        } catch (_error) {}
+        } catch (error) {
+          log.swallow('worklet.addListener', error);
+        }
       }
       workletMappers.set(id, entry);
       if (immediate) api.scheduleWorkletMapperFrame();

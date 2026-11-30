@@ -79,6 +79,20 @@ test('bootstrap manifest: every part passes node --check', () => {
   }
 });
 
+test('bootstrap manifest: no part has an empty catch', (t) => {
+  // Errors the bootstrap absorbs go through ctx.log.swallow(category, error).
+  const emptyCatch = /catch\s*(\([^)]*\))?\s*\{\s*\}|\.catch\(\s*\(\s*\)\s*=>\s*\{\s*\}\s*\)/;
+  for (const part of loadBootstrapParts()) {
+    assert.doesNotMatch(part.text, emptyCatch, `${part.name} has an empty catch`);
+  }
+  // The AST check also finds catch blocks that only hold a comment.
+  const report = analyzeBootstrap(t);
+  if (!report) return;
+  for (const part of report.parts) {
+    assert.deepEqual(part.emptyCatches, [], `${part.name}: empty catch at these lines`);
+  }
+});
+
 // Identifiers the parts may read from the global object.  Anything else must
 // be declared by a part (installers and factories) or come through `ctx`.
 const KNOWN_GLOBALS = new Set([

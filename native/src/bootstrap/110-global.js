@@ -1,5 +1,5 @@
 function installGlobal(ctx) {
-  const { native, state, api } = ctx;
+  const { native, state, api, log } = ctx;
   const {
     jsValues, compiledStyleSheets, heroElements, heroAttributeSignature,
     runtimeTouchCallbacks, runtimeMouseCallbacks, runtimeTransitionCallbacks,
@@ -36,10 +36,8 @@ function installGlobal(ctx) {
         if (api.looksLikeCss(fetched)) text = fetched;
       }
       if (api.looksLikeCss(text)) compiledStyleSheets.set(id, text);
-      if (typeof native.log === 'function') {
-        native.log(`compileStyleSheet path=${path} group=${groupId} prefix=${prefix} ` +
-          `id=${id} ${error ? 'error=' + error.message : api.describeData(text, text)}`);
-      }
+      log.info(`compileStyleSheet path=${path} group=${groupId} prefix=${prefix} ` +
+        `id=${id} ${error ? 'error=' + error.message : api.describeData(text, text)}`);
       return id;
     },
     registerEventCallback(callback) {
@@ -95,9 +93,7 @@ function installGlobal(ctx) {
       try {
         api.dispatchNativeScrollEvent(event);
       } catch (error) {
-        if (typeof native.log === 'function') {
-          native.log(`native scroll dispatch failed: ${error && error.message}`);
-        }
+        log.info(`native scroll dispatch failed: ${error && error.message}`);
       }
     });
   }
@@ -106,9 +102,7 @@ function installGlobal(ctx) {
       try {
         api.dispatchNativeWidgetEvent(event);
       } catch (error) {
-        if (typeof native.log === 'function') {
-          native.log(`native widget dispatch failed: ${error && error.message}`);
-        }
+        log.info(`native widget dispatch failed: ${error && error.message}`);
       }
     });
   }
@@ -117,9 +111,7 @@ function installGlobal(ctx) {
       try {
         api.dispatchNativeJsonEvent(payload);
       } catch (error) {
-        if (typeof native.log === 'function') {
-          native.log(`native json dispatch failed: ${error && error.message}`);
-        }
+        log.info(`native json dispatch failed: ${error && error.message}`);
       }
     });
   }
@@ -147,14 +139,10 @@ function installGlobal(ctx) {
           bytes = api.toBytes(shellCallbacks.setLoadResourceCallback(
             { path: localPath }));
         } catch (error) {
-          if (typeof native.log === 'function') {
-            native.log(`localResource ${requestId} ${localPath} threw: ${error && error.message}`);
-          }
+          log.info(`localResource ${requestId} ${localPath} threw: ${error && error.message}`);
         }
-        if (typeof native.log === 'function') {
-          native.log(`localResource ${requestId} ${localPath} ` +
-            (bytes && bytes.length ? `${bytes.length} bytes` : 'missing'));
-        }
+        log.info(`localResource ${requestId} ${localPath} ` +
+          (bytes && bytes.length ? `${bytes.length} bytes` : 'missing'));
         complete(bytes && bytes.length ? bytes : new Uint8Array(0));
         return;
       }
@@ -164,22 +152,16 @@ function installGlobal(ctx) {
         return;
       }
       try {
-        if (typeof native.log === 'function') {
-          native.log(`httpRequest ${requestId} ${url}`);
-        }
+        log.info(`httpRequest ${requestId} ${url}`);
         const result = callback({ request_id: requestId, url });
         if (result && typeof result.then === 'function') {
           result.catch(function (error) {
-            if (typeof native.log === 'function') {
-              native.log(`httpRequest ${requestId} failed: ${error && error.message}`);
-            }
+            log.info(`httpRequest ${requestId} failed: ${error && error.message}`);
             complete(new Uint8Array(0));
           });
         }
       } catch (error) {
-        if (typeof native.log === 'function') {
-          native.log(`httpRequest ${requestId} threw: ${error && error.message}`);
-        }
+        log.info(`httpRequest ${requestId} threw: ${error && error.message}`);
         complete(new Uint8Array(0));
       }
     });
@@ -189,7 +171,7 @@ function installGlobal(ctx) {
   // Environment probe: the addon's script may run in a different V8 context
   // from the page world, which decides whether the appservice's context maps
   // (and event bus) are reachable from the bootstrap.
-  if (typeof native.log === 'function') {
+  function logEnvironmentProbe() {
     const hasWindow = typeof window !== 'undefined';
     const hasGlobal = typeof globalThis !== 'undefined';
     let pageGlobal = 'n/a';
@@ -202,11 +184,12 @@ function installGlobal(ctx) {
         : (hasGlobal ? globalThis.__global && globalThis.__global.contextFrameMaps : null);
       contextMaps = maps ? (typeof maps.forEach === 'function' ? 'map' : typeof maps) : 'none';
     } catch (_e) { contextMaps = 'err'; }
-    native.log(`env window=${hasWindow} globalThis=${hasGlobal} ` +
+    log.info(`env window=${hasWindow} globalThis=${hasGlobal} ` +
       `same=${hasWindow && hasGlobal && window === globalThis} ` +
       `pageGlobal=${pageGlobal} globalGlobal=${globalGlobal} ` +
       `contextMaps=${contextMaps} wjb=${typeof WeixinJSBridge !== 'undefined' ? 'yes' : 'no'}`);
   }
+  logEnvironmentProbe();
   // Glass-easel runs the builtin share-element component's property observers
   // during init, before its backend element (`$$`) exists.  The observer
   // updates for `transition-on-gesture`, `rect-tween-type` and

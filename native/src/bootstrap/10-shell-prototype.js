@@ -1,5 +1,5 @@
 function installShellPrototype(ctx) {
-  const { native, state, api } = ctx;
+  const { native, state, api, log } = ctx;
   const {
     rasterizedCallbacks, opsByWindow, windowSizes, attachedRoots,
     attachedRootStack,
@@ -68,18 +68,14 @@ function installShellPrototype(ctx) {
       try {
         api.dispatchGestureTouch(windowId, kind, x, y);
       } catch (error) {
-        if (typeof native.log === 'function') {
-          native.log(`gesture dispatch failed: ${error && error.message}`);
-        }
+        log.info(`gesture dispatch failed: ${error && error.message}`);
       }
       const domType = TOUCH_EVENT_TYPES[kind];
       if (domType) {
         try {
           api.dispatchDomTouchEvent(windowId, domType, x, y);
         } catch (error) {
-          if (typeof native.log === 'function') {
-            native.log(`dom touch dispatch failed: ${error && error.message}`);
-          }
+          log.info(`dom touch dispatch failed: ${error && error.message}`);
         }
       }
       return result;
@@ -178,9 +174,7 @@ function installShellPrototype(ctx) {
     ['setSendLogCallback', setter('setSendLogCallback')],
     ['setSafeAreaEdgeInsets', function (...args) {
       if (args.length !== 4) throw new Error('SetSafeAreaEdgeInsets expects 4 arguments');
-      if (typeof native.log === 'function') {
-        native.log(`setSafeAreaEdgeInsets ${args.join(',')}`);
-      }
+      log.info(`setSafeAreaEdgeInsets ${args.join(',')}`);
       // The DevTools passes (left, top, right, bottom); the native addon takes
       // (top, right, bottom, left).
       return native.setSafeArea(args[1], args[2], args[3], args[0]);
@@ -188,10 +182,8 @@ function installShellPrototype(ctx) {
     ['notifyResourceLoad', function (...args) { return native.notify('notifyResourceLoad', args); }],
     ['notifyHttpRequestComplete', function (...args) {
       const [requestId, errno, status, headers, buffer] = args;
-      if (typeof native.log === 'function') {
-        native.log(`notifyHttpRequestComplete ${requestId} ` +
-          `len=${buffer && typeof buffer.length === 'number' ? buffer.length : 0}`);
-      }
+      log.info(`notifyHttpRequestComplete ${requestId} ` +
+        `len=${buffer && typeof buffer.length === 'number' ? buffer.length : 0}`);
       if (typeof native.httpRequestComplete === 'function') {
         return native.httpRequestComplete(requestId,
           buffer || new Uint8Array(0));
@@ -212,17 +204,13 @@ function installShellPrototype(ctx) {
     ['dispatchKeyboardEvent', dispatch('dispatchKeyboardEvent', 5)],
     ['notifyNavigateTo', function (...args) {
       api.sendNotifyOp('notifyNavigateTo', args);
-      if (typeof native.log === 'function') {
-        native.log(`notifyNavigateTo window=${args[0]} page=${args[1]} task=${args[2]}`);
-      }
+      log.info(`notifyNavigateTo window=${args[0]} page=${args[1]} task=${args[2]}`);
       api.completeRoute(args[2]);
       return undefined;
     }],
     ['notifyRedirectTo', function (...args) {
       api.sendNotifyOp('notifyRedirectTo', args);
-      if (typeof native.log === 'function') {
-        native.log(`notifyRedirectTo window=${args[0]} page=${args[1]} task=${args[2]}`);
-      }
+      log.info(`notifyRedirectTo window=${args[0]} page=${args[1]} task=${args[2]}`);
       api.completeRoute(args[2]);
       return undefined;
     }],
@@ -238,18 +226,16 @@ function installShellPrototype(ctx) {
           for (let i = 0; i < delta && stack.length > 1; i += 1) stack.pop();
           attachedRoots.set(windowId, stack[stack.length - 1]);
         }
-      } catch (_error) {}
-      if (typeof native.log === 'function') {
-        native.log(`notifyNavigateBack window=${args[0]} page=${args[1]} task=${args[4]}`);
+      } catch (error) {
+        log.swallow('route.backStack', error);
       }
+      log.info(`notifyNavigateBack window=${args[0]} page=${args[1]} task=${args[4]}`);
       api.completeRoute(args[4]);
       return undefined;
     }],
     ['notifyAppLaunch', function (...args) {
       api.sendNotifyOp('notifyAppLaunch', args);
-      if (typeof native.log === 'function') {
-        native.log(`notifyAppLaunch window=${args[0]} page=${args[1]}`);
-      }
+      log.info(`notifyAppLaunch window=${args[0]} page=${args[1]}`);
       // The first onAppRoute is dispatched before the SDK subscribes; make
       // sure the launch page exists (replaying the route only when the
       // native dispatch was dropped), then complete the DevTools handshake so
@@ -262,9 +248,7 @@ function installShellPrototype(ctx) {
     }],
     ['notifyReLaunch', function (...args) {
       api.sendNotifyOp('notifyReLaunch', args);
-      if (typeof native.log === 'function') {
-        native.log(`notifyReLaunch window=${args[0]} page=${args[1]}`);
-      }
+      log.info(`notifyReLaunch window=${args[0]} page=${args[1]}`);
       api.completeRoute(0);
       return undefined;
     }],
@@ -275,9 +259,7 @@ function installShellPrototype(ctx) {
     }],
     ['notifySwitchTab', function (...args) {
       api.sendNotifyOp('notifySwitchTab', args);
-      if (typeof native.log === 'function') {
-        native.log(`notifySwitchTab window=${args[0]} page=${args[1]}`);
-      }
+      log.info(`notifySwitchTab window=${args[0]} page=${args[1]}`);
       api.completeRoute(0);
       return undefined;
     }],
