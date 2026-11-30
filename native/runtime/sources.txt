@@ -109,6 +109,7 @@ appservice_widget_text.cc
 appservice_builder.cc
 appservice_ops.cc
 appservice_update.cc
+appservice_update_targeted.cc
 appservice_page.cc
 session/ops_session.cc
 appservice_bridge.cc
