@@ -17,10 +17,10 @@ void CancelPendingImage(AppNode* node);
 void ClearTransitions();
 
 bool ImageUsesWidthFix(const AppNode* node) {
-  static const char* kKeys[] = {"mode", "objectFit", "object-fit"};
+  static const char* kKeys[] = {"mode", "object-fit"};
   for (const char* key : kKeys) {
-    const auto found = node->attrs.find(key);
-    if (found != node->attrs.end() && found->second == "widthFix") return true;
+    const std::string* value = node->attrs.Find(key);
+    if (value != nullptr && *value == "widthFix") return true;
   }
   return false;
 }
@@ -137,19 +137,16 @@ SizeF MeasureNode(AppNode* node, float avail_w, bool stretch_w, float avail_h,
     if (height < 0.0f) {
       int child_count = 0;
       double child_height = 0.0;
-      const auto count_attr = node->attrs.find("childCount");
-      if (count_attr != node->attrs.end()) {
-        child_count = std::atoi(count_attr->second.c_str());
+      if (const std::string* count = node->attrs.Find("child-count")) {
+        child_count = std::atoi(count->c_str());
       }
-      const auto height_attr = node->attrs.find("childHeight");
-      if (height_attr != node->attrs.end()) {
-        child_height = std::atof(height_attr->second.c_str());
+      if (const std::string* item_height = node->attrs.Find("child-height")) {
+        child_height = std::atof(item_height->c_str());
       }
       if (IsGridBuilderName(node->name)) {
         double cross = 1.0;
-        const auto cross_attr = node->attrs.find("crossAxisCount");
-        if (cross_attr != node->attrs.end()) {
-          cross = std::atof(cross_attr->second.c_str());
+        if (const std::string* count = node->attrs.Find("cross-axis-count")) {
+          cross = std::atof(count->c_str());
         }
         const int columns = static_cast<int>(cross > 0 ? cross : 1);
         const int rows = (child_count + columns - 1) / columns;
@@ -449,7 +446,6 @@ float EffectiveFlexShrink(const AppStyle& style, bool in_scroll_view,
 bool GridIsMasonry(const AppNode* node);
 double GridMainGap(const AppNode* node);
 double GridCrossGap(const AppNode* node);
-double AttrNumber(const AppNode* node, const char* key, double fallback);
 bool IsGridViewName(const std::string& name);
 void CollectListItems(AppNode* parent, std::vector<AppNode*>* out);
 
@@ -463,7 +459,7 @@ float ContentBoxWidth(const AppNode* node) {
 // SliverSimpleGridDelegateWithMaxCrossAxisExtent selects
 // `ceil(crossExtent / (maxExtent + spacing))`.
 int GridColumnCount(const AppNode* node, float cross_extent) {
-  const double max_extent = AttrNumber(node, "maxCrossAxisExtent", 0.0);
+  const double max_extent = node->attrs.Number("max-cross-axis-extent", 0.0);
   if (max_extent > 0.0 && cross_extent > 0.0f) {
     const double stride = max_extent + GridCrossGap(node);
     if (stride > 0.0) {
@@ -472,9 +468,8 @@ int GridColumnCount(const AppNode* node, float cross_extent) {
                  static_cast<double>(cross_extent) / stride)));
     }
   }
-  return std::max(1, static_cast<int>(AttrNumber(
-                          node, "crossAxisCount",
-                          AttrNumber(node, "cross-axis-count", 2.0))));
+  return std::max(
+      1, static_cast<int>(node->attrs.Number("cross-axis-count", 2.0)));
 }
 
 float GridSlotWidth(const AppNode* node, int columns) {
@@ -558,9 +553,8 @@ void LayoutNode(AppNode* node, float x, float y, float w, float h,
   // sits at the viewport origin.  The parent clips the overflow.
   if (IsSwiperNode(node)) {
     int current = 0;
-    const auto current_attr = node->attrs.find("current");
-    if (current_attr != node->attrs.end()) {
-      current = std::atoi(current_attr->second.c_str());
+    if (const std::string* value = node->attrs.Find("current")) {
+      current = std::atoi(value->c_str());
     }
     if (current < 0) current = 0;
     int index = 0;

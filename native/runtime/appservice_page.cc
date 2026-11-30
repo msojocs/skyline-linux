@@ -734,7 +734,7 @@ void ScrollNodeTo(uint32_t node_id, double top) {
   // top whenever the appservice batched a class/style update after the jump.
   char buffer[64];
   std::snprintf(buffer, sizeof(buffer), "%g", top);
-  node->attrs["scrollTop"] = buffer;
+  node->attrs.Set("scroll-top", buffer);
   SKY_LOG(kDebug, kLogRuntime, "scrollNodeTo #%u -> %g", node_id, top);
   update(Dart_HandleFromPersistent(node->scroll_view_p), top);
   // The native scroll callback may not fire for a programmatic jump on every

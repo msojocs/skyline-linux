@@ -7,7 +7,6 @@ namespace appservice {
 AppNode* FindNode(uint32_t id);
 AppNode* NewNode(uint32_t id, const std::string& tag, const std::string& name);
 bool AttachDetachedPortalContent(AppNode* root);
-bool AttrBool(const AppNode* node, const char* key, bool fallback);
 bool FlattenFragments(AppNode* node);
 bool GridIsMasonry(const AppNode* node);
 bool HasExplicitHeight(const AppStyle& style);
@@ -29,8 +28,8 @@ bool IsRefresherHeaderNode(const AppNode* node);
 bool IsSelectionNode(const AppNode* node);
 bool IsShareElementNode(const AppNode* node);
 bool IsSwiperNode(const AppNode* node);
-bool ResolveInset(const AppStyle& style, int index, float content_extent, float* out);
-double AttrNumber(const AppNode* node, const char* key, double fallback);
+bool ResolveInset(const AppStyle& style, int index, float content_extent,
+                  float* out);
 double GridCrossGap(const AppNode* node);
 double GridMainGap(const AppNode* node);
 double TextIntrinsicWidth(const std::string& text, const AppStyle& style);
@@ -38,7 +37,6 @@ double TextLineHeight(const AppStyle& style);
 float MainGap(const AppStyle& style);
 int CountTextLines(const std::string& text, double max_width, const AppStyle& style);
 int EffectiveAlign(const AppStyle& parent, const AppStyle& child);
-std::string AttrText(const AppNode* node, const char* key, const char* fallback);
 std::string NodeNormalizedText(const AppNode* node);
 std::vector<AppNode*> OrderedFlowChildren(AppNode* node);
 std::vector<std::string> SplitClasses(const std::string& names);

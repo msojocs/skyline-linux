@@ -106,6 +106,68 @@ void Splice(AppNode* parent, int position, int count,
 
 void CancelPendingImage(AppNode* node);
 
+// Historical spellings that mean the same attribute, after CamelToKebab.
+// `<image>` takes its source from any of src/url/imageUrl/image/path, and the
+// accessibility attributes have ARIA, `semantics*` and bare `role` forms.
+const std::unordered_map<std::string, std::string>& AttributeAliases() {
+  static const auto* aliases = new std::unordered_map<std::string, std::string>{
+      {"url", "src"},
+      {"image-url", "src"},
+      {"image", "src"},
+      {"path", "src"},
+      {"semantics-label", "aria-label"},
+      {"role", "aria-role"},
+      {"semantics-role", "aria-role"},
+      {"semantics-hidden", "aria-hidden"},
+      {"semantics-disabled", "aria-disabled"},
+      {"semantics-disable", "aria-disabled"},
+      {"onframe", "on-frame"},
+      {"max-length", "maxlength"},
+  };
+  return *aliases;
+}
+
+std::string CamelToKebab(const std::string& key) {
+  std::string out;
+  out.reserve(key.size() + 4);
+  for (char c : key) {
+    if (c >= 'A' && c <= 'Z') {
+      out.push_back('-');
+      out.push_back(static_cast<char>(c - 'A' + 'a'));
+    } else {
+      out.push_back(c);
+    }
+  }
+  return out;
+}
+
+std::string CanonicalAttrName(const std::string& name) {
+  std::string kebab = CamelToKebab(name);
+  const auto& aliases = AttributeAliases();
+  const auto alias = aliases.find(kebab);
+  return alias == aliases.end() ? kebab : alias->second;
+}
+
+std::string AttributeMap::Text(const std::string& name,
+                               const char* fallback) const {
+  const std::string* value = Find(name);
+  if (value == nullptr || value->empty()) return fallback;
+  return *value;
+}
+
+double AttributeMap::Number(const std::string& name, double fallback) const {
+  const std::string* value = Find(name);
+  double number = fallback;
+  if (value == nullptr || !ParseNumber(*value, &number)) return fallback;
+  return number;
+}
+
+bool AttributeMap::Bool(const std::string& name, bool fallback) const {
+  const std::string* value = Find(name);
+  if (value == nullptr) return fallback;
+  return *value == "1" || *value == "true" || *value == "True";
+}
+
 void ApplyAttribute(AppNode* node, const std::string& name,
                     const std::string& value) {
   if (name == "class") {
@@ -115,15 +177,12 @@ void ApplyAttribute(AppNode* node, const std::string& name,
       node->inline_style.push_back(';');
     }
     node->inline_style += value;
-  } else if (name == "src" || name == "url" || name == "imageUrl" ||
-             name == "image" || name == "path") {
-    const auto previous = node->attrs.find(name);
-    if (previous == node->attrs.end() || previous->second != value) {
-      CancelPendingImage(node);
-    }
-    node->attrs[name] = value;
+  } else if (name == "src") {
+    const std::string* previous = node->attrs.Find(name);
+    if (previous == nullptr || *previous != value) CancelPendingImage(node);
+    node->attrs.Set(name, value);
   } else {
-    node->attrs[name] = value;
+    node->attrs.Set(name, value);
   }
 }
 
@@ -557,51 +616,26 @@ bool ResolveInset(const AppStyle& style, int index, float content_extent,
   return false;
 }
 
-// Forward declarations: image/builder helpers live with the widget
-// materialization code, but measurement needs them.
-bool AttrBool(const AppNode* node, const char* key, bool fallback) {
-  const auto found = node->attrs.find(key);
-  if (found == node->attrs.end()) return fallback;
-  const std::string& value = found->second;
-  return value == "1" || value == "true" || value == "True";
-}
-
-double AttrNumber(const AppNode* node, const char* key, double fallback) {
-  const auto found = node->attrs.find(key);
-  if (found == node->attrs.end()) return fallback;
-  double value = fallback;
-  if (!ParseNumber(found->second, &value)) return fallback;
-  return value;
-}
-
-std::string AttrText(const AppNode* node,
-                     const char* key,
-                     const char* fallback) {
-  const auto found = node->attrs.find(key);
-  if (found == node->attrs.end() || found->second.empty()) return fallback;
-  return found->second;
-}
-
 // `<grid-view>` properties arrive as camelCase attributes: `type` is the
 // string "masonry"/"aligned" (the SDK sends `type: "masonry"` in a bulk
 // setAttributes op), and the gaps are `mainAxisGap`/`crossAxisGap`.  The older
 // numeric `0 = masonry, 1 = aligned` form is still accepted for recorded
 // fixtures.
 bool GridIsMasonry(const AppNode* node) {
-  const std::string type = AttrText(node, "type", "");
+  const std::string type = node->attrs.Text("type", "");
   if (type == "masonry") return true;
   if (type == "aligned") return false;
-  return AttrNumber(node, "type", 1.0) == 0.0;
+  return node->attrs.Number("type", 1.0) == 0.0;
 }
 
 double GridMainGap(const AppNode* node) {
-  return AttrNumber(node, "mainAxisGap",
-                    AttrNumber(node, "mainAxisSpacing", 0.0));
+  return node->attrs.Number("main-axis-gap",
+                            node->attrs.Number("main-axis-spacing", 0.0));
 }
 
 double GridCrossGap(const AppNode* node) {
-  return AttrNumber(node, "crossAxisGap",
-                    AttrNumber(node, "crossAxisSpacing", 0.0));
+  return node->attrs.Number("cross-axis-gap",
+                            node->attrs.Number("cross-axis-spacing", 0.0));
 }
 
 void DeletePersistent(Dart_PersistentHandle* handle) {
@@ -830,10 +864,10 @@ bool IsScrollViewComponentWrapper(const AppNode* node) {
 // NewScrollView, not ordinary page content.
 bool IsRefresherHeaderNode(const AppNode* node) {
   if (node == nullptr) return false;
-  auto slot = node->attrs.find("slot");
-  if (slot != node->attrs.end() && slot->second == "refresher") return true;
-  auto id = node->attrs.find("id");
-  return id != node->attrs.end() && id->second == "refresher";
+  const std::string* slot = node->attrs.Find("slot");
+  if (slot != nullptr && *slot == "refresher") return true;
+  const std::string* id = node->attrs.Find("id");
+  return id != nullptr && *id == "refresher";
 }
 
 // Sliver containers (sticky sections) sit between a scroll view and the

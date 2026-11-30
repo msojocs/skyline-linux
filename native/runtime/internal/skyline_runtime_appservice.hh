@@ -1,6 +1,7 @@
 #pragma once
 // Replay data model shared by the appservice modules.
 #include "skyline_runtime_abi.hh"
+#include "skyline_runtime_attrs.hh"
 #include "skyline_runtime_dart_enums.hh"
 #include "skyline_runtime_ffi.hh"
 #include "skyline_runtime_id_ranges.hh"
@@ -258,7 +259,7 @@ struct AppNode {
   // the pages kept alive under it.
   uint64_t context_id = 0;
   std::string inline_style;
-  std::unordered_map<std::string, std::string> attrs;
+  AttributeMap attrs;
   std::vector<AppNode*> children;
   AppNode* parent = nullptr;
   bool released = false;

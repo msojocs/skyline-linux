@@ -67,16 +67,16 @@ void DispatchScrollEvent(intptr_t ptr, int32_t phase, double top, double left,
     if (node != nullptr && !node->released) {
       char buffer[64];
       std::snprintf(buffer, sizeof(buffer), "%g", top);
-      node->attrs["scrollTop"] = buffer;
+      node->attrs.Set("scroll-top", buffer);
       std::snprintf(buffer, sizeof(buffer), "%g", left);
-      node->attrs["scrollLeft"] = buffer;
+      node->attrs.Set("scroll-left", buffer);
       // Content extents: the edge check in ShouldGestureResponse compares
       // scrollTop + viewport against these (they are the ScrollEvent's
       // scrollWidth/scrollHeight arguments, not the viewport size).
       std::snprintf(buffer, sizeof(buffer), "%g", width);
-      node->attrs["scrollWidth"] = buffer;
+      node->attrs.Set("scroll-width", buffer);
       std::snprintf(buffer, sizeof(buffer), "%g", height);
-      node->attrs["scrollHeight"] = buffer;
+      node->attrs.Set("scroll-height", buffer);
       // Published rects are viewport coordinates; republish so hit testing and
       // selector queries follow the scroll (grid cards must stay tappable).
       PublishNodeRects();
@@ -164,7 +164,7 @@ extern "C" void SwiperOnChange(intptr_t ptr, uint32_t page, uint8_t reason) {
     if (node != nullptr && !node->released) {
       char buffer[32];
       std::snprintf(buffer, sizeof(buffer), "%u", page);
-      node->attrs["current"] = buffer;
+      node->attrs.Set("current", buffer);
     }
   }
   EmitWidgetEvent(id, kWidgetSwiperChange, static_cast<double>(page),
@@ -195,7 +195,7 @@ extern "C" void PickerColumnOnChange(intptr_t ptr, int32_t index,
     if (node != nullptr && !node->released) {
       char buffer[32];
       std::snprintf(buffer, sizeof(buffer), "%d", index);
-      node->attrs["value"] = buffer;
+      node->attrs.Set("value", buffer);
     }
   }
   EmitWidgetEvent(id, kWidgetPickerChange, static_cast<double>(index),
@@ -272,7 +272,6 @@ void InstallPickerColumnCallbacks(AppNode* node) {
 
 // UI-thread programmatic updates.  These run on the engine UI task runner
 // (exported wrappers below hop there from the addon thread).
-double AttrNumber(const AppNode* node, const char* key, double fallback);
 
 void AnimateSwiperTo(uint32_t node_id, uint32_t page, bool animated) {
   SKY_DCHECK_UI_THREAD();
@@ -282,7 +281,7 @@ void AnimateSwiperTo(uint32_t node_id, uint32_t page, bool animated) {
   // Flutter asserts `duration > Duration.zero` inside DrivenScrollActivity;
   // `<swiper duration="0">` must therefore be a jump, not an animation.
   const bool use_animation =
-      animated && AttrNumber(node, "duration", 500.0) > 0.0;
+      animated && node->attrs.Number("duration", 500.0) > 0.0;
   const RuntimeCallbacks& cb = PageCallbacks();
   auto* callback =
       use_animation ? cb.swiper_animate_to_page : cb.swiper_jump_to_page;
@@ -290,7 +289,7 @@ void AnimateSwiperTo(uint32_t node_id, uint32_t page, bool animated) {
   callback(Dart_HandleFromPersistent(node->swiper_p), page);
   char buffer[32];
   std::snprintf(buffer, sizeof(buffer), "%u", page);
-  node->attrs["current"] = buffer;
+  node->attrs.Set("current", buffer);
   SKY_LOG(kDebug, kLogRuntime, "swiperTo #%u page=%u animated=%d", node_id,
           page, use_animation ? 1 : 0);
 }
@@ -305,7 +304,7 @@ void SetPickerColumnCurrent(uint32_t node_id, uint32_t current) {
   callback(Dart_HandleFromPersistent(node->picker_column_p), current);
   char buffer[32];
   std::snprintf(buffer, sizeof(buffer), "%u", current);
-  node->attrs["value"] = buffer;
+  node->attrs.Set("value", buffer);
   SKY_LOG(kDebug, kLogRuntime, "pickerTo #%u current=%u", node_id, current);
 }
 
@@ -382,7 +381,7 @@ void SetRefresherTriggered(uint32_t node_id, bool open, bool two_level) {
            easing);
   char buffer[16];
   std::snprintf(buffer, sizeof(buffer), "%d", open ? 1 : 0);
-  node->attrs["refresherTriggered"] = buffer;
+  node->attrs.Set("refresher-triggered", buffer);
   SKY_LOG(kInfo, kLogRuntime, "refresher trigger: id=%u open=%d twoLevel=%d",
           node_id, open ? 1 : 0, two_level ? 1 : 0);
 }

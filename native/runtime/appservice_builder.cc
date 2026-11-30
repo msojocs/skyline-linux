@@ -15,9 +15,8 @@ AppNode* FindBuilderItemNode(AppNode* builder, int index) {
       continue;
     }
     int item_index = sequential;
-    const auto attr = child->attrs.find("index");
-    if (attr != child->attrs.end()) {
-      item_index = std::atoi(attr->second.c_str());
+    if (const std::string* value = child->attrs.Find("index")) {
+      item_index = std::atoi(value->c_str());
     }
     if (item_index == index) return child;
     sequential++;
@@ -57,7 +56,7 @@ uint64_t NodeContentSignature(const AppNode* node) {
   std::sort(keys.begin(), keys.end());
   for (const std::string& key : keys) {
     hash = HashString(hash, key);
-    hash = HashString(hash, node->attrs.at(key));
+    hash = HashString(hash, *node->attrs.Find(key));
   }
   for (const AppNode* child : node->children) {
     if (child == nullptr || child->released) continue;
@@ -288,11 +287,9 @@ bool SyncAppServiceBuilders(RuntimeHolder* holder) {
         Dart_HandleFromPersistent(builder->builder_p);
     const bool grid = builder->builder_kind == 1;
 
-    const int child_count = static_cast<int>(
-        AttrNumber(builder, "childCount",
-                   AttrNumber(builder, "child-count",
-                              static_cast<double>(
-                                  builder->builder_synced_child_count))));
+    const int child_count = static_cast<int>(builder->attrs.Number(
+        "child-count",
+        static_cast<double>(builder->builder_synced_child_count)));
     if (child_count != builder->builder_synced_child_count) {
       auto* update = grid ? cb.grid_builder_update_child_count
                           : cb.list_builder_update_child_count;
@@ -310,7 +307,7 @@ bool SyncAppServiceBuilders(RuntimeHolder* holder) {
 
     if (grid) {
       const int cross = std::max(
-          1, static_cast<int>(AttrNumber(builder, "crossAxisCount", 2.0)));
+          1, static_cast<int>(builder->attrs.Number("cross-axis-count", 2.0)));
       if (cross != builder->builder_synced_cross_axis_count) {
         auto* update = cb.grid_builder_update_cross_axis_count;
         if (update != nullptr) {
@@ -347,7 +344,7 @@ bool SyncAppServiceBuilders(RuntimeHolder* holder) {
         }
       }
       const float max_extent = static_cast<float>(
-          AttrNumber(builder, "maxCrossAxisExtent", 0.0));
+          builder->attrs.Number("max-cross-axis-extent", 0.0));
       if (std::fabs(max_extent - builder->builder_synced_max_cross_extent) >
           0.01f) {
         auto* update = cb.grid_builder_update_max_cross_axis_extent;
@@ -360,7 +357,7 @@ bool SyncAppServiceBuilders(RuntimeHolder* holder) {
       }
     } else {
       const float child_height =
-          static_cast<float>(AttrNumber(builder, "childHeight", 0.0));
+          static_cast<float>(builder->attrs.Number("child-height", 0.0));
       if (std::fabs(child_height - builder->builder_synced_child_height) >
           0.01f) {
         auto* update = cb.list_builder_update_child_height;
@@ -414,7 +411,7 @@ bool SyncAppServiceBuilders(RuntimeHolder* holder) {
         builder->builder_item_nodes[index] = item;
       }
       const int declared_index = static_cast<int>(
-          AttrNumber(item, "index", static_cast<double>(index)));
+          item->attrs.Number("index", static_cast<double>(index)));
       if (declared_index != index) {
         auto* update_index = grid ? cb.grid_builder_item_update_index
                                   : cb.list_builder_item_update_index;

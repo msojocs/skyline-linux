@@ -172,14 +172,14 @@ Dart_Handle CreateInputStateWidget(NewInputFn newInput, AppNode* node) {
   // The builtin input forwards its resolved props as camelCase attributes on
   // the `native-input` element (`placeholder`, `cursorColor`, `maxlength`, ...).
   std::string value_text = node->text;
-  if (value_text.empty()) value_text = AttrText(node, "value", "");
-  const std::string type_text = AttrText(node, "type", "text");
+  if (value_text.empty()) value_text = node->attrs.Text("value", "");
+  const std::string type_text = node->attrs.Text("type", "text");
   Dart_Handle value = Dart_NewStringFromCString(value_text.c_str());
   Dart_Handle type = Dart_NewStringFromCString(type_text.c_str());
-  const std::string placeholder_text = AttrText(node, "placeholder", "");
+  const std::string placeholder_text = node->attrs.Text("placeholder", "");
   Dart_Handle placeholder =
       Dart_NewStringFromCString(placeholder_text.c_str());
-  const std::string confirm_text = AttrText(node, "confirmType", "done");
+  const std::string confirm_text = node->attrs.Text("confirm-type", "done");
   Dart_Handle confirm = Dart_NewStringFromCString(confirm_text.c_str());
   if (Dart_IsError(value) || Dart_IsError(type) || Dart_IsError(placeholder) ||
       Dart_IsError(confirm)) {
@@ -194,31 +194,30 @@ Dart_Handle CreateInputStateWidget(NewInputFn newInput, AppNode* node) {
   const uint8_t focus =
       g_page != nullptr && g_page->focused_input_id == node->id ? 1 : 0;
   const double placeholder_font_size =
-      AttrNumber(node, "placeholderFontSize", style.font_size);
-  const uint32_t placeholder_color =
-      ParseColorString(AttrText(node, "placeholderColor", "").c_str(),
-                       0xFF808080u);
-  const uint32_t cursor_color =
-      ParseColorString(AttrText(node, "cursorColor", "").c_str(),
-                       0xFF000000u);
-  const int32_t max_length = static_cast<int32_t>(
-      AttrNumber(node, "maxlength", AttrNumber(node, "maxLength", 140.0)));
+      node->attrs.Number("placeholder-font-size", style.font_size);
+  const uint32_t placeholder_color = ParseColorString(
+      node->attrs.Text("placeholder-color", "").c_str(), 0xFF808080u);
+  const uint32_t cursor_color = ParseColorString(
+      node->attrs.Text("cursor-color", "").c_str(), 0xFF000000u);
+  const int32_t max_length =
+      static_cast<int32_t>(node->attrs.Number("maxlength", 140.0));
   return newInput(
       node->address, reinterpret_cast<void*>(&InputNoopMarkDirty), 1, node->id,
       0 /* multiLine */, value, type,
-      AttrBool(node, "password", false) ? 1 : 0, placeholder,
+      node->attrs.Bool("password", false) ? 1 : 0, placeholder,
       placeholder_font_size, static_cast<uint8_t>(style.font_weight),
       placeholder_color,
-      AttrBool(node, "disabled", false) || AttrBool(node, "disable", false)
-          ? 1 : 0,
-      max_length, static_cast<int32_t>(AttrNumber(node, "cursorSpacing", 0.0)),
-      cursor_color,
-      focus, AttrBool(node, "autoHeight", false) ? 1 : 0, confirm,
-      AttrBool(node, "confirmHold", false) ? 1 : 0,
+      node->attrs.Bool("disabled", false) || node->attrs.Bool("disable", false)
+          ? 1
+          : 0,
+      max_length,
+      static_cast<int32_t>(node->attrs.Number("cursor-spacing", 0.0)),
+      cursor_color, focus, node->attrs.Bool("auto-height", false) ? 1 : 0,
+      confirm, node->attrs.Bool("confirm-hold", false) ? 1 : 0,
       node->input_cursor, node->input_selection_start,
       node->input_selection_end,
-      AttrBool(node, "showConfirmBar", false) ? 1 : 0,
-      AttrBool(node, "adjustPosition", true) ? 1 : 0,
+      node->attrs.Bool("show-confirm-bar", false) ? 1 : 0,
+      node->attrs.Bool("adjust-position", true) ? 1 : 0,
       node->input_hold_keyboard ? 1 : 0, static_cast<uint8_t>(style.text_align),
       style.color, 0 /* backgroundColor */, 0 /* textDecoration */,
       0 /* textDecorationStyle */, 0u /* decorationColor */,
@@ -278,43 +277,14 @@ bool IsSnapshotNode(const AppNode* node) {
          (node->tag == "snapshot" || node->name == "snapshot");
 }
 
-const char* const kSemanticsLabelKeys[] = {"aria-label", "ariaLabel",
-                                           "semanticsLabel", "semantics-label"};
-const char* const kSemanticsRoleKeys[] = {"aria-role", "ariaRole", "role",
-                                          "semanticsRole", "semantics-role"};
-const char* const kSemanticsHiddenKeys[] = {
-    "aria-hidden", "ariaHidden", "semanticsHidden", "semantics-hidden"};
-const char* const kSemanticsDisableKeys[] = {
-    "aria-disabled", "ariaDisabled", "semanticsDisabled", "semanticsDisable",
-    "semantics-disabled"};
+// The ARIA attributes after normalization (`ariaLabel`, `semanticsLabel` and
+// `semantics-label` all arrive as `aria-label`; `role` is `aria-role`).
+const char* const kSemanticsAttributes[] = {"aria-label", "aria-role",
+                                            "aria-hidden", "aria-disabled"};
 
-bool FindAttrKey(const AppNode* node, const char* const* keys, size_t count,
-                 std::string* value) {
-  for (size_t i = 0; i < count; i++) {
-    const auto found = node->attrs.find(keys[i]);
-    if (found != node->attrs.end()) {
-      if (value != nullptr) *value = found->second;
-      return true;
-    }
-  }
-  return false;
-}
-
-bool IsSemanticsAttribute(const char* name) {
-  if (name == nullptr || *name == '\0') return false;
-  const struct {
-    const char* const* keys;
-    size_t count;
-  } groups[] = {
-      {kSemanticsLabelKeys, sizeof(kSemanticsLabelKeys) / sizeof(char*)},
-      {kSemanticsRoleKeys, sizeof(kSemanticsRoleKeys) / sizeof(char*)},
-      {kSemanticsHiddenKeys, sizeof(kSemanticsHiddenKeys) / sizeof(char*)},
-      {kSemanticsDisableKeys, sizeof(kSemanticsDisableKeys) / sizeof(char*)},
-  };
-  for (const auto& group : groups) {
-    for (size_t i = 0; i < group.count; i++) {
-      if (std::strcmp(name, group.keys[i]) == 0) return true;
-    }
+bool IsSemanticsAttribute(const std::string& name) {
+  for (const char* attribute : kSemanticsAttributes) {
+    if (name == attribute) return true;
   }
   return false;
 }
@@ -329,38 +299,13 @@ struct SemanticsInfo {
 
 bool ReadSemanticsInfo(const AppNode* node, SemanticsInfo* info) {
   if (node == nullptr || info == nullptr) return false;
-  bool label_present = FindAttrKey(
-      node, kSemanticsLabelKeys,
-      sizeof(kSemanticsLabelKeys) / sizeof(char*), &info->label);
-  bool role_present = FindAttrKey(
-      node, kSemanticsRoleKeys,
-      sizeof(kSemanticsRoleKeys) / sizeof(char*), &info->role);
-  bool hidden_present = FindAttrKey(
-      node, kSemanticsHiddenKeys,
-      sizeof(kSemanticsHiddenKeys) / sizeof(char*), nullptr);
-  bool disable_present = FindAttrKey(
-      node, kSemanticsDisableKeys,
-      sizeof(kSemanticsDisableKeys) / sizeof(char*), nullptr);
-  if (hidden_present) {
-    for (size_t i = 0;
-         i < sizeof(kSemanticsHiddenKeys) / sizeof(char*); i++) {
-      if (node->attrs.find(kSemanticsHiddenKeys[i]) != node->attrs.end()) {
-        info->hidden = AttrBool(node, kSemanticsHiddenKeys[i], false);
-        break;
-      }
-    }
-  }
-  if (disable_present) {
-    for (size_t i = 0;
-         i < sizeof(kSemanticsDisableKeys) / sizeof(char*); i++) {
-      if (node->attrs.find(kSemanticsDisableKeys[i]) != node->attrs.end()) {
-        info->disabled = AttrBool(node, kSemanticsDisableKeys[i], false);
-        break;
-      }
-    }
-  }
-  info->present = label_present || role_present || hidden_present ||
-                  disable_present;
+  const AttributeMap& attrs = node->attrs;
+  if (const std::string* label = attrs.Find("aria-label")) info->label = *label;
+  if (const std::string* role = attrs.Find("aria-role")) info->role = *role;
+  info->hidden = attrs.Bool("aria-hidden", false);
+  info->disabled = attrs.Bool("aria-disabled", false);
+  info->present = attrs.Has("aria-label") || attrs.Has("aria-role") ||
+                  attrs.Has("aria-hidden") || attrs.Has("aria-disabled");
   return info->present;
 }
 
@@ -439,7 +384,7 @@ Dart_Handle WrapSnapshot(AppNode* node, Dart_Handle inner) {
   auto* new_snapshot = PageCallbacks().new_snapshot;
   if (new_snapshot == nullptr) return inner;
   Dart_Handle snapshot = new_snapshot(
-      inner, AttrBool(node, "allowSnapshotting", false) ? 1 : 0);
+      inner, node->attrs.Bool("allow-snapshotting", false) ? 1 : 0);
   if (Dart_IsError(snapshot)) {
     ReportDartError("appservice NewSnapshot", snapshot);
     return inner;
@@ -462,20 +407,6 @@ Dart_Handle HeroStringHandle(const std::string& value) {
   return Dart_NewStringFromCString(value.c_str());
 }
 
-std::string HeroAttrText(const AppNode* node, const char* camel,
-                         const char* kebab, const char* fallback) {
-  std::string value = AttrText(node, camel, "");
-  if (value.empty()) value = AttrText(node, kebab, "");
-  return value.empty() ? std::string(fallback) : value;
-}
-
-bool HeroAttrBool(const AppNode* node, const char* camel,
-                  const char* kebab, bool fallback) {
-  if (node->attrs.count(camel)) return AttrBool(node, camel, fallback);
-  if (node->attrs.count(kebab)) return AttrBool(node, kebab, fallback);
-  return fallback;
-}
-
 Dart_Handle WrapHero(AppNode* node, Dart_Handle inner) {
   if (node == nullptr || Dart_IsNull(inner) || g_page == nullptr ||
       g_page->holder == nullptr) {
@@ -483,21 +414,18 @@ Dart_Handle WrapHero(AppNode* node, Dart_Handle inner) {
   }
   auto* new_hero = PageCallbacks().new_hero;
   if (new_hero == nullptr) return inner;
-  const std::string tag = HeroAttrText(node, "tag", "key", "");
+  std::string tag = node->attrs.Text("tag", "");
+  if (tag.empty()) tag = node->attrs.Text("key", "");
   if (tag.empty()) return inner;
-  const std::string on_frame_attr = HeroAttrText(node, "onFrame", "onframe", "");
+  const std::string on_frame_attr = node->attrs.Text("on-frame", "");
   // The component registers its worklet as `onFrame-<viewTag>`; native passes
   // that hash to Dart so the frame callback lands on the right handler.
   const std::string on_frame =
       on_frame_attr.empty() ? "" : "onFrame-" + std::to_string(node->id);
-  const bool gesture = HeroAttrBool(node, "transitionOnGesture",
-                                    "transition-on-gesture", false);
-  const std::string rect_tween_type =
-      HeroAttrText(node, "rectTweenType", "rect-tween-type", "");
-  const std::string shuttle_on_push =
-      HeroAttrText(node, "shuttleOnPush", "shuttle-on-push", "to");
-  const std::string shuttle_on_pop =
-      HeroAttrText(node, "shuttleOnPop", "shuttle-on-pop", "to");
+  const bool gesture = node->attrs.Bool("transition-on-gesture", false);
+  const std::string rect_tween_type = node->attrs.Text("rect-tween-type", "");
+  const std::string shuttle_on_push = node->attrs.Text("shuttle-on-push", "to");
+  const std::string shuttle_on_pop = node->attrs.Text("shuttle-on-pop", "to");
   Dart_Handle tag_handle = HeroStringHandle(tag);
   Dart_Handle on_frame_handle = HeroStringHandle(on_frame);
   Dart_Handle rect_tween_handle = HeroStringHandle(rect_tween_type);
@@ -672,7 +600,8 @@ Dart_Handle BuildWidget(AppNode* node, const RuntimeCallbacks& cb,
     const bool soft_wrap = style.white_space != WhiteSpace::kNowrap &&
                            style.white_space != WhiteSpace::kPre;
     const bool user_select =
-        AttrBool(node, "userSelect", AttrBool(node, "selectable", false)) ||
+        node->attrs.Bool("user-select",
+                         node->attrs.Bool("selectable", false)) ||
         InsideSelectionContext(node);
     inner = CreateTextWidget(
         cb.new_text, cb.new_text_span, node->address, text.c_str(),
@@ -779,8 +708,8 @@ Dart_Handle BuildWidget(AppNode* node, const RuntimeCallbacks& cb,
       if (disposeTexture != nullptr) g_texture_dispose = disposeTexture;
       if (newTexture != nullptr) {
         const int view_id =
-            static_cast<int>(AttrNumber(node, "viewId", node->id));
-        const std::string type = AttrText(node, "type", "canvas");
+            static_cast<int>(node->attrs.Number("view-id", node->id));
+        const std::string type = node->attrs.Text("type", "canvas");
         node->texture_view_id = view_id;
         node->texture_type = type;
         Dart_Handle type_handle = Dart_NewStringFromCString(type.c_str());
@@ -828,19 +757,18 @@ Dart_Handle BuildWidget(AppNode* node, const RuntimeCallbacks& cb,
     // `<list-builder>`/`<grid-builder>`: a virtualized sliver.  Items are not
     // built here; the sliver requests them through onBuildChild.
     node->builder_kind = IsGridBuilderName(node->name) ? 1 : 0;
-    node->builder_child_count = static_cast<int>(
-        AttrNumber(node, "childCount", static_cast<double>(AttrNumber(
-                                           node, "child-count", 0.0))));
+    node->builder_child_count =
+        static_cast<int>(node->attrs.Number("child-count", 0.0));
     node->builder_child_height =
-        static_cast<float>(AttrNumber(node, "childHeight", 0.0));
+        static_cast<float>(node->attrs.Number("child-height", 0.0));
     node->builder_cross_axis_count = std::max(
-        1, static_cast<int>(AttrNumber(node, "crossAxisCount", 2.0)));
+        1, static_cast<int>(node->attrs.Number("cross-axis-count", 2.0)));
     node->builder_main_spacing =
         static_cast<float>(GridMainGap(node));
     node->builder_cross_spacing =
         static_cast<float>(GridCrossGap(node));
     node->builder_max_cross_extent =
-        static_cast<float>(AttrNumber(node, "maxCrossAxisExtent", 0.0));
+        static_cast<float>(node->attrs.Number("max-cross-axis-extent", 0.0));
     node->builder_background = style.has_background ? style.background : 0u;
     node->builder_synced_child_count = node->builder_child_count;
     node->builder_synced_child_height = node->builder_child_height;
@@ -865,7 +793,7 @@ Dart_Handle BuildWidget(AppNode* node, const RuntimeCallbacks& cb,
     } else {
       builder = cb.new_list_builder(
           node->address, empty,
-          static_cast<uint8_t>(AttrNumber(node, "type", 0.0)),
+          static_cast<uint8_t>(node->attrs.Number("type", 0.0)),
           node->builder_child_count, node->builder_child_height,
           style.padding[0], style.padding[1], style.padding[2],
           style.padding[3], node->builder_background,
@@ -914,24 +842,22 @@ Dart_Handle BuildWidget(AppNode* node, const RuntimeCallbacks& cb,
     for (size_t i = 0; i < item_widgets.size(); i++) {
       Dart_ListSetAt(children, static_cast<intptr_t>(i), item_widgets[i]);
     }
-    const bool vertical = AttrBool(node, "vertical", false);
-    uint32_t dot_color =
-        ParseColorString(AttrText(node, "indicatorColor", "").c_str(),
-                         0x4D000000u);
-    uint32_t active_color =
-        ParseColorString(AttrText(node, "indicatorActiveColor", "").c_str(),
-                         0xFFFFFFFFu);
+    const bool vertical = node->attrs.Bool("vertical", false);
+    uint32_t dot_color = ParseColorString(
+        node->attrs.Text("indicator-color", "").c_str(), 0x4D000000u);
+    uint32_t active_color = ParseColorString(
+        node->attrs.Text("indicator-active-color", "").c_str(), 0xFFFFFFFFu);
     double previous_margin = 0.0;
     double next_margin = 0.0;
     {
-      const std::string raw = AttrText(node, "previousMargin", "");
+      const std::string raw = node->attrs.Text("previous-margin", "");
       if (!raw.empty()) ParsePxToken(raw, &previous_margin);
     }
     {
-      const std::string raw = AttrText(node, "nextMargin", "");
+      const std::string raw = node->attrs.Text("next-margin", "");
       if (!raw.empty()) ParsePxToken(raw, &next_margin);
     }
-    const std::string easing = AttrText(node, "easingFunction", "default");
+    const std::string easing = node->attrs.Text("easing-function", "default");
     Dart_Handle easing_handle = Dart_NewStringFromCString(easing.c_str());
     // The handler id is the node id; package:skyline reports it back through
     // ShouldGestureResponse so the nested scroll view can yield at its edges.
@@ -939,23 +865,22 @@ Dart_Handle BuildWidget(AppNode* node, const RuntimeCallbacks& cb,
         MakeSwiperGestureRecognizer(node->id, vertical);
     Dart_Handle swiper = newSwiper(
         node->address, 0 /* layoutType */, 0 /* transformerType */,
-        0 /* indicatorType */, AttrBool(node, "indicatorDots", false) ? 1 : 0,
-        0.0f, 0.0f,
+        0 /* indicatorType */,
+        node->attrs.Bool("indicator-dots", false) ? 1 : 0, 0.0f, 0.0f,
         // Unset alignment: SkylineSwiper only accepts [-1, 1]; NaN keeps its
         // default (bottom-centre for horizontal, right-centre for vertical).
         std::nan(""), std::nan(""), 3.0f, 6.0f, 3.0f, 6.0f, 6.0f, dot_color,
         active_color, vertical ? 1 : 0, vertical ? 1 : 3,
-        AttrBool(node, "circular", false) ? 1 : 0,
-        AttrBool(node, "autoplay", false) ? 1 : 0,
-        static_cast<uint32_t>(AttrNumber(node, "interval", 5000.0)),
-        static_cast<uint32_t>(AttrNumber(node, "duration", 500.0)),
+        node->attrs.Bool("circular", false) ? 1 : 0,
+        node->attrs.Bool("autoplay", false) ? 1 : 0,
+        static_cast<uint32_t>(node->attrs.Number("interval", 5000.0)),
+        static_cast<uint32_t>(node->attrs.Number("duration", 500.0)),
         easing_handle,
-        static_cast<uint32_t>(AttrNumber(node, "current", 0.0)), 0.0f,
-        static_cast<float>(std::max(
-            1.0, AttrNumber(node, "displayMultipleItems", 1.0))),
-        AttrBool(node, "snapToEdge", false) ? 1 : 0,
-        static_cast<float>(previous_margin),
-        static_cast<float>(next_margin),
+        static_cast<uint32_t>(node->attrs.Number("current", 0.0)), 0.0f,
+        static_cast<float>(
+            std::max(1.0, node->attrs.Number("display-multiple-items", 1.0))),
+        node->attrs.Bool("snap-to-edge", false) ? 1 : 0,
+        static_cast<float>(previous_margin), static_cast<float>(next_margin),
         const_cast<NativeGestureRecognizerNative*>(&recognizer), 1,
         reinterpret_cast<void*>(&SwiperOnChange),
         reinterpret_cast<void*>(&SwiperOnScroll), children);
@@ -966,7 +891,7 @@ Dart_Handle BuildWidget(AppNode* node, const RuntimeCallbacks& cb,
     node->swiper_p = Dart_NewPersistentHandle(swiper);
     InstallSwiperCallbacks(node);
     SKY_LOG(kDebug, kLogRuntime, "swiper #%u: vertical=%d current=%g items=%zu",
-            node->id, vertical ? 1 : 0, AttrNumber(node, "current", 0.0),
+            node->id, vertical ? 1 : 0, node->attrs.Number("current", 0.0),
             item_widgets.size());
     inner = swiper;
   } else if (IsPickerViewColumnNode(node)) {
@@ -975,7 +900,7 @@ Dart_Handle BuildWidget(AppNode* node, const RuntimeCallbacks& cb,
                                 : nullptr;
     if (newPickerColumn == nullptr) return Dart_Null();
     const double indicator_height =
-        AttrNumber(node, "indicatorHeight", 50.0);
+        node->attrs.Number("indicator-height", 50.0);
     std::vector<Dart_Handle> item_widgets;
     item_widgets.reserve(node->children.size());
     for (AppNode* child : node->children) {
@@ -1003,14 +928,13 @@ Dart_Handle BuildWidget(AppNode* node, const RuntimeCallbacks& cb,
       Dart_ListSetAt(children, static_cast<intptr_t>(i), item_widgets[i]);
     }
     Dart_Handle column = newPickerColumn(
-        node->address,
-        static_cast<uint32_t>(AttrNumber(node, "value", 0.0)),
+        node->address, static_cast<uint32_t>(node->attrs.Number("value", 0.0)),
         static_cast<float>(indicator_height), 0.0, 0.0, 0.0, 0.0, 0u, 0u, 0u,
         0u, 0, 0, 0, 0, style.has_background ? style.background : 0u,
-        AttrBool(node, "immediateChange", false) ? 1 : 0,
-        AttrBool(node, "magnifier", true) ? 1 : 0,
-        AttrNumber(node, "magnification", 1.0),
-        AttrNumber(node, "overAndUnderCenterOpacity", 0.447),
+        node->attrs.Bool("immediate-change", false) ? 1 : 0,
+        node->attrs.Bool("magnifier", true) ? 1 : 0,
+        node->attrs.Number("magnification", 1.0),
+        node->attrs.Number("over-and-under-center-opacity", 0.447),
         reinterpret_cast<void*>(&PickerColumnOnChange),
         reinterpret_cast<void*>(&PickerColumnOnStart),
         reinterpret_cast<void*>(&PickerColumnOnEnd), children);
@@ -1021,7 +945,7 @@ Dart_Handle BuildWidget(AppNode* node, const RuntimeCallbacks& cb,
     node->picker_column_p = Dart_NewPersistentHandle(column);
     InstallPickerColumnCallbacks(node);
     SKY_LOG(kDebug, kLogRuntime, "picker column #%u: current=%g items=%zu",
-            node->id, AttrNumber(node, "value", 0.0), item_widgets.size());
+            node->id, node->attrs.Number("value", 0.0), item_widgets.size());
     inner = column;
   } else if (IsSelectionNode(node)) {
     auto* newSelection = g_page != nullptr && g_page->holder != nullptr
@@ -1039,13 +963,12 @@ Dart_Handle BuildWidget(AppNode* node, const RuntimeCallbacks& cb,
         break;
       }
     }
-    const uint32_t handle_color =
-        ParseColorString(AttrText(node, "selectionHandleColor", "").c_str(),
-                         0u);
+    const uint32_t handle_color = ParseColorString(
+        node->attrs.Text("selection-handle-color", "").c_str(), 0u);
     const uint32_t selection_color =
-        ParseColorString(AttrText(node, "selectionColor", "").c_str(), 0u);
+        ParseColorString(node->attrs.Text("selection-color", "").c_str(), 0u);
     Dart_Handle selection = newSelection(
-        node->address, AttrBool(node, "disableContextMenu", false) ? 1 : 0,
+        node->address, node->attrs.Bool("disable-context-menu", false) ? 1 : 0,
         reinterpret_cast<void*>(&SelectionOnChangeCallback), handle_color,
         selection_color, child);
     if (Dart_IsError(selection)) {
@@ -1071,7 +994,7 @@ Dart_Handle BuildWidget(AppNode* node, const RuntimeCallbacks& cb,
       const GridViewType grid_type =
           GridIsMasonry(node) ? GridViewType::kMasonry : GridViewType::kAligned;
       int cross_axis_count = std::max(
-          1, static_cast<int>(AttrNumber(node, "crossAxisCount", 2.0)));
+          1, static_cast<int>(node->attrs.Number("cross-axis-count", 2.0)));
       const double grid_main_spacing = GridMainGap(node);
       const double grid_cross_spacing = GridCrossGap(node);
       float slot_width = node->measured_w > 0.0f ? node->measured_w : 0.0f;
@@ -1116,7 +1039,8 @@ Dart_Handle BuildWidget(AppNode* node, const RuntimeCallbacks& cb,
             node->address, child_list, DartIndex(grid_type), cross_axis_count,
             static_cast<float>(grid_main_spacing),
             static_cast<float>(grid_cross_spacing),
-            static_cast<float>(AttrNumber(node, "maxCrossAxisExtent", 0.0)),
+            static_cast<float>(
+                node->attrs.Number("max-cross-axis-extent", 0.0)),
             style.padding[0], style.padding[1], style.padding[2],
             style.padding[3], style.has_background ? style.background : 0u);
       }
@@ -1318,7 +1242,7 @@ Dart_Handle BuildWidget(AppNode* node, const RuntimeCallbacks& cb,
           // first child for legacy compatibility, so a multi-child
           // `<scroll-view type="list">` must be forwarded as list (2) and a
           // `custom` scroll view as CustomScrollView (3).
-          const std::string scroll_type_attr = AttrText(node, "type", "");
+          const std::string scroll_type_attr = node->attrs.Text("type", "");
           if (scroll_type_attr == "list") {
             scroll_type = ScrollViewType::kList;
           } else if (scroll_type_attr == "flex") {
@@ -1374,18 +1298,18 @@ Dart_Handle BuildWidget(AppNode* node, const RuntimeCallbacks& cb,
             Dart_ListSetAt(list, static_cast<intptr_t>(i), child_widgets[i]);
           }
         }
-        const bool scroll_x_attr = AttrBool(node, "scrollX", false);
-        const bool scroll_y_attr = AttrBool(node, "scrollY", false);
+        const bool scroll_x_attr = node->attrs.Bool("scroll-x", false);
+        const bool scroll_y_attr = node->attrs.Bool("scroll-y", false);
         // List/grid slivers require a CustomScrollView; plain box children are
         // wrapped in SliverToBoxAdapter by SkylineScrollView.
         SKY_LOG(kDebug, kLogOps,
                 "scrollview #%u scrollX=%d scrollY=%d scrollEnabled=%d type=%u "
                 "(slivers=%d sticky=%d) children=%zu top=%g",
                 node->id, scroll_x_attr ? 1 : 0, scroll_y_attr ? 1 : 0,
-                AttrBool(node, "scrollEnabled", true) ? 1 : 0,
+                node->attrs.Bool("scroll-enabled", true) ? 1 : 0,
                 static_cast<unsigned>(scroll_type), has_sliver_child ? 1 : 0,
                 has_sticky_child ? 1 : 0, child_widgets.size(),
-                AttrNumber(node, "scrollTop", 0.0));
+                node->attrs.Number("scroll-top", 0.0));
         for (size_t i = 0; i < child_nodes.size() && i < 8; i++) {
           AppNode* child = child_nodes[i];
           SKY_LOG(kDebug, kLogOps, "  child[%zu]=%s/%s", i,
@@ -1393,7 +1317,7 @@ Dart_Handle BuildWidget(AppNode* node, const RuntimeCallbacks& cb,
                   child != nullptr ? child->name.c_str() : "?");
         }
         const std::string refresher_style =
-            AttrText(node, "refresherDefaultStyle", "black");
+            node->attrs.Text("refresher-default-style", "black");
         uint8_t refresher_style_index = 0;
         if (refresher_style == "white") {
           refresher_style_index = 1;
@@ -1438,34 +1362,34 @@ Dart_Handle BuildWidget(AppNode* node, const RuntimeCallbacks& cb,
         // short names too so both the appservice ops and the public widget
         // API drive the native scroll view.
         const bool two_level_enabled =
-            AttrBool(node, "refresherTwoLevelEnabled",
-                     AttrBool(node, "twoLevelEnabled", false));
+            node->attrs.Bool("refresher-two-level-enabled",
+                             node->attrs.Bool("two-level-enabled", false));
         const bool two_level_triggered =
-            AttrBool(node, "refresherTwoLevelTriggered",
-                     AttrBool(node, "twoLevelTriggered", false));
-        const double two_level_threshold =
-            AttrNumber(node, "refresherTwoLevelThreshold",
-                       AttrNumber(node, "twoLevelThreshold", 150.0));
-        const double two_level_close_threshold =
-            AttrNumber(node, "refresherTwoLevelCloseThreshold",
-                       AttrNumber(node, "twoLevelCloseThreshold", 80.0));
+            node->attrs.Bool("refresher-two-level-triggered",
+                             node->attrs.Bool("two-level-triggered", false));
+        const double two_level_threshold = node->attrs.Number(
+            "refresher-two-level-threshold",
+            node->attrs.Number("two-level-threshold", 150.0));
+        const double two_level_close_threshold = node->attrs.Number(
+            "refresher-two-level-close-threshold",
+            node->attrs.Number("two-level-close-threshold", 80.0));
         Dart_Handle scroll = cb.new_scroll_view(
             node->address, node->id, DartIndex(scroll_type),
             scroll_x_attr ? 1 : 0, scroll_y_attr ? 1 : 0,
-            AttrNumber(node, "scrollTop", 0.0),
-            AttrNumber(node, "scrollLeft", 0.0), 0,
-            AttrNumber(node, "lowerThreshold", 50.0),
-            AttrNumber(node, "upperThreshold", 50.0),
-            AttrBool(node, "refresherEnabled", false) ? 1 : 0,
-            AttrNumber(node, "refresherThreshold", 50.0),
-            ParseColorString(AttrText(node, "refresherBackground", "").c_str(),
-                             0u),
+            node->attrs.Number("scroll-top", 0.0),
+            node->attrs.Number("scroll-left", 0.0), 0,
+            node->attrs.Number("lower-threshold", 50.0),
+            node->attrs.Number("upper-threshold", 50.0),
+            node->attrs.Bool("refresher-enabled", false) ? 1 : 0,
+            node->attrs.Number("refresher-threshold", 50.0),
+            ParseColorString(
+                node->attrs.Text("refresher-background", "").c_str(), 0u),
             refresher_style_index,
-            AttrBool(node, "refresherTriggered", false) ? 1 : 0, 0, 0, 0,
+            node->attrs.Bool("refresher-triggered", false) ? 1 : 0, 0, 0, 0,
             two_level_enabled ? 1 : 0, two_level_triggered ? 1 : 0,
             two_level_threshold, two_level_close_threshold,
-            AttrBool(node, "scrollEnabled", true) ? 1 : 0,
-            AttrBool(node, "bounces", true) ? 1 : 0, 0, 0, 0, 0.0,
+            node->attrs.Bool("scroll-enabled", true) ? 1 : 0,
+            node->attrs.Bool("bounces", true) ? 1 : 0, 0, 0, 0, 0.0,
             const_cast<NativeGestureRecognizerNative*>(&recognizer), 1,
             refresher_header, 0, 0.0, 0.0, 0.0, 0.0, 0.0, 0,
             0 /* paint order */, 1 /* scrollAnchoring */,

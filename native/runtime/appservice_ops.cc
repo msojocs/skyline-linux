@@ -32,8 +32,12 @@ const char* MemberText(const rapidjson::Value& object, const char* key,
   return member->value.GetString();
 }
 
-void ApplyNodeAttribute(AppNode* node, const char* name,
+// `raw_name` comes straight from the op stream; it is stored and compared in
+// its canonical form (CanonicalAttrName).
+void ApplyNodeAttribute(AppNode* node, const char* raw_name,
                         const rapidjson::Value& value) {
+  const std::string name =
+      CanonicalAttrName(raw_name != nullptr ? raw_name : "");
   if (value.IsString()) {
     ApplyAttribute(node, name, value.GetString());
   } else if (value.IsNumber()) {
@@ -45,7 +49,7 @@ void ApplyNodeAttribute(AppNode* node, const char* name,
   }
   // Programmatic widget updates.  The native handles exist only after the
   // widget has been materialized, so initial creation is unaffected.
-  if (node == nullptr || name == nullptr || *name == '\0') return;
+  if (node == nullptr || name.empty()) return;
   double number = 0.0;
   bool flag = false;
   if (value.IsNumber()) {
@@ -61,27 +65,28 @@ void ApplyNodeAttribute(AppNode* node, const char* name,
   } else {
     return;
   }
-  if (IsSwiperNode(node) && std::strcmp(name, "current") == 0) {
+  const bool hero_attribute =
+      name == "tag" || name == "key" || name == "on-frame" ||
+      name == "transition-on-gesture" || name == "rect-tween-type" ||
+      name == "shuttle-on-push" || name == "shuttle-on-pop";
+  if (IsSwiperNode(node) && name == "current") {
     AnimateSwiperTo(node->id, static_cast<uint32_t>(std::max(0.0, number)),
-                    AttrNumber(node, "duration", 500.0) > 0.0 &&
-                        AttrBool(node, "scrollWithAnimation", true));
+                    node->attrs.Number("duration", 500.0) > 0.0 &&
+                        node->attrs.Bool("scroll-with-animation", true));
   } else if (IsPickerViewColumnNode(node) &&
-             (std::strcmp(name, "value") == 0 ||
-              std::strcmp(name, "current") == 0)) {
+             (name == "value" || name == "current")) {
     SetPickerColumnCurrent(node->id,
                            static_cast<uint32_t>(std::max(0.0, number)));
-  } else if (node->name == "input" && std::strcmp(name, "focus") == 0) {
+  } else if (node->name == "input" && name == "focus") {
     SetInputFocus(node->id, flag);
-  } else if (node->scroll_view_p != nullptr &&
-             std::strcmp(name, "refresherTriggered") == 0) {
+  } else if (node->scroll_view_p != nullptr && name == "refresher-triggered") {
     SetRefresherTriggered(node->id, flag, false);
   } else if (node->scroll_view_p != nullptr &&
-             (std::strcmp(name, "refresherTwoLevelTriggered") == 0 ||
-              std::strcmp(name, "twoLevelTriggered") == 0)) {
+             (name == "refresher-two-level-triggered" ||
+              name == "two-level-triggered")) {
     SetRefresherTriggered(node->id, flag, true);
   } else if (node->snapshot_p != nullptr && g_page != nullptr &&
-             g_page->holder != nullptr &&
-             std::strcmp(name, "allowSnapshotting") == 0) {
+             g_page->holder != nullptr && name == "allow-snapshotting") {
     auto* update = PageCallbacks().snapshot_update_allow_snapshotting;
     if (update != nullptr) {
       update(Dart_HandleFromPersistent(node->snapshot_p), flag ? 1 : 0);
@@ -93,55 +98,29 @@ void ApplyNodeAttribute(AppNode* node, const char* name,
     // of rebuilding the page.
     Dart_Handle hero = Dart_HandleFromPersistent(node->hero_p);
     if (!Dart_IsError(hero) && !Dart_IsNull(hero)) {
-      const bool is_tag = std::strcmp(name, "tag") == 0 ||
-                          std::strcmp(name, "key") == 0;
-      const bool is_gesture = std::strcmp(name, "transitionOnGesture") == 0 ||
-                              std::strcmp(name, "transition-on-gesture") == 0;
-      const char* string_hash = nullptr;
-      if (std::strcmp(name, "rectTweenType") == 0 ||
-          std::strcmp(name, "rect-tween-type") == 0) {
-        string_hash = "rect";
-      } else if (std::strcmp(name, "shuttleOnPush") == 0 ||
-                 std::strcmp(name, "shuttle-on-push") == 0) {
-        string_hash = "push";
-      } else if (std::strcmp(name, "shuttleOnPop") == 0 ||
-                 std::strcmp(name, "shuttle-on-pop") == 0) {
-        string_hash = "pop";
-      }
-      if (is_tag) {
-        auto* update = PageCallbacks().update_hero_tag;
+      const RuntimeCallbacks& cb = PageCallbacks();
+      // The three string properties share one signature.
+      auto* update_string =
+          name == "rect-tween-type"   ? cb.update_hero_rect_tween_type
+          : name == "shuttle-on-push" ? cb.update_hero_shuttle_on_push
+          : name == "shuttle-on-pop"  ? cb.update_hero_shuttle_on_pop
+                                      : nullptr;
+      if (name == "tag" || name == "key") {
+        auto* update = cb.update_hero_tag;
         if (update != nullptr && value.IsString()) {
           Dart_Handle handle = Dart_NewStringFromCString(value.GetString());
           if (!Dart_IsError(handle)) update(hero, handle);
         }
-      } else if (is_gesture) {
-        auto* update = PageCallbacks().update_hero_gesture;
+      } else if (name == "transition-on-gesture") {
+        auto* update = cb.update_hero_gesture;
         if (update != nullptr) update(hero, flag ? 1 : 0);
-      } else if (string_hash != nullptr && value.IsString()) {
-        const RuntimeCallbacks& cb = PageCallbacks();
-        auto* update =
-            string_hash[0] == 'r'
-                ? cb.update_hero_rect_tween_type
-                : (string_hash[0] == 'p' ? cb.update_hero_shuttle_on_push
-                                         : cb.update_hero_shuttle_on_pop);
-        if (update != nullptr) {
-          Dart_Handle handle = Dart_NewStringFromCString(value.GetString());
-          if (!Dart_IsError(handle)) update(hero, handle);
-        }
+      } else if (update_string != nullptr && value.IsString()) {
+        Dart_Handle handle = Dart_NewStringFromCString(value.GetString());
+        if (!Dart_IsError(handle)) update_string(hero, handle);
       }
     }
   }
-  if (IsShareElementNode(node) && node->hero_p == nullptr &&
-      (std::strcmp(name, "tag") == 0 || std::strcmp(name, "key") == 0 ||
-       std::strcmp(name, "onFrame") == 0 || std::strcmp(name, "onframe") == 0 ||
-       std::strcmp(name, "transitionOnGesture") == 0 ||
-       std::strcmp(name, "transition-on-gesture") == 0 ||
-       std::strcmp(name, "rectTweenType") == 0 ||
-       std::strcmp(name, "rect-tween-type") == 0 ||
-       std::strcmp(name, "shuttleOnPush") == 0 ||
-       std::strcmp(name, "shuttle-on-push") == 0 ||
-       std::strcmp(name, "shuttleOnPop") == 0 ||
-       std::strcmp(name, "shuttle-on-pop") == 0) &&
+  if (IsShareElementNode(node) && node->hero_p == nullptr && hero_attribute &&
       g_page != nullptr) {
     // The builtin component forwards its props after the element was built
     // (the glass-easel observers fire before `$$` exists).  Rebuild once so
@@ -149,20 +128,6 @@ void ApplyNodeAttribute(AppNode* node, const char* name,
     g_page->force_rebuild = true;
   }
   if (IsSemanticsAttribute(name)) UpdateNodeSemantics(node);
-}
-
-std::string CamelToKebab(const std::string& key) {
-  std::string out;
-  out.reserve(key.size() + 4);
-  for (char c : key) {
-    if (c >= 'A' && c <= 'Z') {
-      out.push_back('-');
-      out.push_back(static_cast<char>(c - 'A' + 'a'));
-    } else {
-      out.push_back(c);
-    }
-  }
-  return out;
 }
 
 bool IsColorDeclaration(const std::string& key) {
@@ -864,7 +829,7 @@ void ApplyOperation(const rapidjson::Value& op) {
       const double value = MemberNumber(op, "value", 0.0);
       char buffer[64];
       std::snprintf(buffer, sizeof(buffer), "%g", value);
-      node->attrs["scrollTop"] = buffer;
+      node->attrs.Set("scroll-top", buffer);
       callback(Dart_HandleFromPersistent(node->scroll_view_p), value);
       SKY_LOG(kDebug, kLogRuntime, "appservice setScrollTop: id=%u value=%g",
               node->id, value);
@@ -1053,11 +1018,7 @@ void ApplyOperation(const rapidjson::Value& op) {
     if (node != nullptr && value != op.MemberEnd()) {
       const char* attr = MemberText(op, "name");
       ApplyNodeAttribute(node, attr, value->value);
-      if (IsImageName(node->name) &&
-          (std::strcmp(attr, "src") == 0 || std::strcmp(attr, "url") == 0 ||
-           std::strcmp(attr, "imageUrl") == 0 ||
-           std::strcmp(attr, "image") == 0 ||
-           std::strcmp(attr, "path") == 0)) {
+      if (IsImageName(node->name) && CanonicalAttrName(attr) == "src") {
         g_page->force_rebuild = true;
       }
     }
@@ -1068,11 +1029,9 @@ void ApplyOperation(const rapidjson::Value& op) {
         attrs->value.IsObject()) {
       for (auto it = attrs->value.MemberBegin(); it != attrs->value.MemberEnd();
            ++it) {
-        const std::string attr = it->name.GetString();
-        ApplyNodeAttribute(node, attr.c_str(), it->value);
-        if (IsImageName(node->name) &&
-            (attr == "src" || attr == "url" || attr == "imageUrl" ||
-             attr == "image" || attr == "path")) {
+        const char* attr = it->name.GetString();
+        ApplyNodeAttribute(node, attr, it->value);
+        if (IsImageName(node->name) && CanonicalAttrName(attr) == "src") {
           g_page->force_rebuild = true;
         }
       }
@@ -1080,9 +1039,9 @@ void ApplyOperation(const rapidjson::Value& op) {
   } else if (std::strcmp(kind, "removeAttribute") == 0) {
     AppNode* node = FindNode(MemberUint(op, "id", 0));
     if (node != nullptr) {
-      const std::string attr = MemberText(op, "name");
-      node->attrs.erase(attr);
-      if (IsSemanticsAttribute(attr.c_str())) UpdateNodeSemantics(node);
+      const std::string attr = CanonicalAttrName(MemberText(op, "name"));
+      node->attrs.Erase(attr);
+      if (IsSemanticsAttribute(attr)) UpdateNodeSemantics(node);
     }
   } else if (std::strcmp(kind, "setStyle") == 0) {
     AppNode* node = FindNode(MemberUint(op, "id", 0));
@@ -1140,7 +1099,7 @@ void ApplyOperation(const rapidjson::Value& op) {
     }
   } else if (std::strcmp(kind, "setId") == 0) {
     AppNode* node = FindNode(MemberUint(op, "id", 0));
-    if (node != nullptr) node->attrs["id"] = MemberText(op, "value");
+    if (node != nullptr) node->attrs.Set("id", MemberText(op, "value"));
   } else if (std::strcmp(kind, "appendChild") == 0) {
     AppNode* parent = FindNode(MemberUint(op, "id", 0));
     AppNode* child = FindNode(MemberUint(op, "child", 0));

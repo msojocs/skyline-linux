@@ -684,16 +684,16 @@ bool ScrollViewYieldsToSwiper(int32_t handler_id, double dx, double dy) {
     }
   }
   if (swiper == nullptr || swiper->children.empty()) return false;
-  const bool swiper_vertical = appservice::AttrBool(swiper, "vertical", false);
-  const bool scroll_vertical = appservice::AttrBool(scroll, "scrollY", false);
+  const bool swiper_vertical = swiper->attrs.Bool("vertical", false);
+  const bool scroll_vertical = scroll->attrs.Bool("scroll-y", false);
   if (swiper_vertical != scroll_vertical) return false;
 
-  const double offset =
-      swiper_vertical ? appservice::AttrNumber(scroll, "scrollTop", 0.0)
-                      : appservice::AttrNumber(scroll, "scrollLeft", 0.0);
-  const double total =
-      swiper_vertical ? appservice::AttrNumber(scroll, "scrollHeight", 0.0)
-                      : appservice::AttrNumber(scroll, "scrollWidth", 0.0);
+  const double offset = swiper_vertical
+                            ? scroll->attrs.Number("scroll-top", 0.0)
+                            : scroll->attrs.Number("scroll-left", 0.0);
+  const double total = swiper_vertical
+                           ? scroll->attrs.Number("scroll-height", 0.0)
+                           : scroll->attrs.Number("scroll-width", 0.0);
   const double viewport =
       swiper_vertical ? scroll->measured_h : scroll->measured_w;
   const double delta = swiper_vertical ? dy : dx;
@@ -704,10 +704,9 @@ bool ScrollViewYieldsToSwiper(int32_t handler_id, double dx, double dy) {
   if (total <= 0.0) return false;
 
   const bool scrollable = total > viewport + 0.5;
-  const int current =
-      static_cast<int>(appservice::AttrNumber(swiper, "current", 0.0));
+  const int current = static_cast<int>(swiper->attrs.Number("current", 0.0));
   const int pages = static_cast<int>(swiper->children.size());
-  const bool circular = appservice::AttrBool(swiper, "circular", false);
+  const bool circular = swiper->attrs.Bool("circular", false);
   const bool at_start = !scrollable || offset <= 0.5;
   const bool at_end = !scrollable || offset + viewport >= total - 0.5;
   const bool can_previous = circular || current > 0;

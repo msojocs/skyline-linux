@@ -10,6 +10,6 @@ Dart_Handle BuildGradientHandle(const AppStyle& style);
 // callbacks).
 Dart_Handle BuildWidget(AppNode* node, const RuntimeCallbacks& cb,
                         bool is_root);
-bool IsSemanticsAttribute(const char* name);
+bool IsSemanticsAttribute(const std::string& name);
 void UpdateNodeSemantics(AppNode* node);
 }  // namespace appservice

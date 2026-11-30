@@ -186,13 +186,11 @@ void ScrollAncestorOffset(const AppNode* node, float* dx, float* dy) {
     // component wrapper can mirror the same `scrollTop` attribute without
     // owning a scrollable; counting it would shift the rect twice.
     if (ancestor->scroll_view_p == nullptr) continue;
-    const auto top = ancestor->attrs.find("scrollTop");
-    if (top != ancestor->attrs.end()) {
-      *dy += static_cast<float>(std::atof(top->second.c_str()));
+    if (const std::string* top = ancestor->attrs.Find("scroll-top")) {
+      *dy += static_cast<float>(std::atof(top->c_str()));
     }
-    const auto left = ancestor->attrs.find("scrollLeft");
-    if (left != ancestor->attrs.end()) {
-      *dx += static_cast<float>(std::atof(left->second.c_str()));
+    if (const std::string* left = ancestor->attrs.Find("scroll-left")) {
+      *dx += static_cast<float>(std::atof(left->c_str()));
     }
   }
 }

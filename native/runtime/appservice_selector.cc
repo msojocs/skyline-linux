@@ -247,8 +247,8 @@ bool CompoundSelectorMatches(const CompoundSelector& selector,
     return false;
   }
   if (!selector.id.empty()) {
-    const auto found = node->attrs.find("id");
-    if (found == node->attrs.end() || found->second != selector.id) return false;
+    const std::string* id = node->attrs.Find("id");
+    if (id == nullptr || *id != selector.id) return false;
     if (!NodeScopeMatches(node, style_scope)) return false;
   }
   for (const std::string& klass : selector.classes) {
@@ -545,9 +545,9 @@ void ResolveStyles(AppNode* node, const AppStyle* parent) {
   // horizontal scroll-view would otherwise fall back to Skyline's default
   // column flow and stack its items vertically.
   if (IsScrollViewName(node->name)) {
-    if (AttrBool(node, "scrollX", false)) {
+    if (node->attrs.Bool("scroll-x", false)) {
       style.row = true;
-    } else if (AttrBool(node, "scrollY", false)) {
+    } else if (node->attrs.Bool("scroll-y", false)) {
       style.row = false;
     }
   }

@@ -10,11 +10,11 @@ void DirectRenderImageCreate(intptr_t /*ptr*/) {}
 void DirectRenderImageLayout(intptr_t /*ptr*/, double /*w*/, double /*h*/) {}
 
 int ImageRepeatMode(const AppNode* node) {
-  static const char* kKeys[] = {"repeat", "background-repeat", "backgroundRepeat"};
+  static const char* kKeys[] = {"repeat", "background-repeat"};
   for (const char* key : kKeys) {
-    const auto found = node->attrs.find(key);
-    if (found != node->attrs.end() && !found->second.empty()) {
-      return ParseBackgroundRepeat(found->second);
+    const std::string* value = node->attrs.Find(key);
+    if (value != nullptr && !value->empty()) {
+      return ParseBackgroundRepeat(*value);
     }
   }
   return node->style.background_repeat;
@@ -139,11 +139,11 @@ void DirectRenderImagePaint(intptr_t ptr, Dart_Handle canvas_handle,
 
   // Resolve `objectFit` (`mode`/`objectFit` attributes or CSS object-fit).
   int fit = node->style.object_fit;
-  static const char* kFitKeys[] = {"objectFit", "object-fit", "mode"};
+  static const char* kFitKeys[] = {"object-fit", "mode"};
   for (const char* key : kFitKeys) {
-    const auto found = node->attrs.find(key);
-    if (found == node->attrs.end() || found->second.empty()) continue;
-    const std::string value = found->second;
+    const std::string* found = node->attrs.Find(key);
+    if (found == nullptr || found->empty()) continue;
+    const std::string value = *found;
     if (value == "aspectFit" || value == "contain") {
       fit = 1;
     } else if (value == "aspectFill" || value == "cover") {
@@ -166,12 +166,8 @@ void DirectRenderImagePaint(intptr_t ptr, Dart_Handle canvas_handle,
     pos_x = CssPositionAxis{0.0f, true, false};
     pos_y = CssPositionAxis{0.0f, true, false};
   }
-  static const char* kPositionKeys[] = {"objectPosition", "object-position"};
-  for (const char* key : kPositionKeys) {
-    const auto found = node->attrs.find(key);
-    if (found == node->attrs.end() || found->second.empty()) continue;
-    ParsePositionPair(found->second, &pos_x, &pos_y);
-    break;
+  if (const std::string* position = node->attrs.Find("object-position")) {
+    if (!position->empty()) ParsePositionPair(*position, &pos_x, &pos_y);
   }
   DrawImageInBox(canvas, node->image_dl, width, height, fit, repeat,
                  offset_x, offset_y, pos_x, pos_y);
@@ -829,16 +825,8 @@ bool LoadImageSource(AppNode* node, const std::string& source, bool background,
 bool LoadImageForNode(AppNode* node) {
   if (node->image_loaded) return true;
   if (node->image_failed || node->image_pending) return false;
-  static const char* kSourceKeys[] = {"src", "url", "imageUrl", "image",
-                                      "path"};
-  std::string source;
-  for (const char* key : kSourceKeys) {
-    const auto found = node->attrs.find(key);
-    if (found != node->attrs.end() && !found->second.empty()) {
-      source = found->second;
-      break;
-    }
-  }
+  // `url`, `imageUrl`, `image` and `path` arrive as `src`.
+  const std::string source = node->attrs.Text("src", "");
   if (source.empty()) {
     SKY_LOG(kInfo, kLogRuntime, "image #%u: no src attribute", node->id);
     node->image_failed = true;
