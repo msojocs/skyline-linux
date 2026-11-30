@@ -14,9 +14,6 @@ function installTail(ctx) {
         } catch (_error) {}
       }
     }
-    if (!state.scrollMonitorInstalled) {
-      state.scrollMonitorInstalled = api.installRenderScrollMonitor();
-    }
   }, 16);
   if (liveFlushTimer && typeof liveFlushTimer.unref === 'function') {
     liveFlushTimer.unref();

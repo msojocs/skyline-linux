@@ -9,137 +9,6 @@ function installScroll(ctx) {
     refresherStatusCallbacks, bridgeElements, runtimeTouchCallbacks,
   } = state;
 
-  // -- scroll-into-view ------------------------------------------------------
-  // The WXML `scroll-into-view` property is consumed by the appservice
-  // scroll-view component (it briefly sets the component property, then resets
-  // it) but the DevTools has no renderer-side handler that turns it into a
-  // native scroll.  The component tree lives in the app_sub_render realm, so
-  // install a small monitor there that watches the owning component's
-  // `intoView` data and drives the materialized widget through the addon.
-  // Native `BridgeElement.scrollIntoView` now drives the owning scroll view
-  // (correct axis and alignment).  Keep the old render-realm monitor disabled:
-  // it picked the page's outer scroll view and scrolled vertically.
-
-  const SCROLL_MONITOR_SCRIPT = `(function(){
-    const parentWindow = window.parent;
-
-    function backendOf(element) {
-      return element && (element._$backendElement || element.__domElement || null);
-    }
-
-    function composedWalk(element, visit) {
-      if (!element) return;
-      visit(element);
-      let children = null;
-      try {
-        const shadow = element.getShadowRoot ? element.getShadowRoot() : null;
-        children = (shadow && shadow.childNodes) || element.childNodes || null;
-      } catch (error) {
-        children = null;
-      }
-      if (!children) return;
-      for (const child of children) {
-        if (child && child.childNodes) composedWalk(child, visit);
-      }
-    }
-
-    function findComponentWithIntoView(rootElement) {
-      let found = null;
-      composedWalk(rootElement, function(element) {
-        if (found || !element.getMethodCaller) return;
-        if (typeof element.is !== 'string' || element.is.indexOf('/') < 0) return;
-        try {
-          const caller = element.getMethodCaller();
-          const data = caller && caller.data;
-          if (data && typeof data.intoView === 'string') {
-            found = { element, intoView: data.intoView };
-          }
-        } catch (error) {}
-      });
-      return found;
-    }
-
-    // The scroll content (sticky headers, list slivers) lives in the mirrored
-    // backend tree, not in the composed shadow tree exposed by the scroll-view
-    // native component.
-    function findScrollBackend(root) {
-      if (!root) return null;
-      // Prefer the adapter scrollview node: it owns the materialized Flutter
-      // scroll widget, while the wx-x scroll-view node is its plain wrapper.
-      if (root.name === 'scrollview') return root;
-      for (const child of root.children) {
-        const found = findScrollBackend(child);
-        if (found) return found;
-      }
-      return null;
-    }
-
-    function findTargetBackend(root, id) {
-      if (!root) return null;
-      const nodeId = root._id || '';
-      if (nodeId === id || nodeId.endsWith('--' + id)) return root;
-      for (const child of root.children) {
-        const found = findTargetBackend(child, id);
-        if (found) return found;
-      }
-      return null;
-    }
-
-    const seen = new Map();
-    setInterval(function() {
-      try {
-        const debug = parentWindow.__skylineDebug;
-        if (!debug || !debug.attachedRoots || !debug.rect || !debug.scrollTo) return;
-        for (const entry of debug.attachedRoots) {
-          const windowId = entry[0];
-          const root = entry[1];
-          const rootElement = root && root.__wxElement;
-          if (!rootElement) continue;
-          const component = findComponentWithIntoView(rootElement);
-          if (!component || !component.intoView) continue;
-          const key = windowId + ':' + (backendOf(component.element)
-            ? backendOf(component.element).viewTag : component.element.is);
-          if (seen.get(key) === component.intoView) continue;
-          seen.set(key, component.intoView);
-          const scrollBackend = findScrollBackend(root);
-          const targetBackend = findTargetBackend(root, component.intoView);
-          if (!scrollBackend || !targetBackend) continue;
-          const scrollRect = debug.rect(windowId, scrollBackend.viewTag);
-          const targetRect = debug.rect(windowId, targetBackend.viewTag);
-          if (!scrollRect || !targetRect) continue;
-          debug.scrollTo(windowId, scrollBackend.viewTag,
-                         Math.max(0, targetRect.top - scrollRect.top));
-        }
-      } catch (error) {}
-    }, 16);
-  })();`;
-
-  function installRenderScrollMonitor() {
-    try {
-      const maps = typeof window !== 'undefined' && window.__global &&
-        window.__global.contextFrameMaps;
-      if (!maps || typeof maps.forEach !== 'function') return false;
-      let renderWindow = null;
-      maps.forEach((frame) => {
-        if (frame && frame.name === 'app_sub_render' && frame.iframe) {
-          try {
-            if (frame.iframe.contentWindow) renderWindow = frame.iframe.contentWindow;
-          } catch (_error) {}
-        }
-      });
-      if (!renderWindow) return false;
-      if (renderWindow.__skylineScrollMonitor) return true;
-      renderWindow.eval(SCROLL_MONITOR_SCRIPT);
-      renderWindow.__skylineScrollMonitor = true;
-      if (typeof native.log === 'function') {
-        native.log('scroll-into-view monitor installed');
-      }
-      return true;
-    } catch (_error) {
-      return false;
-    }
-  }
-
   function emitRuntimeTouch(event) {
     for (const callback of runtimeTouchCallbacks) {
       try {
@@ -398,7 +267,7 @@ function installScroll(ctx) {
   }
 
   ctx.provide({
-    installRenderScrollMonitor, emitRuntimeTouch, dispatchNativeScrollEvent,
+    emitRuntimeTouch, dispatchNativeScrollEvent,
     dispatchMirrorEvent, dispatchNativeWidgetEvent,
   });
 }

@@ -100,8 +100,6 @@ function createBootstrapState() {
     lastTouchPoint: new Map(),
 
     // -- native scroll / widget events ----------------------------------------
-    // The render-realm scroll monitor is disabled (see 90-scroll.js).
-    scrollMonitorInstalled: true,
     mirrorEventFailures: 0,
 
     // -- console notice filter ------------------------------------------------
