@@ -465,7 +465,7 @@ bool PopPageEntryForGesture(int32_t page_id) {
   if (appservice::g_page->page_count > 0) appservice::g_page->page_count--;
   if (appservice::g_page->root_id != 0 &&
       appservice::g_page->root_connector != nullptr) {
-    appservice::g_page->force_rebuild = true;
+    appservice::g_page->page_revealed = true;
   }
   return true;
 }

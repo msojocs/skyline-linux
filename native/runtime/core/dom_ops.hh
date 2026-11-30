@@ -35,6 +35,9 @@ class DomOpObserver {
   virtual void NodeReleasing(DomNode* node) {}
 };
 
+// True when ApplyDomOperation handles `kind`.
+bool IsDomOpKind(const char* kind);
+
 // Applies `op` when `kind` is a DOM operation; false for any other kind.
 // `appendStyleSheet` keeps or drops its `@media` blocks by `media`.
 bool ApplyDomOperation(DomDocument& doc, const char* kind,

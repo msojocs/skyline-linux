@@ -425,7 +425,7 @@ bool ApplyRouteOperation(const char* kind, const rapidjson::Value& op) {
         if (g_page->page_count > 0) g_page->page_count--;
       }
       if (g_page->root_id != 0 && g_page->root_connector != nullptr) {
-        g_page->force_rebuild = true;
+        g_page->page_revealed = true;
       }
       SKY_LOG(
           kInfo, kLogRuntime,

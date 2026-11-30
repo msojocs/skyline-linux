@@ -219,6 +219,10 @@ struct PageState : DomDocument {
   int applied_ops = 0;
   bool started = false;
   bool force_rebuild = false;
+  // navigateBack (op or gesture) revealed a covered page.  Its own batches
+  // were not applied to its widgets while covered, so the next batch rebuilds
+  // it even when that batch changes nothing on screen.
+  bool page_revealed = false;
 
   // Route stack replay: `notifyNavigateTo`/`notifySwitchTab` record the open
   // type used by the next `attach`; each attach materializes one page route.

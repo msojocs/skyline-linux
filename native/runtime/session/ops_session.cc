@@ -53,6 +53,67 @@ bool TargetsBuilderSubtree(const rapidjson::Value& op) {
   return target != nullptr && IsBuilderSubtree(target);
 }
 
+const DomNode* TreeTop(const DomNode* node) {
+  while (node != nullptr && node->parent != nullptr) node = node->parent;
+  return node;
+}
+
+// True when `node` belongs to a tree the window currently renders: the
+// current page (with a custom route's host above its root) or the app bar.
+// Covered pages are rebuilt when navigateBack reveals them.
+bool InShownTree(const DomNode* node) {
+  const DomNode* top = TreeTop(node);
+  if (top == nullptr) return false;
+  for (uint32_t root_id : {g_page->root_id, g_page->appbar_root_id}) {
+    if (root_id != 0 && TreeTop(FindNode(root_id)) == top) return true;
+  }
+  return false;
+}
+
+// True when a stylesheet of `context_id` can match nodes of a shown tree.
+bool ContextShown(uint64_t context_id) {
+  if (context_id == 0) return true;
+  for (uint32_t root_id : {g_page->root_id, g_page->appbar_root_id}) {
+    const DomNode* root = root_id != 0 ? FindNode(root_id) : nullptr;
+    if (root != nullptr &&
+        (root->context_id == 0 || root->context_id == context_id)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+// True when the DOM op only touches nodes outside the shown trees, such as
+// the next page built before its `attach` or the nodes of a popped page being
+// released; it then needs no flush.  Evaluated before the op is applied, as
+// removeChild / release detach their nodes.  Ops whose target is unknown, and
+// other ops naming a node (addAnimatedStyle, ...), are treated as shown.
+bool TouchesOnlyUnshownTrees(const rapidjson::Value& op, const char* kind) {
+  if (!IsDomOpKind(kind)) return false;
+  // A new element is detached until an append places it.
+  if (std::strcmp(kind, "createElement") == 0) return true;
+  // Only selects the context of the ops that follow.
+  if (std::strcmp(kind, "createContext") == 0) return true;
+  if (std::strcmp(kind, "appendStyleSheet") == 0) {
+    return !ContextShown(g_page->active_context_id);
+  }
+  const DomNode* target = FindNode(MemberUint(op, "id", 0));
+  if (target == nullptr || InShownTree(target)) return false;
+  const DomNode* child = FindNode(MemberUint(op, "child", 0));
+  if (child != nullptr && InShownTree(child)) return false;
+  if (std::strcmp(kind, "splice") == 0) {
+    const auto items = op.FindMember("items");
+    if (items != op.MemberEnd() && items->value.IsArray()) {
+      for (const rapidjson::Value& item : items->value.GetArray()) {
+        const DomNode* node =
+            item.IsUint() ? FindNode(item.GetUint()) : nullptr;
+        if (node != nullptr && InShownTree(node)) return false;
+      }
+    }
+  }
+  return true;
+}
+
 bool g_startup_page_created = false;
 
 // The parsed recorded fixture or live batch.  Recorded `updates` batches are
@@ -79,8 +140,13 @@ BatchResult OpsSession::ApplyBatch(const rapidjson::Value& ops) {
   bool attach_pending = false;
   bool app_bar_pending = false;
   for (const rapidjson::Value& op : ops.GetArray()) {
-    ApplyOperation(op);
     const char* kind = MemberText(op, "op");
+    // Classified before the op runs: removeChild / release detach the nodes
+    // they name.
+    const bool passive = IsPassiveOpKind(kind) ||
+                         (op.IsObject() && TouchesOnlyUnshownTrees(op, kind));
+    const bool builder_target = !passive && TargetsBuilderSubtree(op);
+    ApplyOperation(op);
     if (std::strcmp(kind, "attach") == 0) {
       attach_pending = true;
     } else if (std::strcmp(kind, "attachAppBar") == 0) {
@@ -90,15 +156,12 @@ BatchResult OpsSession::ApplyBatch(const rapidjson::Value& ops) {
       NotifyNavigateBack(cb);
     } else if (std::strcmp(kind, "notifySwitchTab") == 0) {
       NotifySwitchTab(cb);
-    } else if (!IsPassiveOpKind(kind)) {
+    } else if (!passive) {
       result.needs_flush = true;
       if (IsStructuralOpKind(kind)) {
         result.structural = true;
-        if (std::strcmp(kind, "createElement") != 0 &&
-            !TargetsBuilderSubtree(op)) {
-          builder_structural_only = false;
-        }
-      } else if (!TargetsBuilderSubtree(op)) {
+        if (!builder_target) builder_structural_only = false;
+      } else if (!builder_target) {
         // Builder sync applies builder-subtree changes by itself.
         general_dirty = true;
       }
@@ -134,6 +197,11 @@ BatchResult OpsSession::ApplyBatch(const rapidjson::Value& ops) {
   if (g_page->force_rebuild) {
     result.structural = true;
     g_page->force_rebuild = false;
+  }
+  if (g_page->page_revealed) {
+    result.needs_flush = true;
+    result.structural = true;
+    g_page->page_revealed = false;
   }
   if (result.structural && builder_structural_only && synced) {
     result.structural = false;

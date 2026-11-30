@@ -69,6 +69,20 @@ void SetNodeAttribute(DomNode* node, const char* raw_name,
 
 }  // namespace
 
+bool IsDomOpKind(const char* kind) {
+  static constexpr const char* kKinds[] = {
+      "createElement", "createContext", "appendStyleSheet", "createElementDone",
+      "setText", "setAttribute", "setAttributeValue", "setAttributes",
+      "removeAttribute", "setStyle", "addClass", "removeClass", "setStyleScope",
+      "setClass", "setId", "appendChild", "insertBefore", "removeChild",
+      "replaceChild", "splice", "release",
+  };
+  for (const char* known : kKinds) {
+    if (std::strcmp(kind, known) == 0) return true;
+  }
+  return false;
+}
+
 bool ApplyDomOperation(DomDocument& doc, const char* kind,
                        const rapidjson::Value& op,
                        const MediaEnvironment& media, DomOpObserver* observer) {

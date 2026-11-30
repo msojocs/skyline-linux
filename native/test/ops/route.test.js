@@ -370,3 +370,72 @@ test('appservice ops: left-edge swipe pops a plain navigateTo route', {
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+// The batches around a navigation only touch other pages: the next page is
+// built before its `attach`, and the popped one is released after
+// navigateBack.  Neither may rebuild the page on screen; only navigateBack
+// itself rebuilds the revealed page.
+test('appservice ops: other pages\' batches do not rebuild the current page', {
+  skip: opsSkip,
+  timeout: 60000,
+}, () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'skyline-nav-batches-'));
+  const ops = path.join(dir, 'nav-batches.ops.json');
+  fs.writeFileSync(ops, JSON.stringify({
+    ops: [
+      { op: 'createContext', id: 1 },
+      { op: 'appendStyleSheet', index: 1,
+        css: '.home{width:320px;height:240px;background:#0000FF;}' },
+      { op: 'createElement', id: 2, tag: 'empty', name: 'page' },
+      { op: 'addClass', id: 2, prefix: 'home', name: 1 },
+      { op: 'createElement', id: 1, tag: 'empty', name: 'body' },
+      { op: 'appendChild', id: 1, child: 2 },
+      { op: 'attach', root: 1 },
+      { op: 'startRender' },
+    ],
+    updates: [
+      { afterMs: 300, ops: [
+        { op: 'createContext', id: 2 },
+        { op: 'appendStyleSheet', index: 1,
+          css: '.next{width:320px;height:240px;background:#FF0000;}' },
+        { op: 'createElement', id: 20, tag: 'empty', name: 'page' },
+        { op: 'addClass', id: 20, prefix: 'next', name: 1 },
+        { op: 'createElement', id: 21, tag: 'empty', name: 'view' },
+        { op: 'appendChild', id: 20, child: 21 },
+        { op: 'removeChild', id: 20, child: 21 },
+        { op: 'release', id: 21 },
+      ] },
+      { afterMs: 600, ops: [
+        { op: 'createContext', id: 2 },
+        { op: 'notifyNavigateTo', args: [0, 2] },
+        { op: 'attach', root: 20 },
+        { op: 'startRender' },
+      ] },
+      { afterMs: 1300, ops: [
+        { op: 'createContext', id: 1 },
+        { op: 'notifyNavigateBack', args: [0, 2, 1, true] },
+      ] },
+      { afterMs: 1500, ops: [
+        { op: 'createContext', id: 2 },
+        { op: 'release', id: 20 },
+      ] },
+    ],
+  }));
+  try {
+    const { result, logs, pixels } = runOps(ops, {
+      debugLogs: true,
+      timeoutMs: 2600,
+      frames: 0,
+    });
+    assert.equal(result.status, 0,
+      `skyline_host failed (status ${result.status}):\n${logs}`);
+    assert.match(logs, /appservice page 2 -> CreatePageRoute \(openType=4/);
+    assert.match(logs, /NavigateBack: delta=1 animated=1/);
+    assert.equal((logs.match(/appservice flush:/g) || []).length, 1,
+      `only navigateBack should rebuild the page:\n${logs}`);
+    assert.ok(pixels, 'no frame was captured');
+    assert.deepEqual(pixelAt(pixels, 160, 120), [0, 0, 255, 255]);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
