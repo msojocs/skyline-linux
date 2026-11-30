@@ -89,6 +89,7 @@ internal/skyline_runtime_layout.hh
 internal/skyline_runtime_gesture.hh
 internal/skyline_runtime_image.hh
 internal/skyline_runtime_widget.hh
+internal/skyline_runtime_widget_builders.hh
 internal/skyline_runtime_builder.hh
 internal/skyline_runtime_ops.hh
 internal/skyline_runtime_update.hh
@@ -102,6 +103,9 @@ appservice_layout.cc
 appservice_gesture.cc
 appservice_image.cc
 appservice_widget.cc
+appservice_widget_component.cc
+appservice_widget_scroll.cc
+appservice_widget_text.cc
 appservice_builder.cc
 appservice_ops.cc
 appservice_update.cc

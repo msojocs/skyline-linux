@@ -5,6 +5,8 @@
 
 namespace appservice {
 
+// Finds the captured node that backs `index`.  Items may declare an explicit
+// `index` attribute; otherwise the captured order is the index order.
 DomNode* FindBuilderItemNode(DomNode* builder, int index) {
   int sequential = 0;
   for (DomNode* child : builder->children) {
