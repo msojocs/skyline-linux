@@ -557,15 +557,30 @@ test('appservice ops: list-builder mounts items on demand', {
   assert.deepEqual(pixelAt(pixels, 10, 210), [255, 255, 255, 255]);
 });
 
-// Live list-builders start empty: the base library creates an item subtree
-// only when the native builder asks for its index (`builderBuildChild`), and
-// the batch that delivers it mounts the item without rebuilding the page.
-test('appservice ops: list-builder mounts requested items when they arrive', {
-  skip: opsSkip,
-  timeout: 60000,
-}, () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'skyline-list-request-'));
-  const ops = path.join(dir, 'list-request.ops.json');
+// A 320x200 scroll view holding list-builder #4 (20 rows of 40px), with no
+// items until JS delivers them.
+function liveListBuilderOps() {
+  return [
+    { op: 'appendStyleSheet', index: 1,
+      css: '.built{width:320px;height:40px;} .r{background:#FF0000;} .g{background:#00FF00;}' },
+    { op: 'createElement', id: 2, tag: 'empty', name: 'page' },
+    { op: 'createElement', id: 3, tag: 'empty', name: 'scrollview' },
+    { op: 'setStyle', id: 3, value: 'width:320px;height:200px;' },
+    { op: 'setAttributes', id: 3, attrs: { scrollY: true, scrollEnabled: true } },
+    { op: 'createElement', id: 4, tag: 'empty', name: 'listbuilder' },
+    { op: 'setAttributes', id: 4, attrs: { childCount: 20, childHeight: 40, type: 0 } },
+    { op: 'appendChild', id: 3, child: 4 },
+    { op: 'appendChild', id: 2, child: 3 },
+    { op: 'createElement', id: 1, tag: 'empty', name: 'body' },
+    { op: 'appendChild', id: 1, child: 2 },
+    { op: 'attach', root: 1 },
+    { op: 'startRender' },
+  ];
+}
+
+// The batch JS sends for the first six requested items: alternating red and
+// green rows.
+function liveListBuilderItemOps() {
   const items = [];
   for (let index = 0; index < 6; index++) {
     const item = 100 + index;
@@ -580,44 +595,93 @@ test('appservice ops: list-builder mounts requested items when they arrive', {
       { op: 'appendChild', id: 4, child: item },
     );
   }
-  fs.writeFileSync(ops, JSON.stringify({
-    ops: [
-      { op: 'appendStyleSheet', index: 1,
-        css: '.built{width:320px;height:40px;} .r{background:#FF0000;} .g{background:#00FF00;}' },
-      { op: 'createElement', id: 2, tag: 'empty', name: 'page' },
-      { op: 'createElement', id: 3, tag: 'empty', name: 'scrollview' },
-      { op: 'setStyle', id: 3, value: 'width:320px;height:200px;' },
-      { op: 'setAttributes', id: 3, attrs: { scrollY: true, scrollEnabled: true } },
-      { op: 'createElement', id: 4, tag: 'empty', name: 'listbuilder' },
-      { op: 'setAttributes', id: 4, attrs: { childCount: 20, childHeight: 40, type: 0 } },
-      { op: 'appendChild', id: 3, child: 4 },
-      { op: 'appendChild', id: 2, child: 3 },
-      { op: 'createElement', id: 1, tag: 'empty', name: 'body' },
-      { op: 'appendChild', id: 1, child: 2 },
-      { op: 'attach', root: 1 },
-      { op: 'startRender' },
-    ],
-    updates: [{ afterMs: 400, ops: items }],
-  }));
+  return items;
+}
+
+function runLiveListBuilder(name, updates, timeoutMs, pointerScript = null) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), `skyline-${name}-`));
+  const ops = path.join(dir, `${name}.ops.json`);
+  fs.writeFileSync(ops, JSON.stringify({ ops: liveListBuilderOps(), updates }));
+  const args = [];
+  if (pointerScript) {
+    const script = path.join(dir, 'pointer.txt');
+    fs.writeFileSync(script, `${pointerScript.join('\n')}\n`);
+    args.push('--pointer-script', script);
+  }
   try {
-    const { result, logs, pixels } = runOps(ops, {
-      debugLogs: true,
-      timeoutMs: 1800,
-      frames: 0,
-    });
-    assert.equal(result.status, 0, `skyline_host failed (status ${result.status}):\n${logs}`);
-    assert.match(logs, /builder request: #4 index=0/);
-    assert.match(logs, /builder mount: #4 index=0/);
-    assert.match(logs, /builder mount: #4 index=4/);
-    assert.ok(!/appservice flush:/.test(logs),
-      `arriving builder items should not rebuild the page:\n${logs}`);
-    assert.ok(pixels, 'no frame was captured');
-    assert.deepEqual(pixelAt(pixels, 10, 10), [255, 0, 0, 255]);
-    assert.deepEqual(pixelAt(pixels, 10, 50), [0, 255, 0, 255]);
-    assert.deepEqual(pixelAt(pixels, 10, 210), [255, 255, 255, 255]);
+    return runOps(ops, { debugLogs: true, timeoutMs, frames: 0, args });
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
+}
+
+// Live list-builders start empty: the base library creates an item subtree
+// only when the native builder asks for its index (`builderBuildChild`), and
+// the batch that delivers it mounts the item without rebuilding the page.
+test('appservice ops: list-builder mounts requested items when they arrive', {
+  skip: opsSkip,
+  timeout: 60000,
+}, () => {
+  const { result, logs, pixels } = runLiveListBuilder('list-request',
+    [{ afterMs: 400, ops: liveListBuilderItemOps() }], 1800);
+  assert.equal(result.status, 0, `skyline_host failed (status ${result.status}):\n${logs}`);
+  assert.match(logs, /builder request: #4 index=0/);
+  assert.match(logs, /builder mount: #4 index=0/);
+  assert.match(logs, /builder mount: #4 index=4/);
+  assert.ok(!/appservice flush:/.test(logs),
+    `arriving builder items should not rebuild the page:\n${logs}`);
+  assert.ok(pixels, 'no frame was captured');
+  assert.deepEqual(pixelAt(pixels, 10, 10), [255, 0, 0, 255]);
+  assert.deepEqual(pixelAt(pixels, 10, 50), [0, 255, 0, 255]);
+  assert.deepEqual(pixelAt(pixels, 10, 210), [255, 255, 255, 255]);
+});
+
+// A page rebuild replaces the scroll view and unmounts the old builder's item
+// wrappers.  The rebuilt builder reuses the native ptr, so those unmounts must
+// not be reported as item disposal: the mounted items stay and JS gets no
+// `builderDisposeChild`.
+test('appservice ops: page rebuild keeps list-builder items mounted', {
+  skip: opsSkip,
+  timeout: 60000,
+}, () => {
+  const { result, logs, pixels } = runLiveListBuilder('list-rebuild', [
+    { afterMs: 400, ops: liveListBuilderItemOps() },
+    // A new page-level node: the batch rebuilds the whole page.
+    { afterMs: 900, ops: [
+      { op: 'createElement', id: 300, tag: 'empty', name: 'view' },
+      { op: 'setStyle', id: 300, value: 'width:20px;height:20px;background:#0000FF;' },
+      { op: 'appendChild', id: 2, child: 300 },
+    ] },
+  ], 2400);
+  assert.equal(result.status, 0, `skyline_host failed (status ${result.status}):\n${logs}`);
+  assert.match(logs, /builder mount: #4 index=0/);
+  assert.match(logs, /appservice flush:/);
+  assert.ok(!/builder dispose:/.test(logs),
+    `the old builder's teardown should not dispose items:\n${logs}`);
+  assert.ok(pixels, 'no frame was captured');
+  assert.deepEqual(pixelAt(pixels, 10, 10), [255, 0, 0, 255]);
+  assert.deepEqual(pixelAt(pixels, 10, 50), [0, 255, 0, 255]);
+  assert.deepEqual(pixelAt(pixels, 10, 210), [0, 0, 255, 255]);
+});
+
+// Items the sliver garbage-collects once they leave the cache extent are
+// still reported to JS.
+test('appservice ops: list-builder disposes items scrolled out of the cache', {
+  skip: opsSkip,
+  timeout: 60000,
+}, () => {
+  // A wheel scroll moves the sliver without a page rebuild (setScrollTop
+  // rebuilds the page).
+  const { result, logs } = runLiveListBuilder('list-scroll-dispose',
+    [{ afterMs: 400, ops: liveListBuilderItemOps() }], 2400,
+    ['1200 add 160 60 1', '1500 scroll 160 60 0 600']);
+  assert.equal(result.status, 0, `skyline_host failed (status ${result.status}):\n${logs}`);
+  const scrolled = logs.indexOf('scroll: top=600');
+  assert.ok(scrolled >= 0, `the wheel did not scroll the list:\n${logs}`);
+  assert.ok(!/appservice flush:/.test(logs), `the scroll rebuilt the page:\n${logs}`);
+  const dispose = logs.indexOf('builder dispose: #4 index=0');
+  assert.ok(dispose > scrolled,
+    `item 0 should be disposed after scrolling out of the cache:\n${logs}`);
 });
 
 test('appservice ops: fixed nodes stay pinned inside a scrollview', {

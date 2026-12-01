@@ -1,0 +1,96 @@
+Linux compat for package:skyline widgets/skyline_list_builder.dart and
+skyline_grid_builder.dart.
+
+A page rebuild replaces the scroll view (its per-instance GlobalKey forces a
+new subtree), so the old list/grid builder is unmounted together with its
+item wrappers.  Every wrapper's dispose reported onDisposeChild with the
+builder's native ptr, which the rebuilt builder already reuses (it is also
+the viewport anchor sliverPtr): the runtime removed items the new tree had
+just mounted and sent builderDisposeChild to JS.  Only report item disposal
+while the builder State is active, i.e. for sliver garbage collection and
+child-count changes, not for the builder's own teardown.
+
+diff --git a/packages/skyline/lib/widgets/skyline_list_builder.dart b/packages/skyline/lib/widgets/skyline_list_builder.dart
+--- a/packages/skyline/lib/widgets/skyline_list_builder.dart
++++ b/packages/skyline/lib/widgets/skyline_list_builder.dart
+@@ -234,6 +234,10 @@
+       },
+       onDispose: (int index) {
+         wrapperMap.remove(index);
++        // Linux compat: items unmounted while the builder itself is torn down
++        // (page rebuild, page pop) are not sliver GC; the native ptr may
++        // already belong to the rebuilt builder.
++        if (state != null && !state!.active) return;
+         onDisposeChildEvent(index);
+       },
+       afterLayout: (int index, double width, double height) {
+@@ -356,6 +360,8 @@
+ }
+ 
+ class _SkylineListBuilderState extends State<SkylineListBuilder> {
++  bool active = true;
++
+   @override
+   void initState() {
+     super.initState();
+@@ -368,6 +374,18 @@
+     widget.state = this;
+   }
+ 
++  @override
++  void deactivate() {
++    active = false;
++    super.deactivate();
++  }
++
++  @override
++  void activate() {
++    super.activate();
++    active = true;
++  }
++
+   void proxySetState() {
+     if (mounted) {
+       setState(() {});
+diff --git a/packages/skyline/lib/widgets/skyline_grid_builder.dart b/packages/skyline/lib/widgets/skyline_grid_builder.dart
+--- a/packages/skyline/lib/widgets/skyline_grid_builder.dart
++++ b/packages/skyline/lib/widgets/skyline_grid_builder.dart
+@@ -218,6 +218,10 @@
+       },
+       onDispose: (int index) {
+         wrapperMap.remove(index);
++        // Linux compat: items unmounted while the builder itself is torn down
++        // (page rebuild, page pop) are not sliver GC; the native ptr may
++        // already belong to the rebuilt builder.
++        if (state != null && !state!.active) return;
+         onDisposeChildEvent(index);
+       },
+       onAfterRender: (int index, double width, double height) {
+@@ -353,6 +357,8 @@
+ }
+ 
+ class _SkylineGridBuilderState extends State<SkylineGridBuilder> {
++  bool active = true;
++
+   @override
+   void initState() {
+     super.initState();
+@@ -365,6 +371,18 @@
+     widget.state = this;
+   }
+ 
++  @override
++  void deactivate() {
++    active = false;
++    super.deactivate();
++  }
++
++  @override
++  void activate() {
++    super.activate();
++    active = true;
++  }
++
+   void proxySetState() {
+     if (mounted) {
+       setState(() {});
