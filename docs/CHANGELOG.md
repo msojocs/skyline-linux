@@ -65,6 +65,26 @@
   - 列构建之后再设置或移除 `indicator-height`（`attached` 之后的
     `setIndicatorStyle`）会重建该列，原先保持旧的槽高；
   - `layout-cli.test.js` 不再把该夹具列入 `MATERIALIZED`。
+- 按 picker-view 行高修复重新发布 `build-deps`。
+- 真实 DevTools 实测 picker-view 发现并修复：
+  - 宿主不下发 wxlib 基础样式 `WASkylineStyle`，各列按内容高度纵向堆叠、滚轮画到
+    picker 框外。`stylesheet.cc` 内置从基础库 3.16.2 转录的 picker-view /
+    picker-view-column 规则，按用户代理来源在页面规则之前层叠；
+  - `<scroll-view type="list">` 子项里的 picker 在 setData 原地重排后大多数行消失：
+    sliver 根按节点表的任意顺序恢复，外层子项的布局改写了内层行的缓冲。现按深度
+    由外到内恢复，行恢复时重新按槽高测量；
+  - 行的左右 margin 收窄行宽、margin-top 在槽内下移该行，与官方一致；
+  - `indicator-style` 的 border 与 background 生效：默认上下各一条 0.1px 黑色实线，
+    `border` / `border-<side>` 简写与长写法、`none`、dashed / dotted 与官方
+    一致，background 画在选中行之上；`setIndicatorStyle` 的完整字符串记为
+    `indicator-style` 属性，变化时重建该列；
+  - 列自身的 CSS background / border 画满整列（原先只当作 indicator 背景）；
+  - border 简写与 `border-color` 中带空格的 `rgba(...)` 不再被拆开。
+
+  L5 `picker-view` 比例不变（0.43%），残差改为默认 0.1px 线的抗锯齿：官方约 12%
+  黑、跨一到两行，Linux Skia 单行 25%。复测：默认指示线可见；切换到 60px 红边
+  半透明背景的 indicator 后列重建、再切回默认；编程式设值后 setData 重排，行仍在
+  槽内；带 margin 的行收窄；触摸拖动触发 bindchange。
 
 ## 2026-11-30
 

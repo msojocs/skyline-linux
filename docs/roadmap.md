@@ -22,7 +22,7 @@
 - [ ] 不可比夹具：`gridview` / `listview` 需要能驱动官方 native builder 回调的
       op 流；`inline-bold-price` 依赖 wxlib 基础样式。
 - [ ] `wxlibfile://WASkylineStyle` / `WASkylineStyleV2` 基础样式在 DevTools 中为空
-      （资源端点不提供），内置组件默认样式不完整。
+      （资源端点不提供），内置组件默认样式不完整（picker-view 的规则已转录内置）。
 - [ ] DevTools 项目级返回拦截（`setNavigateBackInterceptionById`）尚未接入，拦截
       后的 alert 对话框需要这段胶水。
 - [ ] CSS `vertical-align` 与 `will-change` 没有解析分支（后者已确认无行为差异）。
@@ -61,3 +61,5 @@
       日志正则断言，按需改为结构化断言。
 - [ ] debug 引擎测试在 CI 中全部跳过：考虑自托管 runner 运行 `test:ops`、
       `test:golden`、`test:l5`。
+- [ ] `build:status` 的步骤不含 `skyline.node`：只改 `native/src`（含 bootstrap）
+      而没有重新 `native:build:release` 时，`devtools:stage` 照样部署旧的 addon。
