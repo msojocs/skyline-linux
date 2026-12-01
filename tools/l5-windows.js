@@ -116,7 +116,9 @@ const KNOWN_DIVERGENCES = {
   },
   'appservice-picker-view': {
     note: 'rows keep their CSS height and overflow the indicator slots like the ' +
-      'official engine; residual is the antialiased indicator band edges (~0.4%)',
+      'official engine; residual is the default 0.1px indicator lines, which the ' +
+      'official engine antialiases to ~12% black over one or two device rows and ' +
+      'Linux Skia to 25% on one row (~0.4%)',
     compare: true,
     headroom: 0.005,
     samplesInformational: true,

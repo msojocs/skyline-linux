@@ -43,7 +43,7 @@ engine-context 用例已通过 Wine 渲染进程 oracle 补录。官方进程崩
 | appservice-style-scope | known-divergence | 255 | 0.027992 |  |
 | appservice-content-box | known-divergence | 255 | 0.005664 |  |
 | appservice-image | tolerance | 1 | 0 |  |
-| appservice-picker-view | known-divergence | 31 | 0.004259 | rows keep their CSS height and overflow the indicator slots like the official engine; residual is the antialiased indicator band edges (~0.4%) |
+| appservice-picker-view | known-divergence | 33 | 0.004259 | rows keep their CSS height and overflow the indicator slots like the official engine; residual is the default 0.1px indicator lines, which the official engine antialiases to ~12% black over one or two device rows and Linux Skia to 25% on one row (~0.4%) |
 | appservice-input-placeholder | known-divergence | 238 | 0.01397 | box, placeholder colour and text positions match; residual is the host fallback font (Wine vs Linux) of the placeholder/value text (~1.4%) |
 
 ## 3. 官方符号清单

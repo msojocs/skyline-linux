@@ -15,6 +15,7 @@ const {
   pixelAt,
   repoRoot,
   runOps,
+  width,
 } = require('./helpers');
 
 checkOpsBuild('appservice ops (widgets)');
@@ -296,6 +297,152 @@ test('appservice ops: picker-view-column indicator height default and update', {
     assert.equal(render([{ afterMs: 600, ops: [
       { op: 'setAttributes', id: 4, attrs: { 'indicator-height': 50 } },
     ] }]), 50);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('appservice ops: picker-view-column indicator-style decorates the band', {
+  skip: opsSkip,
+  timeout: 60000,
+}, () => {
+  // Two 140px columns, 200px tall, with yellow CSS backgrounds and 40px red
+  // rows; both indicators are 50px (the band is y 95..145, 190..290 at
+  // dpr 2).  Matches the official engine (tools/l5-windows.js): the column's
+  // own background fills the whole column, the indicator's background is
+  // painted over the selected row, an explicit border-top sits inside the
+  // band, and the default 0.1px top/bottom lines stay for the sides the style
+  // does not name.  A later indicator-style change rebuilds the column.
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'skyline-picker-'));
+  const ops = path.join(dir, 'picker.ops.json');
+  const indicators = [
+    'height: 50px; border-top: 4px solid #0000FF; background-color: #00FF00',
+    'height: 50px',
+  ];
+  fs.writeFileSync(ops, JSON.stringify({
+    ops: [
+      { op: 'appendStyleSheet', index: 1, css: '.page{width:320px;height:240px;background:#FFFFFF;} ' +
+        '.pv{position:absolute;left:20px;top:20px;width:280px;height:200px;display:flex;flex-direction:row;} ' +
+        '.col{flex:1;height:200px;background:#FFFF00;} .row{height:40px;background:#FF0000;}' },
+      { op: 'createElement', id: 2, tag: 'empty', name: 'page' },
+      { op: 'addClass', id: 2, prefix: 'page', name: 1 },
+      { op: 'createElement', id: 3, tag: 'empty', name: 'view' },
+      { op: 'addClass', id: 3, prefix: 'pv', name: 1 },
+      ...indicators.flatMap((style, column) => {
+        const id = 10 + column * 10;
+        return [
+          { op: 'createElement', id, tag: 'empty', name: 'picker-view-column' },
+          { op: 'addClass', id, prefix: 'col', name: 1 },
+          ...[1, 2, 3, 4, 5].flatMap(row => [
+            { op: 'createElement', id: id + row, tag: 'empty', name: 'view' },
+            { op: 'addClass', id: id + row, prefix: 'row', name: 1 },
+            { op: 'appendChild', id, child: id + row },
+          ]),
+          { op: 'setAttributes', id,
+            attrs: { 'indicator-height': 50, 'indicator-style': style, value: 1 } },
+          { op: 'appendChild', id: 3, child: id },
+        ];
+      }),
+      { op: 'appendChild', id: 2, child: 3 },
+      { op: 'createElement', id: 1, tag: 'empty', name: 'body' },
+      { op: 'appendChild', id: 1, child: 2 },
+      { op: 'attach', root: 1 },
+      { op: 'startRender' },
+    ],
+    updates: [{ afterMs: 600, ops: [
+      { op: 'setAttributes', id: 20,
+        attrs: { 'indicator-style': 'height: 50px; background: #0000FF' } },
+    ] }],
+  }));
+  try {
+    const { result, logs, pixels } = runOps(ops, { dpr: 2, timeoutMs: 2000, frames: 0 });
+    assert.equal(result.status, 0, `skyline_host failed (status ${result.status}):\n${logs}`);
+    assert.ok(pixels, 'no frame was captured');
+    const at = (x, y) => {
+      const offset = (y * width * 2 + x) * 4;
+      return [pixels[offset], pixels[offset + 1], pixels[offset + 2]];
+    };
+    for (const x of [120, 440]) {
+      // Between the row above the band and the band: the column background.
+      assert.deepEqual(at(x, 180), [255, 255, 0], `column background at x=${x}`);
+    }
+    assert.deepEqual(at(120, 192), [0, 0, 255], 'border-top inside the band');
+    assert.deepEqual(at(120, 240), [0, 255, 0], 'indicator background over the row');
+    const bottomLine = at(120, 289);
+    assert.ok(bottomLine[1] < 240 && bottomLine[0] < 40,
+      `default bottom line kept: ${bottomLine}`);
+    // The rebuilt second column: its new background covers the selected row.
+    assert.deepEqual(at(440, 240), [0, 0, 255], 'updated indicator background');
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('appservice ops: picker rows in a scroll-view item survive a relayout', {
+  skip: opsSkip,
+  timeout: 60000,
+}, () => {
+  // Mirrors a picker-view inside `<scroll-view type="list">`: the item is a
+  // sliver root and the column's rows are roots nested in it.  A setData on a
+  // label re-lays the page out in place; the rows' wheel-slot buffers must be
+  // restored after the item's, or the page pass leaves them at their stacked
+  // flex offsets and they paint below their slots (most rows vanish).
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'skyline-picker-'));
+  const ops = path.join(dir, 'picker.ops.json');
+  const colors = ['#FF0000', '#00FF00', '#0000FF', '#FFFF00', '#FF00FF'];
+  fs.writeFileSync(ops, JSON.stringify({
+    ops: [
+      { op: 'createElement', id: 2, tag: 'empty', name: 'page' },
+      { op: 'setStyle', id: 2,
+        value: 'width:320px;height:240px;background:#FFFFFF;' },
+      { op: 'createElement', id: 3, tag: 'empty', name: 'scrollview' },
+      { op: 'setStyle', id: 3, value: 'width:320px;height:240px;' },
+      { op: 'setAttributes', id: 3,
+        attrs: { scrollY: true, scrollEnabled: true, type: 'list' } },
+      { op: 'createElement', id: 4, tag: 'empty', name: 'view' },
+      { op: 'setStyle', id: 4, value: 'width:320px;height:150px;display:flex;' },
+      { op: 'createElement', id: 5, tag: 'empty', name: 'picker-view-column' },
+      { op: 'setStyle', id: 5, value: 'flex:1;height:150px;' },
+      { op: 'setAttributes', id: 5, attrs: { value: 1, 'indicator-height': 50 } },
+      ...colors.flatMap((color, index) => [
+        { op: 'createElement', id: 6 + index, tag: 'empty', name: 'view' },
+        { op: 'setStyle', id: 6 + index, value: `height:50px;background:${color};` },
+        { op: 'appendChild', id: 5, child: 6 + index },
+      ]),
+      { op: 'appendChild', id: 4, child: 5 },
+      { op: 'appendChild', id: 3, child: 4 },
+      { op: 'createElement', id: 20, tag: 'empty', name: 'view' },
+      { op: 'createElement', id: 21, tag: 'text', name: '' },
+      { op: 'setText', id: 21, text: 'events:' },
+      { op: 'appendChild', id: 20, child: 21 },
+      { op: 'appendChild', id: 3, child: 20 },
+      { op: 'appendChild', id: 2, child: 3 },
+      { op: 'createElement', id: 1, tag: 'empty', name: 'body' },
+      { op: 'appendChild', id: 1, child: 2 },
+      { op: 'attach', root: 1 },
+      { op: 'startRender' },
+    ],
+    updates: [
+      { afterMs: 600, ops: [{ op: 'setText', id: 21, text: 'events: change' }] },
+    ],
+  }));
+  try {
+    const { result, logs, pixels } = runOps(ops, {
+      timeoutMs: 2000,
+      frames: 0,
+      debugLogs: true,
+    });
+    assert.equal(result.status, 0, `skyline_host failed (status ${result.status}):\n${logs}`);
+    assert.match(logs, /appservice targeted update: \d+ nodes/);
+    assert.ok(pixels, 'no frame was captured');
+    // The selected green row fills the indicator band (y 50..100); the faded
+    // red and blue rows are projected onto the wheel above and below it.
+    const [r, g, b] = pixelAt(pixels, 160, 75);
+    assert.ok(g > 200 && r < 80 && b < 80, `centre row is ${[r, g, b]}`);
+    const above = pixelAt(pixels, 160, 20);
+    assert.ok(above[0] > 200 && above[1] < above[0], `upper row is ${above}`);
+    const below = pixelAt(pixels, 160, 128);
+    assert.ok(below[2] > 200 && below[0] < below[2], `lower row is ${below}`);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }

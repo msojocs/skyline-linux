@@ -1,7 +1,7 @@
 {
   "comment": "Linux-side deterministic frame baseline. Windows entries use the same schema.",
   "recordedWith": {
-    "runtime": "d581571bc06498f6f498eb14dc471a679e61016a357f2dd3d8014aa56f986f7e",
+    "runtime": "8844d8c3353aa09ec81527bc4267925f83c7cd6df4bb95e891a3712f23a5af4b",
     "dartUi": "43abe04f20b6c9ac01cc7e45f7852c7847865d62bdf96bea7f3809ec2b200f08",
     "appCompat": "048e489fc88b65f51516cbddf882993a9f64b568fa487d5bc3afed2ec5bc2646"
   },

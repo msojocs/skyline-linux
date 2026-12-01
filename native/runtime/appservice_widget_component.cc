@@ -220,7 +220,6 @@ bool MatchesPickerColumn(const DomNode* node, const RuntimeCallbacks& cb) {
 
 WidgetContent BuildPickerColumnContent(DomNode* node,
                                        const RuntimeCallbacks& cb) {
-  const AppStyle& style = node->style;
   auto* newPickerColumn = g_page != nullptr && g_page->holder != nullptr
                               ? PageCallbacks().new_picker_view_column
                               : nullptr;
@@ -234,22 +233,28 @@ WidgetContent BuildPickerColumnContent(DomNode* node,
     if (child == nullptr || child->released || child->style.display_none) {
       continue;
     }
-    // ListWheel positions items at `itemExtent` steps and lays each one out as
-    // a root YGNode within the indicator height: an auto or percentage height
-    // resolves against the slot, a declared height is kept and overflows it
-    // (the item is top-aligned in its slot, like the official engine).
-    MeasureNode(child, node->measured_w, true,
-                static_cast<float>(indicator_height), true);
-    Dart_Handle widget = BuildAtOrigin(child, child->measured_h, cb);
+    // Each row is a root YGNode: like the official engine its margins offset
+    // it within its slot and narrow it, as for a scroll-view child.
+    MeasurePickerRow(child);
+    ResetNodeLayoutToOrigin(child);
+    ApplySliverMargins(child);
+    Dart_Handle widget = BuildWidget(child, cb, true);
     if (widget != nullptr && !Dart_IsError(widget)) {
       item_widgets.push_back(widget);
     }
   }
   Dart_Handle children = NewWidgetList(item_widgets);
+  // The band's border and background come from the SDK's setIndicatorStyle
+  // (see BridgeElement); the column's own CSS box is painted around it.
+  const IndicatorDecoration band =
+      ParseIndicatorStyle(node->attrs.Text("indicator-style", ""), SharedMedia());
   Dart_Handle column = newPickerColumn(
       node->address, static_cast<uint32_t>(node->attrs.Number("value", 0.0)),
-      static_cast<float>(indicator_height), 0.0, 0.0, 0.0, 0.0, 0u, 0u, 0u, 0u,
-      0, 0, 0, 0, style.has_background ? style.background : 0u,
+      static_cast<float>(indicator_height), band.border_width[3],
+      band.border_width[0], band.border_width[1], band.border_width[2],
+      band.border_color[3], band.border_color[0], band.border_color[1],
+      band.border_color[2], band.border_style[3], band.border_style[0],
+      band.border_style[1], band.border_style[2], band.background,
       node->attrs.Bool("immediate-change", false) ? 1 : 0,
       node->attrs.Bool("magnifier", true) ? 1 : 0,
       node->attrs.Number("magnification", 1.0),
@@ -265,7 +270,7 @@ WidgetContent BuildPickerColumnContent(DomNode* node,
   InstallPickerColumnCallbacks(node);
   SKY_LOG(kDebug, kLogRuntime, "picker column #%u: current=%g items=%zu",
           node->id, node->attrs.Number("value", 0.0), item_widgets.size());
-  return HostedContent(column);
+  return HostedContent(column, true);
 }
 
 bool MatchesSelection(const DomNode* node, const RuntimeCallbacks& cb) {

@@ -100,15 +100,18 @@ try {
   }
 
   // The Linux replay records a picker column's selected row and indicator
-  // height as the `value` / `indicator-height` attributes (BridgeElement maps
-  // the SDK's setCurrent / setIndicatorStyle calls onto them); the official
-  // PickerViewColumnShadowNode only takes the methods.
+  // as the `value` / `indicator-height` / `indicator-style` attributes
+  // (BridgeElement maps the SDK's setCurrent / setIndicatorStyle calls onto
+  // them, the full style last); the official PickerViewColumnShadowNode only
+  // takes the methods.
   function applyPickerAttribute(node, name, value) {
     if (typeof node.setCurrent !== 'function') return;
     if (name === 'value' || name === 'current') {
       node.setCurrent(Math.max(0, Number(value) || 0));
     } else if (name === 'indicatorHeight' || name === 'indicator-height') {
       node.setIndicatorStyle(`height: ${Number(value)}px`);
+    } else if (name === 'indicator-style') {
+      node.setIndicatorStyle(String(value));
     }
   }
 

@@ -8579,10 +8579,10 @@
         [620,460,[255,255,255,255]]
       ],
       "frame": "l5/win32/appservice-picker-view.png",
-      "note": "rows keep their CSS height and overflow the indicator slots like the official engine; residual is the antialiased indicator band edges (~0.4%)",
+      "note": "rows keep their CSS height and overflow the indicator slots like the official engine; residual is the default 0.1px indicator lines, which the official engine antialiases to ~12% black over one or two device rows and Linux Skia to 25% on one row (~0.4%)",
       "compare": true,
       "samplesInformational": true,
-      "maxDelta": 31,
+      "maxDelta": 33,
       "mismatchRatio": 0.004259,
       "maxMismatchRatio": 0.009259
     },

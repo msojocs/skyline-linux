@@ -1,7 +1,9 @@
 // Layout buffers: writes the computed rects into the YGNode buffers, keeps
 // sliver-hosted subtrees origin-relative and lays Hero shuttles out.
 
+#include <algorithm>
 #include <cmath>
+#include <utility>
 
 #include "internal/skyline_runtime_module.hh"
 
@@ -88,10 +90,27 @@ void ApplySliverMargins(DomNode* node) {
   Dart_TypedDataReleaseData(buffer);
 }
 
+// ListWheel positions items at `itemExtent` steps and lays each one out as a
+// root YGNode within the indicator height: an auto or percentage height
+// resolves against the slot, a declared height is kept and overflows it (the
+// item is top-aligned in its slot, like the official engine).  An auto width
+// fills the column less the horizontal margins.
+void MeasurePickerRow(DomNode* row) {
+  const DomNode* column = row->parent;
+  const double indicator_height = column->attrs.Number("indicator-height", 34.0);
+  const float avail_w = column->measured_w - row->style.margin[1] -
+                        row->style.margin[3];
+  MeasureNode(row, avail_w > 0.0f ? avail_w : 0.0f, true,
+              static_cast<float>(indicator_height), true);
+}
+
 namespace {
 
-// Re-lays a sliver root out at the origin and restores its margins.
+// Re-lays a sliver root out at the origin and restores its margins.  Picker
+// rows are measured in their wheel slot again: the page pass stacked them as
+// a flex column.
 void RestoreSliverRoot(DomNode* node, const MediaEnvironment& media) {
+  if (IsPickerViewColumnNode(node->parent)) MeasurePickerRow(node);
   std::vector<NodeMetric> metrics;
   LayoutNode(node, 0.0f, 0.0f, node->measured_w, node->measured_h, media,
              &metrics, node->abs_x, node->abs_y);
@@ -119,12 +138,25 @@ void SaveGeometry(DomNode* node, std::vector<NodeGeometry>* out) {
 void RestoreSliverLayoutMetrics() {
   if (g_page == nullptr) return;
   const MediaEnvironment media = SharedMedia();
+  // A root's layout rewrites the buffers of the roots nested in it (the rows
+  // of a picker in a scroll-view item), so restore outer roots first; the
+  // node map's order is arbitrary.
+  std::vector<std::pair<int, DomNode*>> roots;
   for (auto& entry : g_page->nodes) {
     DomNode* node = entry.second;
     if (node == nullptr || node->released || !node->sliver_layout) continue;
     if (node->parent != nullptr && node->parent->sliver_layout) continue;
-    RestoreSliverRoot(node, media);
+    int depth = 0;
+    for (const DomNode* p = node->parent; p != nullptr; p = p->parent) depth++;
+    roots.emplace_back(depth, node);
   }
+  std::sort(roots.begin(), roots.end(),
+            [](const std::pair<int, DomNode*>& a,
+               const std::pair<int, DomNode*>& b) {
+              return a.first != b.first ? a.first < b.first
+                                        : a.second->id < b.second->id;
+            });
+  for (const auto& root : roots) RestoreSliverRoot(root.second, media);
 }
 
 // A structural rebuild re-derives the sliver roots while building widgets.

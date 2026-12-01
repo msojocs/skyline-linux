@@ -31,4 +31,18 @@ void BuildTransformMatrix(const AppStyle& style, double width, double height,
                           double* out);
 void ResolveTransformOrigin(const AppStyle& style, float width, float height,
                             double* out_x, double* out_y);
+
+// A picker-view-column's indicator band, from its `indicator-style`: the
+// border sides (top, right, bottom, left) and the background.  Like the
+// official engine, the top and bottom default to a 0.1px solid black line.
+struct IndicatorDecoration {
+  float border_width[4] = {0.1f, 0.0f, 0.1f, 0.0f};
+  uint32_t border_color[4] = {0xFF000000u, 0xFF000000u, 0xFF000000u,
+                              0xFF000000u};
+  // Flutter's BorderStyle: 0 none, 1 solid, 2 dashed, 3 dotted.
+  int border_style[4] = {1, 0, 1, 0};
+  uint32_t background = 0u;
+};
+IndicatorDecoration ParseIndicatorStyle(const std::string& style,
+                                        const MediaEnvironment& media);
 }  // namespace appservice

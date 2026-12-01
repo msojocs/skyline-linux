@@ -315,7 +315,8 @@ function installBridgeElement(ctx) {
     // The builtin <picker-view-column> (3.16+ SDK) registers its pick
     // start/end channels in `attached` and drives the native column through
     // the setters below; the replay carries them as the `value`,
-    // `indicator-height` and `immediate-change` attributes the runtime reads.
+    // `indicator-height`, `indicator-style` and `immediate-change` attributes
+    // the runtime reads.
     onStartEvent(callback) { this.startEventCallback = callback; }
     onEndEvent(callback) { this.endEventCallback = callback; }
     setCurrent(index) {
@@ -324,12 +325,20 @@ function installBridgeElement(ctx) {
       this.setAttribute('value', current);
     }
     // `style` is "<picker-view indicator-style>; <column indicator-style>".
+    // The height is set before the full style so a replay that maps both
+    // back onto setIndicatorStyle ends with the complete declaration list.
     setIndicatorStyle(style) {
-      const height = indicatorHeight(String(style == null ? '' : style), this.windowId);
+      const text = String(style == null ? '' : style);
+      const height = indicatorHeight(text, this.windowId);
       if (height === null) {
         if ('indicator-height' in this.attrs) this.removeAttribute('indicator-height');
       } else if (this.attrs['indicator-height'] !== height) {
         this.setAttribute('indicator-height', height);
+      }
+      if (text.replace(/[\s;]/g, '') === '') {
+        if ('indicator-style' in this.attrs) this.removeAttribute('indicator-style');
+      } else if (this.attrs['indicator-style'] !== text) {
+        this.setAttribute('indicator-style', text);
       }
     }
     setImmediateChangeChanged(flag) {

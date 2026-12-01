@@ -366,6 +366,18 @@ TEST_SUITE("css declarations") {
     // Later declarations win, keys are case-insensitive.
     CHECK(StyleOf("WIDTH: 5px; width: 6px").width == 6.0f);
   }
+
+  TEST_CASE("border shorthands keep rgba() in one word") {
+    const AppStyle all = StyleOf("border: 1px solid rgba(0, 0, 0, 0.5)");
+    CHECK(all.border_width == 1.0f);
+    CHECK(all.border_color == 0x7F000000u);
+    const AppStyle top = StyleOf("border-top: 2px solid rgba(255, 0, 0, 1)");
+    CHECK(top.side_border_width[0] == 2.0f);
+    CHECK(top.side_border_color[0] == 0xFFFF0000u);
+    const AppStyle colors = StyleOf("border-color: rgba(0, 0, 0, 0.5) red");
+    CHECK(colors.side_border_color[0] == 0x7F000000u);
+    CHECK(colors.side_border_color[1] == 0xFFFF0000u);
+  }
 }
 
 TEST_SUITE("css property table") {
@@ -510,6 +522,79 @@ TEST_SUITE("css property table") {
     CHECK(after.width == before.width);
     CHECK(after.color == before.color);
     CHECK_FALSE(after.width_declared);
+  }
+}
+
+TEST_SUITE("picker indicator style") {
+  TEST_CASE("the band defaults to 0.1px solid black top and bottom lines") {
+    const IndicatorDecoration plain = ParseIndicatorStyle("height: 40px", {});
+    const IndicatorDecoration none = ParseIndicatorStyle("", {});
+    for (const IndicatorDecoration& decoration : {plain, none}) {
+      CHECK(decoration.border_width[0] == doctest::Approx(0.1));
+      CHECK(decoration.border_width[2] == doctest::Approx(0.1));
+      CHECK(decoration.border_width[1] == 0.0f);
+      CHECK(decoration.border_width[3] == 0.0f);
+      CHECK(decoration.border_color[0] == 0xFF000000u);
+      CHECK(decoration.border_style[0] == 1);
+      CHECK(decoration.border_style[1] == 0);
+      CHECK(decoration.background == 0u);
+    }
+  }
+
+  TEST_CASE("longhands keep the parts they do not name") {
+    const IndicatorDecoration color =
+        ParseIndicatorStyle("border-top-color: #ff0000", {});
+    CHECK(color.border_color[0] == 0xFFFF0000u);
+    CHECK(color.border_width[0] == doctest::Approx(0.1));
+    CHECK(color.border_style[0] == 1);
+    CHECK(color.border_color[2] == 0xFF000000u);
+
+    const IndicatorDecoration width =
+        ParseIndicatorStyle("border-top-width: 4px", {});
+    CHECK(width.border_width[0] == 4.0f);
+    CHECK(width.border_color[0] == 0xFF000000u);
+
+    const IndicatorDecoration style =
+        ParseIndicatorStyle("border-top-style: none", {});
+    CHECK(style.border_style[0] == 0);
+    CHECK(style.border_style[2] == 1);
+  }
+
+  TEST_CASE("shorthands default to solid and `none` drops the lines") {
+    const IndicatorDecoration top =
+        ParseIndicatorStyle("height: 50px; border-top: 2px #ff0000", {});
+    CHECK(top.border_width[0] == 2.0f);
+    CHECK(top.border_color[0] == 0xFFFF0000u);
+    CHECK(top.border_style[0] == 1);
+    CHECK(top.border_width[2] == doctest::Approx(0.1));
+
+    const IndicatorDecoration left =
+        ParseIndicatorStyle("border-left: 4px dashed rgba(0, 0, 0, 0.5)", {});
+    CHECK(left.border_width[3] == 4.0f);
+    CHECK(left.border_color[3] == 0x7F000000u);
+    CHECK(left.border_style[3] == 2);
+
+    const IndicatorDecoration none = ParseIndicatorStyle("border: none", {});
+    for (int side = 0; side < 4; side++) CHECK(none.border_style[side] == 0);
+  }
+
+  TEST_CASE("one to four value lists and the background") {
+    const IndicatorDecoration lists = ParseIndicatorStyle(
+        "border-width: 1px 2px; border-color: red blue green; "
+        "border-style: dotted solid; background: rgba(0, 255, 0, 0.5)",
+        {});
+    CHECK(lists.border_width[0] == 1.0f);
+    CHECK(lists.border_width[1] == 2.0f);
+    CHECK(lists.border_width[2] == 1.0f);
+    CHECK(lists.border_width[3] == 2.0f);
+    CHECK(lists.border_color[1] == 0xFF0000FFu);
+    CHECK(lists.border_color[2] == 0xFF008000u);
+    CHECK(lists.border_color[3] == 0xFF0000FFu);
+    CHECK(lists.border_style[0] == 3);
+    CHECK(lists.border_style[3] == 1);
+    CHECK(lists.background == 0x7F00FF00u);
+    CHECK(ParseIndicatorStyle("background-color: #00ff00 !important", {})
+              .background == 0xFF00FF00u);
   }
 }
 

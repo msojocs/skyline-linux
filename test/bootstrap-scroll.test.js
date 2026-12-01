@@ -673,16 +673,22 @@ test('bootstrap: builtin picker-view-column surface drives the native column', (
   column.setCurrent(-1);
   // "<picker-view indicator-style>; <column indicator-style>": the last
   // height wins; rpx resolves against the 750 design width (375 fallback).
+  // The full string follows as `indicator-style` for the band's border and
+  // background.
   column.setIndicatorStyle('height: 50px; ; height: 80rpx');
   column.setImmediateChangeChanged(1);
   column.setImmediateChangeChanged(true);
+  column.setIndicatorStyle('height: 80rpx; border-top: 1px solid red');
   column.setIndicatorStyle('; ');
   assert.deepEqual(attributeOps(), [
     ['setAttribute', 'value', 2],
     ['setAttribute', 'value', 0],
     ['setAttribute', 'indicator-height', 40],
+    ['setAttribute', 'indicator-style', 'height: 50px; ; height: 80rpx'],
     ['setAttribute', 'immediate-change', true],
+    ['setAttribute', 'indicator-style', 'height: 80rpx; border-top: 1px solid red'],
     ['removeAttribute', 'indicator-height', null],
+    ['removeAttribute', 'indicator-style', null],
   ]);
 
   // Native column events go to the builtin's callbacks; the change keeps the
@@ -694,7 +700,7 @@ test('bootstrap: builtin picker-view-column surface drives the native column', (
   assert.equal(column.attrs.value, '3');
   // A later setCurrent to the scrolled index is not re-sent.
   column.setCurrent(3);
-  assert.equal(attributeOps().length, 5);
+  assert.equal(attributeOps().length, 8);
 });
 
 test('bootstrap: worklet mappers drive applyAnimatedStyle updates', () => {

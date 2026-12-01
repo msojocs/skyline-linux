@@ -339,7 +339,7 @@ void ApplyBorder(AppStyle* style, const std::string& key,
     float percent = -1.0f;
     if (ParseLength(value, media, &px, &percent) && px >= 0.0f) set_width(px);
   } else {
-    for (const std::string& part : SplitWhitespace(value)) {
+    for (const std::string& part : TokenizeCssValue(value)) {
       uint32_t color = 0u;
       if (ParseCssColor(part, &color)) {
         set_color(color);
@@ -381,7 +381,7 @@ void ApplyBorderWidths(AppStyle* style, const std::string&,
 // `border-color` (one to four values).
 void ApplyBorderColors(AppStyle* style, const std::string&,
                        const std::string& value, const MediaEnvironment&) {
-  const std::vector<std::string> parts = SplitWhitespace(value);
+  const std::vector<std::string> parts = TokenizeCssValue(value);
   if (parts.empty()) return;
   uint32_t values[4] = {0, 0, 0, 0};
   for (size_t i = 0; i < parts.size() && i < 4; i++) {
@@ -475,5 +475,132 @@ const CssProperty kBoxProperties[] = {
 }  // namespace
 
 CssPropertyFamily BoxProperties() { return MakePropertyFamily(kBoxProperties); }
+
+namespace {
+
+// A CSS border-style keyword as Flutter's BorderStyle, or -1.
+int BorderStyleKeyword(const std::string& word) {
+  const std::string style = LowerAscii(word);
+  if (style == "none" || style == "hidden") return 0;
+  if (style == "dashed") return 2;
+  if (style == "dotted") return 3;
+  if (style == "solid" || style == "double" || style == "groove" ||
+      style == "ridge" || style == "inset" || style == "outset") {
+    return 1;
+  }
+  return -1;
+}
+
+bool ParseBorderWidthWord(const std::string& word,
+                          const MediaEnvironment& media, float* out) {
+  const std::string keyword = LowerAscii(word);
+  if (keyword == "thin" || keyword == "medium" || keyword == "thick") {
+    *out = keyword == "thin" ? 1.0f : keyword == "medium" ? 3.0f : 5.0f;
+    return true;
+  }
+  float px = 0.0f;
+  float percent = -1.0f;
+  if (!ParseLength(word, media, &px, &percent) || percent >= 0.0f ||
+      px < 0.0f) {
+    return false;
+  }
+  *out = px;
+  return true;
+}
+
+// The word of a one to four value list (top, right, bottom, left) that
+// applies to `side`.
+const std::string& SideWord(const std::vector<std::string>& words, int side) {
+  const size_t n = words.size();
+  const size_t index = side == 0   ? 0
+                       : side == 1 ? (n > 1 ? 1 : 0)
+                       : side == 2 ? (n > 2 ? 2 : 0)
+                                   : (n > 3 ? 3 : (n > 1 ? 1 : 0));
+  return words[index];
+}
+
+void ApplyIndicatorBorder(IndicatorDecoration* out, const std::string& key,
+                          const std::string& value,
+                          const MediaEnvironment& media) {
+  const std::vector<std::string> words = TokenizeCssValue(value);
+  if (words.empty()) return;
+  // `border-width`, `border-color` and `border-style` take one to four values.
+  if (key == "border-width" || key == "border-color" || key == "border-style") {
+    for (int side = 0; side < 4; side++) {
+      const std::string& word = SideWord(words, side);
+      if (key == "border-width") {
+        ParseBorderWidthWord(word, media, &out->border_width[side]);
+      } else if (key == "border-color") {
+        ParseCssColor(word, &out->border_color[side]);
+      } else if (BorderStyleKeyword(word) >= 0) {
+        out->border_style[side] = BorderStyleKeyword(word);
+      }
+    }
+    return;
+  }
+  int first = 0;
+  int last = 3;
+  std::string part;
+  if (key != "border") {
+    const std::string rest = key.substr(7);  // after "border-"
+    const size_t dash = rest.find('-');
+    const std::string side = rest.substr(0, dash);
+    first = side == "top"     ? 0
+            : side == "right" ? 1
+            : side == "bottom" ? 2
+            : side == "left"  ? 3
+                              : -1;
+    if (first < 0) return;
+    last = first;
+    if (dash != std::string::npos) part = rest.substr(dash + 1);
+  }
+  for (int side = first; side <= last; side++) {
+    if (part == "width") {
+      ParseBorderWidthWord(words[0], media, &out->border_width[side]);
+    } else if (part == "color") {
+      ParseCssColor(words[0], &out->border_color[side]);
+    } else if (part == "style") {
+      if (BorderStyleKeyword(words[0]) >= 0) {
+        out->border_style[side] = BorderStyleKeyword(words[0]);
+      }
+    } else if (part.empty()) {
+      // The shorthand sets the parts it names; without a style keyword the
+      // side is solid, as in the official engine (`border-top: 2px red`).
+      int style = 1;
+      for (const std::string& word : words) {
+        if (BorderStyleKeyword(word) >= 0) {
+          style = BorderStyleKeyword(word);
+        } else if (!ParseCssColor(word, &out->border_color[side])) {
+          ParseBorderWidthWord(word, media, &out->border_width[side]);
+        }
+      }
+      out->border_style[side] = style;
+    }
+  }
+}
+
+}  // namespace
+
+IndicatorDecoration ParseIndicatorStyle(const std::string& style,
+                                        const MediaEnvironment& media) {
+  IndicatorDecoration out;
+  for (const auto& declaration : ParseDeclarations(style)) {
+    const std::string key = LowerAscii(declaration.first);
+    std::string value = declaration.second;
+    const size_t important = LowerAscii(value).find("!important");
+    if (important != std::string::npos) {
+      value = TrimAscii(value.substr(0, important));
+    }
+    if (key == "background-color" || key == "background") {
+      for (const std::string& word : TokenizeCssValue(value)) {
+        ParseCssColor(word, &out.background);
+      }
+    } else if (StartsWith(key, "border") && key.find("radius") ==
+                                                std::string::npos) {
+      ApplyIndicatorBorder(&out, key, value, media);
+    }
+  }
+  return out;
+}
 
 }  // namespace appservice

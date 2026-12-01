@@ -11,6 +11,8 @@ namespace appservice {
 void ClearSliverLayoutMarks();
 void ResetNodeLayoutToOrigin(DomNode* node);
 void ApplySliverMargins(DomNode* node);
+// Measures a picker-view-column row in its wheel slot.
+void MeasurePickerRow(DomNode* row);
 void RestoreSliverLayoutMetrics();
 void WriteLayoutMetrics(const std::vector<NodeMetric>& metrics);
 // Dart's YogaCalculateLayout for a root YGNode: lays a share-element out at
