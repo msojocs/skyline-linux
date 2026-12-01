@@ -75,7 +75,7 @@ P0–P6 已于 2026-11-27 至 2026-11-30 在分支 `refactor/stabilize` 上完�
 ## 交付
 
 - [ ] `refactor/stabilize` 尚未推送、未合入 master。master 的 CI 同样从
-      `build-deps` 下载引擎与 AOT，而该 release 已按本分支（111c854）重新发布：合入前
-      不要单独推送 master。之后的 builder dispose 补丁（kernel / AOT）与 Hero
-      shuttle 布局（运行时）都改变了产物，合入前需要按
+      `build-deps` 下载引擎与 AOT，而该 release 已按本分支（a573c3e，含 builder
+      dispose 补丁与 Hero shuttle 布局）重新发布：合入前不要单独推送 master。之后
+      若再改动运行时、dart:ui 或 app_compat，合入前需要按
       [dev-workflow.md](dev-workflow.md) §9 重新发布 `build-deps`。

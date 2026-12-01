@@ -39,8 +39,10 @@
 - [ ] DevTools shell 图片请求的 2 s 超时（`appservice_image.cc`）偏短：卡片转场
       列表的网络图片全部超时回退 dart:io，晚到的 shell 响应被记为 unknown
       request 丢弃，每张图片请求两次。
-- [ ] 卡片转场 push 方向的 Hero 飞行只呈现约 2 帧（pop 方向约 12 帧），原因未
-      确认，疑似目标页首次绘制图片时的解码停顿。
+- [ ] 卡片转场 push 与 navigateBack 的 Hero 飞行都只呈现约 2 帧（手势返回由拖动
+      驱动，约 12 帧）：转场开始时引擎停顿约 0.5–0.9 s，回到 100 张卡片的列表后
+      每帧约 140 ms。原因未确认，疑似大图首次绘制时的延迟解码
+      （`DecodeEncodedImage`）。
 - [ ] Hero shuttle 在飞行尺寸下重新布局时以 share-element 自身为包含块：包含块在
       share-element 之外的绝对定位后代会与页面布局不同（固定尺寸与百分比内容不受
       影响）。

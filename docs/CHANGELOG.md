@@ -32,6 +32,13 @@
   `YogaCalculateLayout` 对实时页面在 shuttle 尺寸下重新布局 share-element 子树并
   写入布局缓冲（DOM 几何保持页面布局），落地后写回页面布局。固定尺寸内容保持尺寸，
   百分比内容随 shuttle 伸缩。
+- 按以上两项修复再次重新发布 `build-deps`，同样在干净 worktree 中按 CI 的方式校验。
+- 真实 DevTools 复测两项修复：
+  - 百分比内容的 Hero 在 push 时逐帧从 80×80 长到 240×240，pop 时缩回；
+  - navigateBack 揭开页面后，builder 不再上报 item dispose 或重新请求 item，列表
+    与网格完整；
+  - 滚动时滑出缓存区的 item 仍正常回收；
+  - 卡片转场的 shuttle 内容在飞行帧中布局正确。
 
 ## 2026-11-30
 
