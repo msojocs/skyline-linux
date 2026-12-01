@@ -56,6 +56,15 @@
   `setIndicatorStyle` / `setImmediateChangeChanged`；原生列事件交给这些回调，
   不再另外向 picker-view 合成一次事件；pickstart / pickend 不再把列的 `value`
   覆盖为 0。
+- picker-view 与官方引擎一致（L5 `picker-view` 由 3.8% 降到 0.43%，残差为 indicator
+  带边缘的抗锯齿）：
+  - 行保持 CSS 高度，在 itemExtent 槽内顶部对齐并向下溢出；auto / 百分比高度仍按
+    indicator 高度解析。app_compat 补丁 `picker-overflow.patch` 用槽高的
+    `OverflowBox` 包住每一行，debug 引擎不再因 ListWheel 的紧约束断言而只绘制首行；
+  - 未设置 indicator 时默认 34px（原先 50px）；
+  - 列构建之后再设置或移除 `indicator-height`（`attached` 之后的
+    `setIndicatorStyle`）会重建该列，原先保持旧的槽高；
+  - `layout-cli.test.js` 不再把该夹具列入 `MATERIALIZED`。
 
 ## 2026-11-30
 

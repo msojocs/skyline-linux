@@ -15,13 +15,10 @@
       `vertical-align` / `text-overflow` / `white-space` 的文本栅格化与换行
       （Skyline `breakAll` 对 Flutter 单词换行）、`input-placeholder` 的宿主回退
       字体；`text-padding`、`style-scope`、`content-box` 的残差尚未分析。
-- [ ] picker-view 与官方引擎的差异（L5 `picker-view` 约 3.8%）：
-  - 官方列的行保持 CSS 高度，Linux 把每行布局成 indicator 槽高（core 布局本身
-    保持 CSS 高度，槽高来自 `BuildPickerColumnContent` 的重新布局；
-    `layout-cli.test.js` 因此把该夹具列入 `MATERIALIZED`）；
-  - 未设置 indicator 高度时官方默认 34px，Linux 默认 50px；
-  - 合成 op 流中行高等于 indicator 高度（或 indicator ≥ 约 45px）时，官方不绘制
-    中心以外的行，原因未明，需要用真实页面（D4）确认。
+- [ ] picker-view：合成 op 流中行比 indicator 高出不到约 10px（含两者相等）时，官方
+      引擎不绘制中心以外的行（所有列同时消失，与选中行无关），Linux 照常绘制。
+      溢出 ≥ 约 10px 时两者一致；疑为官方引擎的光栅 / 图层裁剪问题，需要用真实
+      页面（D4）确认后再决定是否跟随。
 - [ ] 不可比夹具：`gridview` / `listview` 需要能驱动官方 native builder 回调的
       op 流；`inline-bold-price` 依赖 wxlib 基础样式。
 - [ ] `wxlibfile://WASkylineStyle` / `WASkylineStyleV2` 基础样式在 DevTools 中为空
