@@ -90,6 +90,8 @@
   `common`、`include` 与 `CMakeLists.txt` 的指纹。`devtools:stage` 同时检查对应
   模式的 addon，只改 bootstrap 而没有重建 `skyline.node` 时拒绝部署（实测中曾因此
   部署了旧的 bootstrap）。
+- 按 picker-view 实测修复重新发布 `build-deps`，在干净 worktree 中按 CI 的方式
+  校验（含打包步骤新增的 addon 检查）。
 
 ## 2026-11-30
 
