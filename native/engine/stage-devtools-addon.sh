@@ -7,8 +7,9 @@
 #
 # `--output DIR` writes the same files into a flat directory instead (the
 # release archive layout: skyline.node, libflutter_engine.so, icudtl.dat,
-# sharedMemory.node and bundle/).  The engine and the Dart snapshot must match
-# the current sources (tools/build-status.js); `--allow-stale` skips that check.
+# sharedMemory.node and bundle/).  The engine, skyline.node and the Dart
+# snapshot must match the current sources (tools/build-status.js);
+# `--allow-stale` skips that check.
 #
 # The DevTools loads `node_modules/skyline-addon/build/skyline.node` from
 # `resources/app.asar.unpacked`.  After this script has run, `bin/wechat-devtools`
@@ -90,7 +91,7 @@ while [ $# -gt 0 ]; do
       shift 2
       ;;
     -h|--help)
-      sed -n '2,49p' "$0" | sed 's/^# \{0,1\}//'
+      sed -n '2,57p' "$0" | sed 's/^# \{0,1\}//'
       exit 0
       ;;
     *) die "unknown argument: $1" ;;
@@ -155,12 +156,12 @@ if [ "$engine_mode" = release ]; then
   cmake -S native -B native/build-release -DSKYLINE_ENGINE_ROOT=\"$engine_stage\" -DCMAKE_BUILD_TYPE=Release && cmake --build native/build-release"
   [ -f "$engine_lib" ] || die "missing $engine_lib; run: npm run runtime:embed -- --runtime-mode release"
   [ -f "$aot_library" ] || die "missing $aot_library; run: npm run devtools:aot"
-  fresh_steps=engine-release,aot
+  fresh_steps=engine-release,addon-release,aot
 else
   [ -f "$node_addon" ] || die "missing $node_addon; run: npm run native:build"
   [ -f "$engine_lib" ] || die "missing $engine_lib; run: npm run engine:build"
   [ -f "$kernel" ] || die "missing $kernel; run: npm run kernel:skyline"
-  fresh_steps=engine-debug,kernel
+  fresh_steps=engine-debug,addon-debug,kernel
 fi
 [ -f "$engine_icu" ] || die "missing $engine_icu; run: npm run engine:build"
 [ -d "$assets" ] || die "missing $assets; run: npm run kernel:skyline"
@@ -172,7 +173,7 @@ if ! nm -D --defined-only "$engine_lib" 2>/dev/null | grep -q ' SkylineApplyLive
 fi
 if [ "$allow_stale" -eq 0 ]; then
   node "$ENGINE_REPO_ROOT/tools/build-status.js" --check "$fresh_steps" >&2 ||
-    die "the $engine_mode engine or Dart snapshot is stale (see above); rebuild it, or pass --allow-stale"
+    die "the $engine_mode engine, addon or Dart snapshot is stale (see above); rebuild it, or pass --allow-stale"
 fi
 
 patchelf_bin=${PATCHELF:-}

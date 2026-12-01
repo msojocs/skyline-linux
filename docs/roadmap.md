@@ -61,5 +61,3 @@
       日志正则断言，按需改为结构化断言。
 - [ ] debug 引擎测试在 CI 中全部跳过：考虑自托管 runner 运行 `test:ops`、
       `test:golden`、`test:l5`。
-- [ ] `build:status` 的步骤不含 `skyline.node`：只改 `native/src`（含 bootstrap）
-      而没有重新 `native:build:release` 时，`devtools:stage` 照样部署旧的 addon。

@@ -55,10 +55,14 @@ node tools/build-status.js --check engine-debug,kernel   # 指定步骤过期时
 node tools/build-status.js --json
 ```
 
-步骤依次为 `patched-sdk`、`engine-debug`、`engine-release`、`app-sources`、
-`kernel`、`aot`。宿主测试、`npm run l5:baseline`、`npm run golden:update`、
-`npm run devtools:stage`、`pack-build-deps.sh` 与 CI 都会拒绝过期产物；有意使用旧
-产物时，测试设 `SKYLINE_ALLOW_STALE_BUILD=1`，脚本加 `--allow-stale`。
+步骤依次为 `patched-sdk`、`engine-debug`、`engine-release`、`addon-debug`、
+`addon-release`、`app-sources`、`kernel`、`aot`。`skyline.node` 的戳
+（`native/build*/skyline-build.addon.json`）由 CMake 在每次构建该目录后写入，记录
+`native/src`（含 bootstrap）、`host`、`common`、`include` 与 `CMakeLists.txt` 的
+指纹。宿主测试、`npm run l5:baseline`、`npm run golden:update`、
+`npm run devtools:stage`（含对应模式的 addon）、`pack-build-deps.sh` 与 CI 都会拒绝
+过期产物；有意使用旧产物时，测试设 `SKYLINE_ALLOW_STALE_BUILD=1`，脚本加
+`--allow-stale`。
 
 ## 4. 测试
 
@@ -140,7 +144,7 @@ npm run test:l5
 ## 7. 部署到 DevTools 与调试
 
 ```bash
-npm run build:status                 # release 引擎与 AOT 必须是新的
+npm run build:status                 # release 引擎、release addon 与 AOT 必须是新的
 npm run devtools:stage               # release 引擎 + AOT，需要 patchelf
 npm run devtools:stage:debug         # debug 引擎 + JIT kernel（改 Dart 后免 AOT）
 ../wechat-web-devtools-linux/bin/wechat-devtools

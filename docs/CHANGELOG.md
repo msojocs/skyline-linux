@@ -85,6 +85,11 @@
   黑、跨一到两行，Linux Skia 单行 25%。复测：默认指示线可见；切换到 60px 红边
   半透明背景的 indicator 后列重建、再切回默认；编程式设值后 setData 重排，行仍在
   槽内；带 margin 的行收窄；触摸拖动触发 bindchange。
+- `build:status` 新增 `addon-debug` / `addon-release`：CMake 每次构建 `native/build*`
+  后写入 `skyline-build.addon.json`，记录 `native/src`（含 bootstrap）、`host`、
+  `common`、`include` 与 `CMakeLists.txt` 的指纹。`devtools:stage` 同时检查对应
+  模式的 addon，只改 bootstrap 而没有重建 `skyline.node` 时拒绝部署（实测中曾因此
+  部署了旧的 bootstrap）。
 
 ## 2026-11-30
 

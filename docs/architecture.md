@@ -239,4 +239,5 @@ u32 frame_id | u32 frame_size | RGBA 像素
 | 独立 `native/build/libskyline.so` | 只含 `[common]` + `[shared]`，经 Dart API DL 做引导，供 `test:appservice` 经 `skyline_host` 使用；DevTools 不需要它 |
 
 引擎内嵌运行时的源码指纹（`SkylineRuntimeBuildId`），`tools/build-status.js` 据此
-判断引擎、kernel 与 AOT 是否过期，见 [dev-workflow.md](dev-workflow.md)。
+判断引擎、kernel 与 AOT 是否过期；`skyline.node` 由 CMake 在构建目录写入的
+`skyline-build.addon.json` 判断，见 [dev-workflow.md](dev-workflow.md)。

@@ -128,6 +128,14 @@ set_target_properties(skyline_node PROPERTIES
 if(NOT APPLE)
   target_link_options(skyline_node PRIVATE "-Wl,--allow-shlib-undefined")
 endif()
+# Build stamp for tools/build-status.js (addon-debug / addon-release, checked
+# by devtools:stage).  It runs after every build of this tree, so it records
+# the sources the up-to-date skyline.node was built from.
+add_custom_target(skyline_node_stamp ALL
+  COMMAND "${NODE_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/../tools/build-status.js"
+    stamp addon --dir "${CMAKE_BINARY_DIR}"
+  VERBATIM)
+add_dependencies(skyline_node_stamp skyline_node)
 
 # ---------------------------------------------------------------------------
 # sharedMemory addon (native/shared-memory).

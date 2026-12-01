@@ -177,6 +177,8 @@ Dart API and exports it from `libflutter_engine.so`.  It builds a real page via
 Every step records the fingerprints of the inputs it consumed (`skyline-build*.json`
 next to its outputs), and `build-engine.sh` compiles the fingerprint of the
 embedded runtime copies into `libflutter_engine.so` (`SkylineRuntimeBuildId`).
+CMake rewrites `skyline-build.addon.json` after every build of `native/build*`,
+so a bootstrap-only change shows up as a stale `skyline.node`.
 `npm run build:status` (`tools/build-status.js`) compares them with the sources
 and prints the commands that rebuild stale artifacts, in pipeline order:
 
@@ -184,6 +186,8 @@ and prints the commands that rebuild stale artifacts, in pipeline order:
 patched-sdk     ok
 engine-debug    stale    native/runtime sources changed since the engine was built
 engine-release  stale    native/runtime sources changed since the engine was built
+addon-debug     ok
+addon-release   stale    addon sources (native/src, bootstrap, host) changed since it was built
 app-sources     ok
 kernel          ok
 aot             ok
@@ -191,6 +195,7 @@ aot             ok
 Rebuild, in order:
   npm run runtime:embed
   npm run runtime:embed -- --runtime-mode release
+  npm run native:build:release
 ```
 
 The host tests (`test:ops`, `test:page`, `test:appservice`, `test:skyline:aot`,
