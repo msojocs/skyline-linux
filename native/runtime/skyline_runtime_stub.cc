@@ -796,13 +796,22 @@ void AppendHeroRect(std::string* json, const char* name,
 
 }  // namespace
 
-// The synthetic stub pages (demo/demo_pages.cc, debug engines only) lay
-// themselves out here; op pages write their layout buffers directly, so every
-// other build exports a no-op.
+// Root YGNodes ask for their layout here.  Op pages write their layout
+// buffers directly; only a Hero shuttle's share-element content is laid out on
+// demand.  The synthetic stub pages (demo/demo_pages.cc, debug engines only)
+// define their own entry point.
 #if !defined(SKYLINE_EMBEDDED) || !defined(SKYLINE_RUNTIME_DEMO)
-SKYLINE_EXPORT extern "C" void YogaCalculateLayout(intptr_t /*nodeAddress*/,
-                                                   double /*maxWidth*/,
-                                                   double /*maxHeight*/) {}
+SKYLINE_EXPORT extern "C" void YogaCalculateLayout(intptr_t nodeAddress,
+                                                   double maxWidth,
+                                                   double maxHeight) {
+#ifdef SKYLINE_EMBEDDED
+  appservice::LayoutHeroShuttle(nodeAddress, maxWidth, maxHeight);
+#else
+  (void)nodeAddress;
+  (void)maxWidth;
+  (void)maxHeight;
+#endif
+}
 SKYLINE_FFI_CHECK(YogaCalculateLayout);
 #endif
 

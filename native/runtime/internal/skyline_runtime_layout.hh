@@ -13,6 +13,9 @@ void ResetNodeLayoutToOrigin(DomNode* node);
 void ApplySliverMargins(DomNode* node);
 void RestoreSliverLayoutMetrics();
 void WriteLayoutMetrics(const std::vector<NodeMetric>& metrics);
+// Dart's YogaCalculateLayout for a root YGNode: lays a share-element out at
+// the Hero shuttle size when `address` is one of its children.
+void LayoutHeroShuttle(intptr_t address, double max_w, double max_h);
 
 // Installs the text metrics SKYLINE_TEXT_METRICS selects for core layout:
 // `paragraph` (default) measures with the paragraph engine and fonts that

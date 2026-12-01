@@ -624,3 +624,68 @@ test('appservice ops: share-element builds a SkylineHero with its WXML props', {
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+// navigateTo flies the destination share-element's content from the 40px
+// source rect to its 200px page rect.  The shuttle is laid out at the tweened
+// rect, so 100%-sized content follows it instead of keeping the page size;
+// back in the page the page layout is written again.
+test('appservice ops: Hero shuttle content follows the flight rect', {
+  skip: opsSkip,
+  timeout: 60000,
+}, () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'skyline-hero-shuttle-'));
+  const ops = path.join(dir, 'hero-shuttle.ops.json');
+  const sharedPage = (pageId, shareId, contentId, size) => [
+    { op: 'createElement', id: pageId, tag: 'empty', name: 'page' },
+    { op: 'setStyle', id: pageId,
+      value: 'width:320px;height:240px;background:#FFFFFF;' },
+    { op: 'createElement', id: shareId, tag: 'share-element', name: 'share-element' },
+    { op: 'setStyle', id: shareId, value: `width:${size}px;height:${size}px;` },
+    { op: 'createElement', id: contentId, tag: 'view', name: 'view' },
+    { op: 'setStyle', id: contentId,
+      value: 'width:100%;height:100%;background:#FF0000;' },
+    { op: 'appendChild', id: shareId, child: contentId },
+    { op: 'appendChild', id: pageId, child: shareId },
+    { op: 'setAttributes', id: shareId, attrs: { tag: 'se-hero' } },
+  ];
+  fs.writeFileSync(ops, JSON.stringify({
+    ops: [
+      ...sharedPage(2, 3, 4, 40),
+      { op: 'createElement', id: 1, tag: 'empty', name: 'body' },
+      { op: 'appendChild', id: 1, child: 2 },
+      { op: 'attach', root: 1 },
+      { op: 'startRender' },
+    ],
+    updates: [
+      { afterMs: 400, ops: [
+        { op: 'notifyNavigateTo', args: [0, 2] },
+        ...sharedPage(20, 21, 22, 200),
+        { op: 'attach', root: 20 },
+        { op: 'startRender' },
+      ] },
+    ],
+  }));
+  try {
+    const { result, logs, pixels } = runOps(ops, {
+      debugLogs: true,
+      timeoutMs: 2000,
+      frames: 0,
+    });
+    assert.equal(result.status, 0,
+      `skyline_host failed (status ${result.status}):\n${logs}`);
+    assert.doesNotMatch(logs, /Unhandled exception/);
+    const sizes = [...logs.matchAll(/hero shuttle #21 layout ([\d.]+)x([\d.]+)/g)]
+      .map((match) => [Number(match[1]), Number(match[2])]);
+    // Flutter's default MaterialRectArcTween moves the corners along arcs, so
+    // width and height grow at different rates.
+    assert.ok(sizes.some(([w, h]) => w > 50 && w < 190 && h > 50 && h < 190),
+      `expected the shuttle laid out between the hero rects:\n${logs}`);
+    assert.deepEqual(sizes.at(-1), [200, 200],
+      `the page layout should be written back after the flight:\n${logs}`);
+    assert.ok(pixels, 'no frame was captured');
+    assert.deepEqual(pixelAt(pixels, 195, 195), [255, 0, 0, 255]);
+    assert.deepEqual(pixelAt(pixels, 205, 205), [255, 255, 255, 255]);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});

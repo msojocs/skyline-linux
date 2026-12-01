@@ -1,5 +1,7 @@
-// Layout buffers: writes the computed rects into the YGNode buffers and keeps
-// sliver-hosted subtrees origin-relative.
+// Layout buffers: writes the computed rects into the YGNode buffers, keeps
+// sliver-hosted subtrees origin-relative and lays Hero shuttles out.
+
+#include <cmath>
 
 #include "internal/skyline_runtime_module.hh"
 
@@ -86,6 +88,34 @@ void ApplySliverMargins(DomNode* node) {
   Dart_TypedDataReleaseData(buffer);
 }
 
+namespace {
+
+// Re-lays a sliver root out at the origin and restores its margins.
+void RestoreSliverRoot(DomNode* node, const MediaEnvironment& media) {
+  std::vector<NodeMetric> metrics;
+  LayoutNode(node, 0.0f, 0.0f, node->measured_w, node->measured_h, media,
+             &metrics, node->abs_x, node->abs_y);
+  WriteLayoutMetrics(metrics);
+  ApplySliverMargins(node);
+}
+
+// The geometry LayoutNode writes into the DOM nodes it lays out.
+struct NodeGeometry {
+  DomNode* node;
+  float measured_w;
+  float measured_h;
+  float abs_x;
+  float abs_y;
+};
+
+void SaveGeometry(DomNode* node, std::vector<NodeGeometry>* out) {
+  out->push_back(NodeGeometry{node, node->measured_w, node->measured_h,
+                              node->abs_x, node->abs_y});
+  for (DomNode* child : node->children) SaveGeometry(child, out);
+}
+
+}  // namespace
+
 void RestoreSliverLayoutMetrics() {
   if (g_page == nullptr) return;
   const MediaEnvironment media = SharedMedia();
@@ -93,11 +123,7 @@ void RestoreSliverLayoutMetrics() {
     DomNode* node = entry.second;
     if (node == nullptr || node->released || !node->sliver_layout) continue;
     if (node->parent != nullptr && node->parent->sliver_layout) continue;
-    std::vector<NodeMetric> metrics;
-    LayoutNode(node, 0.0f, 0.0f, node->measured_w, node->measured_h, media,
-               &metrics, node->abs_x, node->abs_y);
-    WriteLayoutMetrics(metrics);
-    ApplySliverMargins(node);
+    RestoreSliverRoot(node, media);
   }
 }
 
@@ -107,6 +133,59 @@ void ClearSliverLayoutMarks() {
   for (auto& entry : g_page->nodes) {
     if (entry.second != nullptr) entry.second->sliver_layout = false;
   }
+}
+
+// A Hero flight lays the shuttle (the share-element's content, see WrapHero)
+// out at the tweened rect.  The share-element's children are root YGNodes, so
+// each asks for its layout at that size: re-run the share-element's layout
+// there and write its subtree's buffers, but keep the DOM geometry (selector
+// queries, the mirrored hit test) at the page layout.  As in Yoga, fixed-size
+// content keeps its size and percentages follow the shuttle.  When the
+// content is laid out at the page size again, the page layout is written back.
+void LayoutHeroShuttle(intptr_t address, double max_w, double max_h) {
+  if (g_page == nullptr || !std::isfinite(max_w) || !std::isfinite(max_h)) {
+    return;
+  }
+  DomNode* child = FindNode(NodeIdAt(address));
+  if (child == nullptr || child->released) return;
+  DomNode* share = child->parent;
+  if (!IsShareElementNode(share)) return;
+  float w = static_cast<float>(max_w);
+  float h = static_cast<float>(max_h);
+  if (std::fabs(w - share->measured_w) < 0.5f &&
+      std::fabs(h - share->measured_h) < 0.5f) {
+    if (g_page->shuttle_layouts.erase(share->id) == 0) return;
+    w = share->measured_w;
+    h = share->measured_h;
+  } else {
+    g_page->shuttle_layouts.insert(share->id);
+  }
+  DartApiScope scope;
+  std::vector<NodeGeometry> geometry;
+  SaveGeometry(share, &geometry);
+  const MediaEnvironment media = SharedMedia();
+  std::vector<NodeMetric> metrics;
+  LayoutNode(share, 0.0f, 0.0f, w, h, media, &metrics, share->abs_x,
+             share->abs_y);
+  // The share-element's own buffer keeps its page rect: the Hero placeholder
+  // in the page reads it.
+  metrics.erase(metrics.begin());
+  WriteLayoutMetrics(metrics);
+  for (const NodeMetric& metric : metrics) {
+    DomNode* node = metric.node;
+    if (node->sliver_layout &&
+        (node->parent == nullptr || !node->parent->sliver_layout)) {
+      RestoreSliverRoot(node, media);
+    }
+  }
+  for (const NodeGeometry& saved : geometry) {
+    saved.node->measured_w = saved.measured_w;
+    saved.node->measured_h = saved.measured_h;
+    saved.node->abs_x = saved.abs_x;
+    saved.node->abs_y = saved.abs_y;
+  }
+  SKY_LOG(kDebug, kLogRuntime, "hero shuttle #%u layout %gx%g", share->id,
+          static_cast<double>(w), static_cast<double>(h));
 }
 
 }  // namespace appservice

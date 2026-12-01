@@ -291,6 +291,9 @@ struct PageState : DomDocument {
   std::unordered_map<uint32_t, StyleBaseline> baselines;
   CallbackTargets targets;
   IntersectionState intersections;
+  // Share-elements whose subtree buffers hold a Hero shuttle layout instead of
+  // the page layout (LayoutHeroShuttle).
+  std::unordered_set<uint32_t> shuttle_layouts;
 };
 
 // @font-face loads in flight and their outcome.  Process-wide like the Dart

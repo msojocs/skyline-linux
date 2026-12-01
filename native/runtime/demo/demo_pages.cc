@@ -307,10 +307,11 @@ void CreateTextPage(RuntimeHolder* holder) {
 }
 
 // Lays out the synthetic page; recorded and live op pages write their layout
-// buffers directly, so this is a no-op for them.
-SKYLINE_EXPORT extern "C" void YogaCalculateLayout(intptr_t /*nodeAddress*/,
+// buffers directly and only lay Hero shuttles out here.
+SKYLINE_EXPORT extern "C" void YogaCalculateLayout(intptr_t nodeAddress,
                                                    double maxWidth,
                                                    double maxHeight) {
+  LayoutHeroShuttle(nodeAddress, maxWidth, maxHeight);
   if (LayoutJsonPage(static_cast<float>(maxWidth),
                      static_cast<float>(maxHeight))) {
     return;

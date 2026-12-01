@@ -182,7 +182,11 @@ void BuildChildWidgets(DomNode* node, const RuntimeCallbacks& cb,
       ResetNodeLayoutToOrigin(child);
       ApplySliverMargins(child);
     }
-    Dart_Handle widget = BuildWidget(child, cb, is_scroll_view);
+    // A share-element's children are root YGNodes too: in a Hero flight the
+    // shuttle is laid out at the tweened rect and they ask for their layout at
+    // that size (YogaCalculateLayout -> LayoutHeroShuttle).
+    Dart_Handle widget =
+        BuildWidget(child, cb, is_scroll_view || IsShareElementNode(node));
     if (widget == nullptr) continue;
     out->widgets.push_back(widget);
     out->nodes.push_back(child);
