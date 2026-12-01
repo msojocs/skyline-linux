@@ -21,7 +21,7 @@ const {
   runHost,
 } = require('../test/lib/host');
 const { buildProblems, fingerprints } = require('./build-status');
-const { stringifyBaseline } = require('../test/lib/l5');
+const { l5ResourceRoot, stringifyBaseline } = require('../test/lib/l5');
 
 const repoRoot = path.resolve(__dirname, '..');
 const baselinePath = path.join(repoRoot, 'spec', 'l5-baseline.json');
@@ -76,17 +76,26 @@ const FIXTURES = [
   'appservice-scroll-horizontal.ops.json',
   'appservice-swiper-auto-height.ops.json',
   'appservice-inline-bold-price.ops.json',
+  // Static pages that had no Windows frame yet.
+  'appservice-inline-text-wrap.ops.json',
+  'appservice-scroll-static.ops.json',
+  'appservice-transform.ops.json',
+  // Relative `src` served from test/lib/l5.js l5ResourceRoot() on both sides.
+  'appservice-image.ops.json',
+  // Builtin native components' static state, in the SDK's node shapes:
+  // picker-view-column current/indicator, the <input> host + native-input
+  // child (placeholder / value), sticky-section/header pinned and pushed at
+  // scrollTop 120, and a share-element at rest.
+  'appservice-picker-view.ops.json',
+  'appservice-input-placeholder.ops.json',
+  'appservice-sticky-section.ops.json',
+  'appservice-share-element.ops.json',
 ];
 
 // Fixtures in test/fixtures that are deliberately not part of L5.  Every
 // fixture must be in exactly one of FIXTURES and EXCLUDED_FIXTURES, and both
 // baselines must cover FIXTURES exactly (see fixtureSetProblems()).
 const EXCLUDED_FIXTURES = {
-  // Static pages that could join L5 once a Windows frame is captured
-  // (npm run l5:windows -- --only <name> --write).
-  'appservice-inline-text-wrap.ops.json': 'static page; no Windows frame captured yet',
-  'appservice-scroll-static.ops.json': 'static page; no Windows frame captured yet',
-  'appservice-transform.ops.json': 'static page; no Windows frame captured yet',
   // Timed `updates` batches or animations: the final frame depends on the
   // replay clock rather than the page content.
   'appservice-animated-style.ops.json': 'addAnimatedStyle timeline; frame depends on the replay clock',
@@ -105,9 +114,9 @@ const EXCLUDED_FIXTURES = {
   'appservice-swiper-scroll-yield.ops.json': 'gesture arbitration probe driven by a pointer script',
   // Builder callbacks / external resources / native content.
   'appservice-builder.ops.json': 'builder callbacks; synthetic ops do not drive the official builder (as gridview/listview)',
-  'appservice-font.ops.json': 'needs @font-face files from SKYLINE_RESOURCE_ROOT',
-  'appservice-image.ops.json': 'needs a generated bitmap from SKYLINE_RESOURCE_ROOT',
   'appservice-native-view.ops.json': 'native view texture; Linux paints a placeholder slot',
+  'appservice-font.ops.json': 'the @font-face bytes are not a font, so both engines fall back to the generic sans-serif, ' +
+    'which resolves to different host fonts under Wine and on Linux (compares font environments, not the engine)',
 };
 
 const fixturesDir = path.join(repoRoot, 'test', 'fixtures');
@@ -163,6 +172,7 @@ function render(fixturePath, options = {}) {
     dpr: options.dpr === undefined ? 1 : options.dpr,
     timeoutMs: 1800,
     frames: 0,
+    env: { SKYLINE_RESOURCE_ROOT: l5ResourceRoot() },
   });
   if (!pixels) throw new Error(`no frame for ${path.basename(fixturePath)}:\n${logs}`);
   return pixels;

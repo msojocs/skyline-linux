@@ -40,6 +40,22 @@
   - 滚动时滑出缓存区的 item 仍正常回收；
   - 卡片转场的 shuttle 内容在飞行帧中布局正确。
 - 重构分支 `refactor/stabilize` 快进合入 master 并推送，master 的 CI 通过。
+- L5 补齐静态对比：
+  - `inline-text-wrap` / `scroll-static` / `transform` 补录 Windows 帧，均逐像素一致；
+  - Windows 捕获的 `loadResourceAsync` 与 Linux 的 `SKYLINE_RESOURCE_ROOT` 都从
+    `l5ResourceRoot()` 提供相对路径资源，`image` 进入对比；
+  - `font` 移入排除列表：`@font-face` 字节不是字体，两侧回退到 generic
+    sans-serif 后解析为不同的宿主字体。
+- 新增按 SDK 节点形态编写的内置组件夹具：`picker-view`、`input-placeholder`
+  （`wx-x` 宿主 + `native-input` 子节点）、`sticky-section`（scrollTop 120 时
+  header 吸顶并被下一节顶出）与 `share-element`。后两者逐像素一致，前两者记为已知
+  差异，见 [roadmap.md](roadmap.md)。
+- 3.16+ 基础库的 `<picker-view-column>` 是 JS 内置组件，`attached` 中调用
+  `$$.onStartEvent` 等方法，缺失时抛错，列收不到选中行与 indicator 高度。
+  `BridgeElement` 补上 `onStartEvent` / `onEndEvent` / `setCurrent` /
+  `setIndicatorStyle` / `setImmediateChangeChanged`；原生列事件交给这些回调，
+  不再另外向 picker-view 合成一次事件；pickstart / pickend 不再把列的 `value`
+  覆盖为 0。
 
 ## 2026-11-30
 

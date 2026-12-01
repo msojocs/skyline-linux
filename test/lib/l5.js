@@ -160,9 +160,58 @@ function stringifyBaseline(value, indent = '') {
   return JSON.stringify(value);
 }
 
+// 8x8 24-bit BMP with red/green/blue/yellow quadrants (top-left, top-right,
+// bottom-left, bottom-right).
+function quadBmp() {
+  const width = 8;
+  const height = 8;
+  const rowBytes = width * 3;
+  const pixels = Buffer.alloc(rowBytes * height);
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      const top = y < height / 2;
+      const left = x < width / 2;
+      const [r, g, b] = top
+        ? (left ? [255, 0, 0] : [0, 255, 0])
+        : (left ? [0, 0, 255] : [255, 255, 0]);
+      // Bottom-up rows, BGR channel order.
+      const offset = (height - 1 - y) * rowBytes + x * 3;
+      pixels[offset] = b;
+      pixels[offset + 1] = g;
+      pixels[offset + 2] = r;
+    }
+  }
+  const header = Buffer.alloc(54);
+  header.write('BM', 0);
+  header.writeUInt32LE(54 + pixels.length, 2);
+  header.writeUInt32LE(54, 10);
+  header.writeUInt32LE(40, 14);
+  header.writeInt32LE(width, 18);
+  header.writeInt32LE(height, 22);
+  header.writeUInt16LE(1, 26);
+  header.writeUInt16LE(24, 28);
+  header.writeUInt32LE(0, 30);
+  header.writeUInt32LE(pixels.length, 34);
+  return Buffer.concat([header, pixels]);
+}
+
+// Resources that L5 fixtures reference by relative path (`src="quad.bmp"`).
+// Both engines resolve them against this directory: the Linux runtime through
+// SKYLINE_RESOURCE_ROOT, the Windows harness (tools/win-host/l5.js) in its
+// loadResourceAsync callback.
+const l5ResourceDir = path.resolve(__dirname, '..', '..', 'tmp', 'l5-resources');
+
+function l5ResourceRoot() {
+  fs.mkdirSync(l5ResourceDir, { recursive: true });
+  fs.writeFileSync(path.join(l5ResourceDir, 'quad.bmp'), quadBmp());
+  return l5ResourceDir;
+}
+
 module.exports = {
   compareFrames,
   compareWithWindows,
+  l5ResourceRoot,
+  quadBmp,
   samplePixel,
   sha256,
   stringifyBaseline,

@@ -13,8 +13,15 @@
       wxlib 基础样式等）。
 - [ ] L5 已知差异：`transform3d` 与 `transform-origin-z` 的 3D 投影、
       `vertical-align` / `text-overflow` / `white-space` 的文本栅格化与换行
-      （Skyline `breakAll` 对 Flutter 单词换行）；`text-padding`、`style-scope`、
-      `content-box` 的残差尚未分析。
+      （Skyline `breakAll` 对 Flutter 单词换行）、`input-placeholder` 的宿主回退
+      字体；`text-padding`、`style-scope`、`content-box` 的残差尚未分析。
+- [ ] picker-view 与官方引擎的差异（L5 `picker-view` 约 3.8%）：
+  - 官方列的行保持 CSS 高度，Linux 把每行布局成 indicator 槽高（core 布局本身
+    保持 CSS 高度，槽高来自 `BuildPickerColumnContent` 的重新布局；
+    `layout-cli.test.js` 因此把该夹具列入 `MATERIALIZED`）；
+  - 未设置 indicator 高度时官方默认 34px，Linux 默认 50px；
+  - 合成 op 流中行高等于 indicator 高度（或 indicator ≥ 约 45px）时，官方不绘制
+    中心以外的行，原因未明，需要用真实页面（D4）确认。
 - [ ] 不可比夹具：`gridview` / `listview` 需要能驱动官方 native builder 回调的
       op 流；`inline-bold-price` 依赖 wxlib 基础样式。
 - [ ] `wxlibfile://WASkylineStyle` / `WASkylineStyleV2` 基础样式在 DevTools 中为空

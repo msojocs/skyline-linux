@@ -1,0 +1,22 @@
+{
+  "fixture": "appservice-picker-view",
+  "snapshots": [
+    [
+      {"id":1,"parent":0,"tag":"empty","name":"body","rect":[0,0,320,240]},
+      {"id":2,"parent":1,"tag":"empty","name":"page","class":"page","rect":[0,0,320,240],"style":{"background":"#ffffffff"},"widgets":["box"]},
+      {"id":3,"parent":2,"tag":"empty","name":"view","class":"pv","rect":[40,20,240,200],"style":{"display":"flex-row","position":1}},
+      {"id":4,"parent":3,"tag":"empty","name":"picker-view-column","class":"col","rect":[40,20,120,200],"widgets":["picker"]},
+      {"id":5,"parent":4,"tag":"empty","name":"view","class":"row c0","rect":[40,20,120,40],"style":{"background":"#ffff0000"},"widgets":["box"]},
+      {"id":6,"parent":4,"tag":"empty","name":"view","class":"row c1","rect":[40,70,120,40],"style":{"background":"#ff00aa00"},"widgets":["box"]},
+      {"id":7,"parent":4,"tag":"empty","name":"view","class":"row c2","rect":[40,120,120,40],"style":{"background":"#ff0000ff"},"widgets":["box"]},
+      {"id":8,"parent":4,"tag":"empty","name":"view","class":"row c3","rect":[40,170,120,40],"style":{"background":"#ffffaa00"},"widgets":["box"]},
+      {"id":9,"parent":4,"tag":"empty","name":"view","class":"row c4","rect":[40,220,120,40],"style":{"background":"#ffaa00aa"},"widgets":["box"]},
+      {"id":10,"parent":3,"tag":"empty","name":"picker-view-column","class":"col","rect":[160,20,120,200],"widgets":["picker"]},
+      {"id":11,"parent":10,"tag":"empty","name":"view","class":"row c0","rect":[160,20,120,40],"style":{"background":"#ffff0000"},"widgets":["box"]},
+      {"id":12,"parent":10,"tag":"empty","name":"view","class":"row c1","rect":[160,70,120,40],"style":{"background":"#ff00aa00"},"widgets":["box"]},
+      {"id":13,"parent":10,"tag":"empty","name":"view","class":"row c2","rect":[160,120,120,40],"style":{"background":"#ff0000ff"},"widgets":["box"]},
+      {"id":14,"parent":10,"tag":"empty","name":"view","class":"row c3","rect":[160,170,120,40],"style":{"background":"#ffffaa00"},"widgets":["box"]},
+      {"id":15,"parent":10,"tag":"empty","name":"view","class":"row c4","rect":[160,220,120,40],"style":{"background":"#ffaa00aa"},"widgets":["box"]}
+    ]
+  ]
+}

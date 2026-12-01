@@ -1,0 +1,13 @@
+{
+  "fixture": "appservice-input-placeholder",
+  "snapshots": [
+    [
+      {"id":1,"parent":0,"tag":"empty","name":"body","rect":[0,0,320,240]},
+      {"id":2,"parent":1,"tag":"empty","name":"page","class":"page","rect":[0,0,320,240],"style":{"background":"#ffffffff"},"widgets":["box"]},
+      {"id":3,"parent":2,"tag":"wx-x","name":"input","class":"in","rect":[20,20,240,40],"style":{"background":"#ffeeeeee"},"widgets":["box"]},
+      {"id":4,"parent":3,"tag":"input","name":"native-input","rect":[20,20,240,40],"widgets":["input"]},
+      {"id":5,"parent":2,"tag":"wx-x","name":"input","class":"in","rect":[20,100,240,40],"style":{"background":"#ffeeeeee"},"widgets":["box"]},
+      {"id":6,"parent":5,"tag":"input","name":"native-input","rect":[20,100,240,40],"widgets":["input"]}
+    ]
+  ]
+}

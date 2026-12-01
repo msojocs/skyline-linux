@@ -21,7 +21,7 @@ engine-context 用例已通过 Wine 渲染进程 oracle 补录。官方进程崩
 
 ## 2. L5 像素对比（官方 Windows 引擎帧）
 
-夹具：40，逐像素一致 25，容差内 3，已知差异 9，超差 0，不可比 3，错误 0。
+夹具：48，逐像素一致 30，容差内 4，已知差异 11，超差 0，不可比 3，错误 0。
 
 | 夹具 | 状态 | maxDelta | 失配率 | 说明 |
 | --- | --- | ---: | ---: | --- |
@@ -42,6 +42,9 @@ engine-context 用例已通过 Wine 渲染进程 oracle 补录。官方进程崩
 | appservice-text-padding | known-divergence | 238 | 0.005101 |  |
 | appservice-style-scope | known-divergence | 255 | 0.027992 |  |
 | appservice-content-box | known-divergence | 255 | 0.005664 |  |
+| appservice-image | tolerance | 1 | 0 |  |
+| appservice-picker-view | known-divergence | 114 | 0.038112 | selected rows, indicator height and the wheel projection match; the official engine keeps the 50px CSS row height inside the 40px indicator slots while Linux lays every row out at the slot height, so off-center rows are shorter on Linux (~3.8%) |
+| appservice-input-placeholder | known-divergence | 238 | 0.01397 | box, placeholder colour and text positions match; residual is the host fallback font (Wine vs Linux) of the placeholder/value text (~1.4%) |
 
 ## 3. 官方符号清单
 

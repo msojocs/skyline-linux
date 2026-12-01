@@ -23,6 +23,7 @@ const {
   runHost,
 } = require('../../../test/lib/host');
 const { windowsResourceCandidates } = require('../../../test/lib/env');
+const { quadBmp } = require('../../../test/lib/l5');
 
 const repoRoot = path.resolve(__dirname, '..', '..', '..');
 const recorder = path.join(repoRoot, 'tools', 'record-skyline-ops.js');
@@ -67,45 +68,7 @@ function countColor(pixels, predicate) {
 }
 
 function writeQuadBmp(file) {
-  const width = 8;
-  const height = 8;
-  const rowBytes = width * 3;
-  const pixels = Buffer.alloc(rowBytes * height);
-  for (let y = 0; y < height; y++) {
-    for (let x = 0; x < width; x++) {
-      const top = y < height / 2;
-      const left = x < width / 2;
-      let r = 0;
-      let g = 0;
-      let b = 0;
-      if (top && left) {
-        r = 255;
-      } else if (top) {
-        g = 255;
-      } else if (left) {
-        b = 255;
-      } else {
-        r = 255;
-        g = 255;
-      }
-      const offset = (height - 1 - y) * rowBytes + x * 3;
-      pixels[offset] = b;
-      pixels[offset + 1] = g;
-      pixels[offset + 2] = r;
-    }
-  }
-  const header = Buffer.alloc(54);
-  header.write('BM', 0);
-  header.writeUInt32LE(54 + pixels.length, 2);
-  header.writeUInt32LE(54, 10);
-  header.writeUInt32LE(40, 14);
-  header.writeInt32LE(width, 18);
-  header.writeInt32LE(height, 22);
-  header.writeUInt16LE(1, 26);
-  header.writeUInt16LE(24, 28);
-  header.writeUInt32LE(0, 30);
-  header.writeUInt32LE(pixels.length, 34);
-  fs.writeFileSync(file, Buffer.concat([header, pixels]));
+  fs.writeFileSync(file, quadBmp());
 }
 
 function systemFontPath() {

@@ -35,6 +35,7 @@ const l5 = require(path.join(__dirname, 'l5-baseline.js'));
 const {
   compareFrames,
   compareWithWindows,
+  l5ResourceRoot,
   stringifyBaseline,
   windowsFrame,
   writeDiffImages,
@@ -113,6 +114,22 @@ const KNOWN_DIVERGENCES = {
       'inline defaults, so only the Linux frame is checked',
     compare: false,
   },
+  'appservice-picker-view': {
+    note: 'selected rows, indicator height and the wheel projection match; the ' +
+      'official engine keeps the 50px CSS row height inside the 40px indicator ' +
+      'slots while Linux lays every row out at the slot height, so off-center ' +
+      'rows are shorter on Linux (~3.8%)',
+    compare: true,
+    headroom: 0.005,
+    samplesInformational: true,
+  },
+  'appservice-input-placeholder': {
+    note: 'box, placeholder colour and text positions match; residual is the ' +
+      'host fallback font (Wine vs Linux) of the placeholder/value text (~1.4%)',
+    compare: true,
+    headroom: 0.005,
+    samplesInformational: true,
+  },
 };
 
 function missingPrerequisites() {
@@ -163,6 +180,7 @@ function captureOne(name, electron, resources) {
     L5_WIDTH: String(LOGICAL_WIDTH),
     L5_HEIGHT: String(LOGICAL_HEIGHT),
     L5_DPR: String(DPR),
+    L5_RESOURCE_ROOT: toWindowsPath(l5ResourceRoot()),
     WINEDEBUG: '-all',
     SKYLINE_WIN_SCENARIO: 'l5',
   };

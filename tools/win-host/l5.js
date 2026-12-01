@@ -59,6 +59,7 @@ try {
     height: H,
     dpr: DPR,
     key: KEY,
+    resourceRoot: process.env.L5_RESOURCE_ROOT || null,
     log,
     onWindowReady: () => start(),
   });
@@ -87,10 +88,28 @@ try {
     const name = String(op.name || '');
     if (tag === 'text' || name === 'text' || name === 'wx-text') return ctx.createTextNode('');
     if (tag === 'fragment') return ctx.createFragment('fragment');
-    if (name === 'image' || name === 'wx-image' || name === 'cover-image') {
-      return ctx.createElement('image', name);
-    }
+    // The builtin <input>'s shadow child is recorded as ('input',
+    // 'native-input'): the SDK maps the `native-input` template tag to the
+    // native `input` node.  This PageContext only creates the InputShadowNode
+    // for ('empty', 'input').
+    if (tag === 'input' && name === 'native-input') return ctx.createElement('empty', 'input');
+    // The engine picks the shadow node by name: ('empty', 'image') is an
+    // ImageShadowNode, while ('image', 'image') is a plain ViewShadowNode
+    // that never loads `src`.
     return ctx.createElement(tag, name);
+  }
+
+  // The Linux replay records a picker column's selected row and indicator
+  // height as the `value` / `indicator-height` attributes (BridgeElement maps
+  // the SDK's setCurrent / setIndicatorStyle calls onto them); the official
+  // PickerViewColumnShadowNode only takes the methods.
+  function applyPickerAttribute(node, name, value) {
+    if (typeof node.setCurrent !== 'function') return;
+    if (name === 'value' || name === 'current') {
+      node.setCurrent(Math.max(0, Number(value) || 0));
+    } else if (name === 'indicatorHeight' || name === 'indicator-height') {
+      node.setIndicatorStyle(`height: ${Number(value)}px`);
+    }
   }
 
   function setText(node, text) {
@@ -149,11 +168,13 @@ try {
           case 'setAttribute':
           case 'setAttributeValue':
             nodes.get(op.id).setAttribute(op.name, op.value);
+            applyPickerAttribute(nodes.get(op.id), op.name, op.value);
             break;
           case 'setAttributes': {
             const node = nodes.get(op.id);
             if (typeof node.setAttributes === 'function') node.setAttributes(op.attrs || {});
             else for (const [key, value] of Object.entries(op.attrs || {})) node.setAttribute(key, value);
+            for (const [key, value] of Object.entries(op.attrs || {})) applyPickerAttribute(node, key, value);
             break;
           }
           case 'removeAttribute':

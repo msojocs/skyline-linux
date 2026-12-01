@@ -1,0 +1,344 @@
+{
+  "ops": [
+    {
+      "op": "appendStyleSheet",
+      "index": 1,
+      "css": ".page{width:320px;height:240px;background:#FFFFFF;} .pv{position:absolute;left:40px;top:20px;width:240px;height:200px;display:flex;flex-direction:row;} .col{flex:1;height:200px;} .row{height:50px;} .c0{background:#FF0000;} .c1{background:#00AA00;} .c2{background:#0000FF;} .c3{background:#FFAA00;} .c4{background:#AA00AA;}"
+    },
+    {
+      "op": "createElement",
+      "id": 2,
+      "tag": "empty",
+      "name": "page"
+    },
+    {
+      "op": "addClass",
+      "id": 2,
+      "prefix": "page",
+      "name": 1
+    },
+    {
+      "op": "createElement",
+      "id": 3,
+      "tag": "empty",
+      "name": "view"
+    },
+    {
+      "op": "addClass",
+      "id": 3,
+      "prefix": "pv",
+      "name": 1
+    },
+    {
+      "op": "createElement",
+      "id": 4,
+      "tag": "empty",
+      "name": "picker-view-column"
+    },
+    {
+      "op": "addClass",
+      "id": 4,
+      "prefix": "col",
+      "name": 1
+    },
+    {
+      "op": "createElement",
+      "id": 5,
+      "tag": "empty",
+      "name": "view"
+    },
+    {
+      "op": "addClass",
+      "id": 5,
+      "prefix": "row",
+      "name": 1
+    },
+    {
+      "op": "addClass",
+      "id": 5,
+      "prefix": "c0",
+      "name": 1
+    },
+    {
+      "op": "appendChild",
+      "id": 4,
+      "child": 5
+    },
+    {
+      "op": "createElement",
+      "id": 6,
+      "tag": "empty",
+      "name": "view"
+    },
+    {
+      "op": "addClass",
+      "id": 6,
+      "prefix": "row",
+      "name": 1
+    },
+    {
+      "op": "addClass",
+      "id": 6,
+      "prefix": "c1",
+      "name": 1
+    },
+    {
+      "op": "appendChild",
+      "id": 4,
+      "child": 6
+    },
+    {
+      "op": "createElement",
+      "id": 7,
+      "tag": "empty",
+      "name": "view"
+    },
+    {
+      "op": "addClass",
+      "id": 7,
+      "prefix": "row",
+      "name": 1
+    },
+    {
+      "op": "addClass",
+      "id": 7,
+      "prefix": "c2",
+      "name": 1
+    },
+    {
+      "op": "appendChild",
+      "id": 4,
+      "child": 7
+    },
+    {
+      "op": "createElement",
+      "id": 8,
+      "tag": "empty",
+      "name": "view"
+    },
+    {
+      "op": "addClass",
+      "id": 8,
+      "prefix": "row",
+      "name": 1
+    },
+    {
+      "op": "addClass",
+      "id": 8,
+      "prefix": "c3",
+      "name": 1
+    },
+    {
+      "op": "appendChild",
+      "id": 4,
+      "child": 8
+    },
+    {
+      "op": "createElement",
+      "id": 9,
+      "tag": "empty",
+      "name": "view"
+    },
+    {
+      "op": "addClass",
+      "id": 9,
+      "prefix": "row",
+      "name": 1
+    },
+    {
+      "op": "addClass",
+      "id": 9,
+      "prefix": "c4",
+      "name": 1
+    },
+    {
+      "op": "appendChild",
+      "id": 4,
+      "child": 9
+    },
+    {
+      "op": "setAttribute",
+      "id": 4,
+      "name": "indicator-height",
+      "value": 40
+    },
+    {
+      "op": "setAttribute",
+      "id": 4,
+      "name": "value",
+      "value": 0
+    },
+    {
+      "op": "appendChild",
+      "id": 3,
+      "child": 4
+    },
+    {
+      "op": "createElement",
+      "id": 10,
+      "tag": "empty",
+      "name": "picker-view-column"
+    },
+    {
+      "op": "addClass",
+      "id": 10,
+      "prefix": "col",
+      "name": 1
+    },
+    {
+      "op": "createElement",
+      "id": 11,
+      "tag": "empty",
+      "name": "view"
+    },
+    {
+      "op": "addClass",
+      "id": 11,
+      "prefix": "row",
+      "name": 1
+    },
+    {
+      "op": "addClass",
+      "id": 11,
+      "prefix": "c0",
+      "name": 1
+    },
+    {
+      "op": "appendChild",
+      "id": 10,
+      "child": 11
+    },
+    {
+      "op": "createElement",
+      "id": 12,
+      "tag": "empty",
+      "name": "view"
+    },
+    {
+      "op": "addClass",
+      "id": 12,
+      "prefix": "row",
+      "name": 1
+    },
+    {
+      "op": "addClass",
+      "id": 12,
+      "prefix": "c1",
+      "name": 1
+    },
+    {
+      "op": "appendChild",
+      "id": 10,
+      "child": 12
+    },
+    {
+      "op": "createElement",
+      "id": 13,
+      "tag": "empty",
+      "name": "view"
+    },
+    {
+      "op": "addClass",
+      "id": 13,
+      "prefix": "row",
+      "name": 1
+    },
+    {
+      "op": "addClass",
+      "id": 13,
+      "prefix": "c2",
+      "name": 1
+    },
+    {
+      "op": "appendChild",
+      "id": 10,
+      "child": 13
+    },
+    {
+      "op": "createElement",
+      "id": 14,
+      "tag": "empty",
+      "name": "view"
+    },
+    {
+      "op": "addClass",
+      "id": 14,
+      "prefix": "row",
+      "name": 1
+    },
+    {
+      "op": "addClass",
+      "id": 14,
+      "prefix": "c3",
+      "name": 1
+    },
+    {
+      "op": "appendChild",
+      "id": 10,
+      "child": 14
+    },
+    {
+      "op": "createElement",
+      "id": 15,
+      "tag": "empty",
+      "name": "view"
+    },
+    {
+      "op": "addClass",
+      "id": 15,
+      "prefix": "row",
+      "name": 1
+    },
+    {
+      "op": "addClass",
+      "id": 15,
+      "prefix": "c4",
+      "name": 1
+    },
+    {
+      "op": "appendChild",
+      "id": 10,
+      "child": 15
+    },
+    {
+      "op": "setAttribute",
+      "id": 10,
+      "name": "indicator-height",
+      "value": 40
+    },
+    {
+      "op": "setAttribute",
+      "id": 10,
+      "name": "value",
+      "value": 2
+    },
+    {
+      "op": "appendChild",
+      "id": 3,
+      "child": 10
+    },
+    {
+      "op": "appendChild",
+      "id": 2,
+      "child": 3
+    },
+    {
+      "op": "createElement",
+      "id": 1,
+      "tag": "empty",
+      "name": "body"
+    },
+    {
+      "op": "appendChild",
+      "id": 1,
+      "child": 2
+    },
+    {
+      "op": "attach",
+      "root": 1
+    },
+    {
+      "op": "startRender"
+    }
+  ]
+}

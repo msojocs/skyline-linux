@@ -1,0 +1,12 @@
+{
+  "fixture": "appservice-share-element",
+  "snapshots": [
+    [
+      {"id":1,"parent":0,"tag":"empty","name":"body","rect":[0,0,320,240]},
+      {"id":2,"parent":1,"tag":"empty","name":"page","class":"page","rect":[0,0,320,240],"style":{"display":"flex-row","background":"#ffffffff"},"widgets":["box"]},
+      {"id":3,"parent":2,"tag":"empty","name":"share-element","class":"se","rect":[20,20,160,120],"widgets":["hero"]},
+      {"id":4,"parent":3,"tag":"empty","name":"view","class":"content","rect":[20,20,160,120],"style":{"background":"#ffff0000"},"widgets":["box"]},
+      {"id":5,"parent":2,"tag":"empty","name":"view","class":"side","rect":[200,20,80,80],"style":{"background":"#ff0000ff"},"widgets":["box"]}
+    ]
+  ]
+}

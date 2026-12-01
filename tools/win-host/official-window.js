@@ -7,6 +7,7 @@
 // inside the renderer), and creates the window on a shared-memory frame buffer.
 
 const fs = require('fs');
+const path = require('path');
 
 const LIFECYCLE_CALLBACKS = [
   'setNotifyBootstrapDoneCallback', 'setNotifyWindowReadyCallback',
@@ -17,7 +18,8 @@ const LIFECYCLE_CALLBACKS = [
 /**
  * Options: sharedPath, addonPath, bundle, windowId, width, height, dpr, key,
  * log(...args), onWindowReady(), httpRequest(request) (default: log only),
- * safeAreaInsets (call setSafeAreaEdgeInsets(0, 0, 0, 0) first).
+ * resourceRoot (serve loadResourceAsync requests from this directory; default:
+ * log only), safeAreaInsets (call setSafeAreaEdgeInsets(0, 0, 0, 0) first).
  * Returns { shell, shared, descriptor, created }.
  */
 function openOfficialWindow(options) {
@@ -40,8 +42,26 @@ function openOfficialWindow(options) {
     log('loadResource', String(file));
     try { return fs.readFileSync(file); } catch (_error) { return Buffer.alloc(0); }
   });
-  shell.setLoadResourceAsyncCallback((request) =>
-    log('loadResourceAsync', JSON.stringify(request).slice(0, 300)));
+  shell.setLoadResourceAsyncCallback((request) => {
+    log('loadResourceAsync', JSON.stringify(request).slice(0, 300));
+    if (!options.resourceRoot) return;
+    // `<image src>` and @font-face urls arrive verbatim; like the Linux
+    // runtime's SKYLINE_RESOURCE_ROOT, only relative paths without `..` are
+    // served.  Complete on a later task, never inside the engine's call.
+    const file = String(request && request.path || '');
+    let bytes = Buffer.alloc(0);
+    if (file && !/^[a-z][a-z0-9+.-]*:/i.test(file) && !path.isAbsolute(file) &&
+        !file.split(/[\\/]/).includes('..')) {
+      try { bytes = fs.readFileSync(path.join(options.resourceRoot, file)); } catch (_error) {}
+    }
+    setTimeout(() => {
+      try {
+        shell.notifyResourceLoad(request.request_id, bytes);
+      } catch (error) {
+        log('notifyResourceLoad error', String(error && error.message || error));
+      }
+    }, 0);
+  });
   shell.setHttpRequestCallback(options.httpRequest ||
     ((request) => log('httpRequest', JSON.stringify(request).slice(0, 300))));
   if (options.safeAreaInsets) {
