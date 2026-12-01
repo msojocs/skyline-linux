@@ -203,14 +203,30 @@ function installScroll(ctx) {
       case 4: {  // end
         const type = Number(event.kind) === 2 ? 'change'
           : (Number(event.kind) === 3 ? 'pickstart' : 'pickend');
-        if (element) element.attrs.value = String(value);
+        // Only the change carries the column index (start/end send 0).
+        if (element && type === 'change') element.attrs.value = String(value);
         const parent = mirrorAncestor(element, ['picker-view', 'pickerview']);
         const detail = { value: pickerValues(parent || element && element.parent) };
         if (type === 'change') detail.column = value;
         pickerEvents.push({
           type, nodeId: tag, value, reason: extra, detail,
         });
-        if (parent) dispatchMirrorEvent(parent, type, detail);
+        // The 3.16+ SDK column is a JS builtin: its callbacks re-emit the
+        // event to the picker-view (`onChangeEvent(index, reason)` only for
+        // touch, reason 0).  Older SDKs have no builtin, so the picker-view
+        // receives the event directly.
+        const callback = element && (type === 'change' ? element.changeEventCallback
+          : (type === 'pickstart' ? element.startEventCallback : element.endEventCallback));
+        if (typeof callback === 'function') {
+          try {
+            if (type === 'change') callback(value, extra);
+            else callback();
+          } catch (error) {
+            log.info(`picker ${type} callback failed: ${error && error.message}`);
+          }
+        } else if (parent) {
+          dispatchMirrorEvent(parent, type, detail);
+        }
         return;
       }
       case 5:   // input focus

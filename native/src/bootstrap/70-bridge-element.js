@@ -9,6 +9,23 @@ function installBridgeElement(ctx) {
     builderBuildChildCallbacks, builderDisposeChildCallbacks,
   } = state;
 
+  // Last positive `height` declaration of a picker indicator style, in logical
+  // px (rpx resolves against the 750-wide design width); null without one.
+  function indicatorHeight(style, windowId) {
+    let height = null;
+    for (const declaration of style.split(';')) {
+      const match = /^\s*height\s*:\s*([\d.]+)\s*(px|rpx)?\s*(!important)?\s*$/i.exec(declaration);
+      if (!match) continue;
+      let value = Number(match[1]);
+      if (match[2] && match[2].toLowerCase() === 'rpx') {
+        const size = api.windowSize(windowId);
+        value = value * (size && size.width > 0 ? size.width : 375) / 750;
+      }
+      if (Number.isFinite(value) && value > 0) height = value;
+    }
+    return height;
+  }
+
   class BridgeElement {
     constructor(tag, name, ops, windowId) {
       this.ops = ops || [];
@@ -295,6 +312,30 @@ function installBridgeElement(ctx) {
     // onChangeEvent callback in `attached`).  Stored for the native channels
     // that get wired up later.
     onChangeEvent(callback) { this.changeEventCallback = callback; }
+    // The builtin <picker-view-column> (3.16+ SDK) registers its pick
+    // start/end channels in `attached` and drives the native column through
+    // the setters below; the replay carries them as the `value`,
+    // `indicator-height` and `immediate-change` attributes the runtime reads.
+    onStartEvent(callback) { this.startEventCallback = callback; }
+    onEndEvent(callback) { this.endEventCallback = callback; }
+    setCurrent(index) {
+      const current = Math.max(0, Math.trunc(Number(index) || 0));
+      if ('value' in this.attrs && Number(this.attrs.value) === current) return;
+      this.setAttribute('value', current);
+    }
+    // `style` is "<picker-view indicator-style>; <column indicator-style>".
+    setIndicatorStyle(style) {
+      const height = indicatorHeight(String(style == null ? '' : style), this.windowId);
+      if (height === null) {
+        if ('indicator-height' in this.attrs) this.removeAttribute('indicator-height');
+      } else if (this.attrs['indicator-height'] !== height) {
+        this.setAttribute('indicator-height', height);
+      }
+    }
+    setImmediateChangeChanged(flag) {
+      if (this.attrs['immediate-change'] === !!flag) return;
+      this.setAttribute('immediate-change', !!flag);
+    }
     onScrollEvent(callback) {
       const isSwiper = this.name === 'swiper';
       const map = isSwiper ? swiperScrollEventCallbacks : scrollEventCallbacks;

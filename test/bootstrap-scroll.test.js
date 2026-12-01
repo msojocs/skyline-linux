@@ -649,6 +649,54 @@ test('bootstrap: builtin input keyboard registration surface is complete', () =>
   );
 });
 
+test('bootstrap: builtin picker-view-column surface drives the native column', () => {
+  // The 3.16+ SDK's <picker-view-column> calls onChangeEvent/onStartEvent/
+  // onEndEvent in `attached` and then setCurrent/setIndicatorStyle/
+  // setImmediateChangeChanged; a missing method aborts `attached`, so the
+  // column never receives its value or indicator height.
+  const { sandbox, widgetSink } = loadBootstrap();
+  const context = new sandbox.SkylineGlobal.PageContext(4, 4);
+  const pickerView = context.createElement('empty', 'picker-view');
+  const column = context.createElement('empty', 'picker-view-column');
+  pickerView.appendChild(column);
+  const events = [];
+  column.onChangeEvent((index, reason) => events.push(['change', index, reason]));
+  column.onStartEvent(() => events.push(['start']));
+  column.onEndEvent(() => events.push(['end']));
+
+  // The ops live in the sandbox realm; compare their JSON.
+  const attributeOps = () => JSON.parse(JSON.stringify(context.ops
+    .filter((op) => op.id === column.viewTag && /Attribute$/.test(op.op))
+    .map((op) => [op.op, op.name, op.value])));
+  column.setCurrent(2);
+  column.setCurrent(2);
+  column.setCurrent(-1);
+  // "<picker-view indicator-style>; <column indicator-style>": the last
+  // height wins; rpx resolves against the 750 design width (375 fallback).
+  column.setIndicatorStyle('height: 50px; ; height: 80rpx');
+  column.setImmediateChangeChanged(1);
+  column.setImmediateChangeChanged(true);
+  column.setIndicatorStyle('; ');
+  assert.deepEqual(attributeOps(), [
+    ['setAttribute', 'value', 2],
+    ['setAttribute', 'value', 0],
+    ['setAttribute', 'indicator-height', 40],
+    ['setAttribute', 'immediate-change', true],
+    ['removeAttribute', 'indicator-height', null],
+  ]);
+
+  // Native column events go to the builtin's callbacks; the change keeps the
+  // reason (0 = touch) the SDK filters on.
+  widgetSink.value({ nodeId: column.viewTag, kind: 3, value: 0, extra: 0, flag: 0 });
+  widgetSink.value({ nodeId: column.viewTag, kind: 2, value: 3, extra: 0, flag: 0 });
+  widgetSink.value({ nodeId: column.viewTag, kind: 4, value: 0, extra: 0, flag: 0 });
+  assert.deepEqual(events, [['start'], ['change', 3, 0], ['end']]);
+  assert.equal(column.attrs.value, '3');
+  // A later setCurrent to the scrolled index is not re-sent.
+  column.setCurrent(3);
+  assert.equal(attributeOps().length, 5);
+});
+
 test('bootstrap: worklet mappers drive applyAnimatedStyle updates', () => {
   // `applyAnimatedStyle(selector, worklet)` registers a mapper with
   // SkylineGlobal.workletModule.startMapper.  The native worklet module used to
