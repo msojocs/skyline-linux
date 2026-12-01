@@ -24,6 +24,14 @@
   视口外的 item；navigateTo / navigateBack 各约 400 ms 转场，Hero 沿路径飞行；
   目标页 28px 的 “Hero” 单行绘制；navigateBack 揭开的页面只重建一次，旧页的拆除
   批次不触发重建。复测中发现的两个问题记入 [roadmap.md](roadmap.md)。
+- 页面重建不再误删新 builder 的 item：重建时旧 builder 随滚动视图子树拆除，其 item
+  卸载回调带着与新 builder 相同的 `ptr`。app_compat 补丁
+  `builder-dispose.patch` 让 builder 自身已 deactivate 时不再上报 item dispose，
+  只保留滑出缓存区的 sliver GC。
+- Hero 飞行中 shuttle 随插值 rect 缩放：share-element 的子节点改为根 YGNode，
+  `YogaCalculateLayout` 对实时页面在 shuttle 尺寸下重新布局 share-element 子树并
+  写入布局缓冲（DOM 几何保持页面布局），落地后写回页面布局。固定尺寸内容保持尺寸，
+  百分比内容随 shuttle 伸缩。
 
 ## 2026-11-30
 

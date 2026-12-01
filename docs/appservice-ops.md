@@ -334,9 +334,11 @@ builder 自身不参与 YGNode 布局（sliver 由 Flutter 定位），`childCou
 index 的 item 时，运行时经 JSON 事件发 `builderBuildChild {nodeId, index}`，
 记入 `NodeBuilder::requested`（每个 index 只请求一次）；bootstrap 调用
 `BridgeElement.onBuildChild` 注册的回调，组件随后的批次创建 item 节点，
-`SyncBuilderItems` 在该批次中 mount 已到达的请求项。Flutter dispose 时发
-`builderDisposeChild`，index 记入 `disposed`，JS 删除节点的批次由 builder 吸收，
-不重建页面。录制夹具没有 JSON sink，事件为空操作。
+`SyncBuilderItems` 在该批次中 mount 已到达的请求项。item 滑出缓存区被 Flutter
+dispose 时发 `builderDisposeChild`，index 记入 `disposed`，JS 删除节点的批次由
+builder 吸收，不重建页面；builder 自身随页面重建或出栈拆除时不上报 item
+dispose（`app_compat/builder-dispose.patch`：重建后的新 builder 沿用同一个
+`ptr`）。录制夹具没有 JSON sink，事件为空操作。
 
 测试夹具 `appservice-listview.ops.json`（4×80px item + 滚轮滚动）与
 `appservice-gridview.ops.json`（2 列 aligned，红/绿/蓝/黄四格）；
@@ -410,7 +412,9 @@ paint 回调即可绘制。请求期间节点保留 `image_pending`，失败则�
   由 Dart 侧回调并记录。没有 `attachCustomRoute` 的路由使用 400 ms 默认转场
   （与基础库默认 route config、Dart `CustomPageRouteConfig` 一致），Dart 页面栈对
   appLaunch/reLaunch/switchTab/redirectTo 与首页不做动画，因此只有
-  navigateTo/navigateBack 有转场与 Hero 飞行。测试夹具 `appservice-route.ops.json` 先推入红色页 B、
+  navigateTo/navigateBack 有转场与 Hero 飞行。share-element 的子节点是根 YGNode：
+  飞行中它们经 `YogaCalculateLayout` 请求插值 rect 下的布局（`LayoutHeroShuttle`
+  重写其布局缓冲，DOM 几何保持页面布局），落地后写回页面布局。测试夹具 `appservice-route.ops.json` 先推入红色页 B、
   再 navigateBack 回到蓝色页 A；官方 bundle 的 SPA 录制
   （`--tap-text "Jump To PageB"`）得到真实的两页操作流。
 - **输入**：Dart 把指针序列经 `HandleTouchEvent`（`NativeTouchEvent` 批次）报告

@@ -41,14 +41,9 @@
       request 丢弃，每张图片请求两次。
 - [ ] 卡片转场 push 方向的 Hero 飞行只呈现约 2 帧（pop 方向约 12 帧），原因未
       确认，疑似目标页首次绘制图片时的解码停顿。
-- [ ] 页面重建后旧 builder 元素卸载时，`OnBuilderDisposeChild` 收到的 `ptr` 与新
-      builder 相同，于是移除新树已 mount 的 item 并向 JS 发 `builderDisposeChild`：
-      navigateBack 揭开页面后，JS 删除仍在显示的 item，下一次更新整页重建并重新
-      请求这些 item。需要区分新旧 builder 实例（`ptr` 同时是 viewport 锚点用的
-      `sliverPtr`，不能按实例更换）。
-- [ ] Hero 飞行中 shuttle 不随插值 rect 缩放：飞行时 shuttle 是根 `YGNodeRenderObject`，
-      `YogaCalculateLayout` 对实时页面是空实现，shuttle 保持页面里预计算的尺寸，
-      只有位置插值。
+- [ ] Hero shuttle 在飞行尺寸下重新布局时以 share-element 自身为包含块：包含块在
+      share-element 之外的绝对定位后代会与页面布局不同（固定尺寸与百分比内容不受
+      影响）。
 
 ### 评估项
 
