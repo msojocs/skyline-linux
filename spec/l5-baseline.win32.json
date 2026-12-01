@@ -8579,12 +8579,12 @@
         [620,460,[255,255,255,255]]
       ],
       "frame": "l5/win32/appservice-picker-view.png",
-      "note": "selected rows, indicator height and the wheel projection match; the official engine keeps the 50px CSS row height inside the 40px indicator slots while Linux lays every row out at the slot height, so off-center rows are shorter on Linux (~3.8%)",
+      "note": "rows keep their CSS height and overflow the indicator slots like the official engine; residual is the antialiased indicator band edges (~0.4%)",
       "compare": true,
       "samplesInformational": true,
-      "maxDelta": 114,
-      "mismatchRatio": 0.038112,
-      "maxMismatchRatio": 0.043112
+      "maxDelta": 31,
+      "mismatchRatio": 0.004259,
+      "maxMismatchRatio": 0.009259
     },
     "appservice-input-placeholder": {
       "sha256": "7664bb7bda8a94f3f9d346d1cda6e41a841034242dead693b423cb66e87fd182",

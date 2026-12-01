@@ -109,9 +109,23 @@ class PageDomObserver : public DomOpObserver {
     if (name == "src" && changed) CancelPendingImage(node);
     UpdateWidgetAttribute(node, name, value);
     if (IsImageName(node->name) && name == "src") g_page->force_rebuild = true;
+    if (changed) RebuildForIndicatorHeight(node, name);
   }
   void AttributeRemoved(DomNode* node, const std::string& name) override {
     if (IsSemanticsAttribute(name)) UpdateNodeSemantics(node);
+    RebuildForIndicatorHeight(node, name);
+  }
+
+ private:
+  // The column's rows are laid out against the indicator height when the
+  // column is built (setIndicatorStyle after `attached`), so a later change
+  // rebuilds it rather than only resizing the wheel's slots.
+  static void RebuildForIndicatorHeight(DomNode* node,
+                                        const std::string& name) {
+    if (name == "indicator-height" && IsPickerViewColumnNode(node) &&
+        HandlesOf(node).picker_column_p != nullptr) {
+      g_page->force_rebuild = true;
+    }
   }
   void NodeReleasing(DomNode* node) override { CancelPendingImage(node); }
 };

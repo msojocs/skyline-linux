@@ -244,6 +244,63 @@ test('appservice ops: picker-view-column events and programmatic value', {
   }
 });
 
+test('appservice ops: picker-view-column indicator height default and update', {
+  skip: opsSkip,
+  timeout: 60000,
+}, () => {
+  // 50px rows: the selected (red) row is painted opaque only inside the
+  // indicator band, so its opaque run is the band height.  Without an
+  // indicator the column falls back to 34px; a later `indicator-height`
+  // (setIndicatorStyle after `attached`) rebuilds the column at 50px.
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'skyline-picker-'));
+  const redRun = pixels => {
+    let rows = 0;
+    for (let y = 0; y < 240; y += 1) {
+      const [r, g, b] = pixelAt(pixels, 60, y);
+      if (r > 200 && g < 80 && b < 80) rows += 1;
+    }
+    return rows;
+  };
+  const render = updates => {
+    const ops = path.join(dir, 'picker.ops.json');
+    fs.writeFileSync(ops, JSON.stringify({
+      ops: [
+        { op: 'createElement', id: 2, tag: 'empty', name: 'page' },
+        { op: 'setStyle', id: 2,
+          value: 'width:320px;height:240px;background:#FFFFFF;' },
+        { op: 'createElement', id: 4, tag: 'empty', name: 'picker-view-column' },
+        { op: 'setStyle', id: 4,
+          value: 'position:absolute;left:10px;top:10px;width:100px;height:150px;' },
+        { op: 'setAttributes', id: 4, attrs: { value: 0 } },
+        ...['#FF0000', '#00FF00', '#0000FF'].flatMap((color, index) => [
+          { op: 'createElement', id: 5 + index, tag: 'empty', name: 'view' },
+          { op: 'setStyle', id: 5 + index,
+            value: `width:100px;height:50px;background:${color};` },
+          { op: 'appendChild', id: 4, child: 5 + index },
+        ]),
+        { op: 'appendChild', id: 2, child: 4 },
+        { op: 'createElement', id: 1, tag: 'empty', name: 'body' },
+        { op: 'appendChild', id: 1, child: 2 },
+        { op: 'attach', root: 1 },
+        { op: 'startRender' },
+      ],
+      updates,
+    }));
+    const { result, logs, pixels } = runOps(ops, { timeoutMs: 2000, frames: 0 });
+    assert.equal(result.status, 0, `skyline_host failed (status ${result.status}):\n${logs}`);
+    assert.ok(pixels, 'no frame was captured');
+    return redRun(pixels);
+  };
+  try {
+    assert.equal(render([]), 34);
+    assert.equal(render([{ afterMs: 600, ops: [
+      { op: 'setAttributes', id: 4, attrs: { 'indicator-height': 50 } },
+    ] }]), 50);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test('appservice ops: programmatic input focus and blur', {
   skip: opsSkip,
   timeout: 60000,

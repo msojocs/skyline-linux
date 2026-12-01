@@ -115,10 +115,8 @@ const KNOWN_DIVERGENCES = {
     compare: false,
   },
   'appservice-picker-view': {
-    note: 'selected rows, indicator height and the wheel projection match; the ' +
-      'official engine keeps the 50px CSS row height inside the 40px indicator ' +
-      'slots while Linux lays every row out at the slot height, so off-center ' +
-      'rows are shorter on Linux (~3.8%)',
+    note: 'rows keep their CSS height and overflow the indicator slots like the ' +
+      'official engine; residual is the antialiased indicator band edges (~0.4%)',
     compare: true,
     headroom: 0.005,
     samplesInformational: true,

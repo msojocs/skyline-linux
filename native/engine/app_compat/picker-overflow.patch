@@ -1,0 +1,33 @@
+Linux compat for package:skyline widgets/picker_view_column.dart.
+
+The official column lays every row out as a root YGNode at its declared CSS
+height: a row taller than the indicator keeps its height, sits at the top of
+its itemExtent slot and overflows into the next one.  ListWheelViewport gives
+each child tight itemExtent constraints, so the oversized YGNode leaves the
+proxies above it (IndexedSemantics, the tap GestureDetector) failing their
+constraint assertions in debug builds, which stops the column painting.  Wrap
+each row in a slot-sized, top-aligned OverflowBox; release builds paint the
+same frame either way.
+
+--- a/packages/skyline/lib/widgets/picker_view_column.dart
++++ b/packages/skyline/lib/widgets/picker_view_column.dart
+@@ -316,7 +316,18 @@
+           itemExtent: widget.indicatorHeight,
+           scrollController: widget._controller,
+           onSelectedItemChanged: (int idx) {},
+-          children: widget.children,
++          // Linux compat: a row keeps its CSS height and overflows its
++          // itemExtent slot downwards; the slot-sized box keeps the wheel's
++          // tight constraints satisfied in debug builds.
++          children: <Widget>[
++            for (final Widget child in widget.children)
++              OverflowBox(
++                alignment: Alignment.topCenter,
++                minHeight: 0,
++                maxHeight: double.infinity,
++                child: child,
++              ),
++          ],
+           selectionOverlay: Container(
+             decoration: BoxDecoration(
+               border: createSkylineBorder(

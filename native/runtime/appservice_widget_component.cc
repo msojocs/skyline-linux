@@ -225,19 +225,22 @@ WidgetContent BuildPickerColumnContent(DomNode* node,
                               ? PageCallbacks().new_picker_view_column
                               : nullptr;
   if (newPickerColumn == nullptr) return StandaloneContent(Dart_Null());
-  const double indicator_height = node->attrs.Number("indicator-height", 50.0);
+  // The official column falls back to a 34px indicator (the picker-view's
+  // default `indicator-style`) when none is set.
+  const double indicator_height = node->attrs.Number("indicator-height", 34.0);
   std::vector<Dart_Handle> item_widgets;
   item_widgets.reserve(node->children.size());
   for (DomNode* child : node->children) {
     if (child == nullptr || child->released || child->style.display_none) {
       continue;
     }
-    // ListWheel positions items at `itemExtent` steps; lay each item out at
-    // the origin with the indicator height as its slot.
+    // ListWheel positions items at `itemExtent` steps and lays each one out as
+    // a root YGNode within the indicator height: an auto or percentage height
+    // resolves against the slot, a declared height is kept and overflows it
+    // (the item is top-aligned in its slot, like the official engine).
     MeasureNode(child, node->measured_w, true,
                 static_cast<float>(indicator_height), true);
-    Dart_Handle widget =
-        BuildAtOrigin(child, static_cast<float>(indicator_height), cb);
+    Dart_Handle widget = BuildAtOrigin(child, child->measured_h, cb);
     if (widget != nullptr && !Dart_IsError(widget)) {
       item_widgets.push_back(widget);
     }

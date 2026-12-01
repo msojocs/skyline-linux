@@ -21,8 +21,6 @@ const golden = require('../../tools/layout-golden');
 const MATERIALIZED = new Map([
   ['appservice-builder-update',
     'the list builder\'s extent follows the items the engine materialized and synced'],
-  ['appservice-picker-view',
-    'building the picker column re-lays its rows out at the indicator height'],
   ['appservice-swiper',
     'the swiper widget applies the `current` change itself; the page is not laid out again'],
   ['appservice-transition',
