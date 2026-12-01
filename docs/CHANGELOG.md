@@ -39,6 +39,7 @@
     与网格完整；
   - 滚动时滑出缓存区的 item 仍正常回收；
   - 卡片转场的 shuttle 内容在飞行帧中布局正确。
+- 重构分支 `refactor/stabilize` 快进合入 master 并推送，master 的 CI 通过。
 
 ## 2026-11-30
 

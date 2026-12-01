@@ -3,7 +3,7 @@
 `docs/phase-3-tasks.md` 冻结之后，未完成的工作在这里跟踪。完成的条目移入
 [CHANGELOG.md](CHANGELOG.md) 并从本文删除。逐夹具的像素结果与候选缺口以
 [conformance-gaps.md](conformance-gaps.md) 为准（`npm run gaps:update` 生成），这里
-只列需要立项的工作。重构的剩余任务与合入前事项见
+只列需要立项的工作。重构的任务记录见
 [refactoring-plan.md](refactoring-plan.md)。
 
 ## 一致性
