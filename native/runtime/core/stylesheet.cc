@@ -438,6 +438,64 @@ void ParseStyleSheet(DomDocument& doc, const std::string& css,
   }
 }
 
+namespace {
+
+// Builtin component rules of the wxlib base stylesheet (`WASkylineStyle`),
+// which styles the components' shadow trees but is not served by the DevTools
+// host.  Transcribed from base library 3.16.2 (see `npm run wxlib:style`):
+// `flex-flow` is spelled as longhands, the column's `line-height:100%` is
+// left out (no percentage line-height) and the wrapper rule uses `>` so a
+// user `.wrapper` inside a column is not matched (the picker-view template is
+// `<view class="wrapper"><slot/></view>`).
+constexpr char kBuiltinBaseSheet[] =
+    "picker-view{text-align:center}"
+    "picker-view,picker-view>.wrapper{display:flex;height:100%;width:100%}"
+    "picker-view>.wrapper{align-items:center;flex-direction:row;"
+    "flex-wrap:wrap;justify-content:center;position:relative}"
+    "picker-view.__wx_builtin_component_hidden__{display:none}"
+    "picker-view-column{flex:1;height:100%}";
+
+const std::vector<CssRule>& BuiltinBaseRules() {
+  static const std::vector<CssRule> rules = [] {
+    DomDocument base;
+    ParseStyleSheet(base, kBuiltinBaseSheet, MediaEnvironment());
+    return base.rules;
+  }();
+  return rules;
+}
+
+// Applies the declarations of the `rules` that match `node`, lowest
+// specificity first and source order within a specificity.
+void ApplyMatchingRules(const std::vector<CssRule>& rules,
+                        const DomNode* node, AppStyle* style,
+                        const MediaEnvironment& media) {
+  struct Match {
+    int specificity;
+    int order;
+    const CssRule* rule;
+  };
+  std::vector<Match> matches;
+  for (const CssRule& rule : rules) {
+    const Selector* selector = rule.parsed_selector.get();
+    if (selector == nullptr) continue;
+    if (SelectorMatches(*selector, node, rule.style_scope, rule.context_id)) {
+      matches.push_back(Match{rule.specificity, rule.order, &rule});
+    }
+  }
+  std::sort(matches.begin(), matches.end(),
+            [](const Match& a, const Match& b) {
+              if (a.specificity != b.specificity) {
+                return a.specificity < b.specificity;
+              }
+              return a.order < b.order;
+            });
+  for (const Match& match : matches) {
+    ApplyDeclarations(style, match.rule->declarations, media);
+  }
+}
+
+}  // namespace
+
 void ResolveStyles(const DomDocument& doc, DomNode* node,
                    const AppStyle* parent, const MediaEnvironment& media,
                    const std::unordered_map<uint32_t, AppStyle>* overrides) {
@@ -461,31 +519,10 @@ void ResolveStyles(const DomDocument& doc, DomNode* node,
     style.text_overflow = parent->text_overflow;
   }
 
-  {
-    struct Match {
-      int specificity;
-      int order;
-      const CssRule* rule;
-    };
-    std::vector<Match> matches;
-    for (const CssRule& rule : doc.rules) {
-      const Selector* selector = rule.parsed_selector.get();
-      if (selector == nullptr) continue;
-      if (SelectorMatches(*selector, node, rule.style_scope, rule.context_id)) {
-        matches.push_back(Match{rule.specificity, rule.order, &rule});
-      }
-    }
-    std::sort(matches.begin(), matches.end(),
-              [](const Match& a, const Match& b) {
-                if (a.specificity != b.specificity) {
-                  return a.specificity < b.specificity;
-                }
-                return a.order < b.order;
-              });
-    for (const Match& match : matches) {
-      ApplyDeclarations(&style, match.rule->declarations, media);
-    }
-  }
+  // The base rules cascade like a user-agent origin: every page rule wins over
+  // them regardless of specificity.
+  ApplyMatchingRules(BuiltinBaseRules(), node, &style, media);
+  ApplyMatchingRules(doc.rules, node, &style, media);
   if (!node->inline_style.empty()) {
     ApplyDeclarations(&style, ParseDeclarations(node->inline_style), media);
   }

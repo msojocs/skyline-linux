@@ -317,6 +317,32 @@ TEST_SUITE("cascade") {
     CHECK(plain->style.box_sizing == 1);
     CHECK(declared->style.box_sizing == 0);
   }
+
+  TEST_CASE("builtin base rules lose to every page rule") {
+    Page page;
+    page.Sheet(".col { height: 50px } view { flex-direction: column }");
+    DomNode* picker = page.Add("picker-view");
+    DomNode* wrapper = page.View("", picker);
+    Page::AddClass(wrapper, "wrapper", 7);
+    DomNode* styled = page.Add("picker-view-column", "", wrapper);
+    Page::AddClass(styled, "col");
+    DomNode* plain = page.Add("picker-view-column", "", wrapper);
+    DomNode* row = page.View("", plain);
+    Page::AddClass(row, "wrapper");
+    page.Resolve();
+    CHECK(picker->style.text_align == 2);
+    CHECK(row->style.text_align == 2);
+    // `view` is less specific than the base `picker-view>.wrapper`.
+    CHECK_FALSE(wrapper->style.row);
+    CHECK(wrapper->style.wrap);
+    CHECK(wrapper->style.height_percent == 1.0f);
+    CHECK(styled->style.height == 50.0f);
+    CHECK(styled->style.height_percent < 0.0f);
+    CHECK(plain->style.height_percent == 1.0f);
+    CHECK(plain->style.flex == 1.0f);
+    // Only the template's own wrapper is a flex row.
+    CHECK_FALSE(row->style.wrap);
+  }
 }
 
 TEST_SUITE("stylesheet at-rules") {

@@ -213,6 +213,22 @@ TEST_SUITE("flex") {
     page.Layout();
     CHECK_BOX(wide, 0, 0, 200, 10);
   }
+
+  TEST_CASE("picker-view columns share the row (builtin base rules)") {
+    Page page;
+    DomNode* picker = page.Add("picker-view", "height: 200px");
+    DomNode* wrapper = page.View("", picker);
+    Page::AddClass(wrapper, "wrapper", 3);
+    DomNode* years = page.Add("picker-view-column", "", wrapper);
+    DomNode* months = page.Add("picker-view-column", "", wrapper);
+    for (int i = 0; i < 5; i++) page.View("height: 50px", years);
+    for (int i = 0; i < 3; i++) page.View("height: 50px", months);
+    page.Layout();
+    CHECK_BOX(picker, 0, 0, 320, 200);
+    CHECK_BOX(wrapper, 0, 0, 320, 200);
+    CHECK_BOX(years, 0, 0, 160, 200);
+    CHECK_BOX(months, 160, 0, 160, 200);
+  }
 }
 
 TEST_SUITE("positioning") {
