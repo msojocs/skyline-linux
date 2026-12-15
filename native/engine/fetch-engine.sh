@@ -46,7 +46,7 @@ check_state() {
   fi
   for path in \
     "engine/src/flutter/third_party/gn/gn" \
-    "engine/src/flutter/buildtools/linux-x64/clang/bin/clang++" \
+    "engine/src/flutter/buildtools/$ENGINE_PLATFORM/clang/bin/clang++" \
     "engine/src/flutter/third_party/dart" \
     "engine/src/flutter/third_party/icu"; do
     if [ -e "$ENGINE_CHECKOUT/$path" ]; then

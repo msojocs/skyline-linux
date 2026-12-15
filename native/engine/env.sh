@@ -14,7 +14,16 @@ ENGINE_CHECKOUT=${SKYLINE_ENGINE_CHECKOUT:-"$ENGINE_DIR/checkout"}
 ENGINE_DEPOT_TOOLS=${SKYLINE_DEPOT_TOOLS:-"$ENGINE_DIR/depot_tools"}
 ENGINE_TOOLCHAIN=${SKYLINE_ENGINE_TOOLCHAIN:-"$ENGINE_DIR/toolchain"}
 ENGINE_DOWNLOADS="$ENGINE_TOOLCHAIN/downloads"
-ENGINE_STAGE=${SKYLINE_ENGINE_STAGE:-"$ENGINE_DIR/out/linux-x64-debug"}
+# Host architecture tag shared with tools/lib/arch.js: x64 (x86_64) or arm64
+# (aarch64).  Stage directories and release archives are named linux-<arch>.
+case "$(uname -s):$(uname -m)" in
+  Linux:x86_64|Linux:amd64) ENGINE_ARCH=x64 ;;
+  Linux:aarch64|Linux:arm64) ENGINE_ARCH=arm64 ;;
+  *) ENGINE_ARCH=$(uname -m) ;;
+esac
+ENGINE_PLATFORM="linux-$ENGINE_ARCH"
+ENGINE_STAGE=${SKYLINE_ENGINE_STAGE:-"$ENGINE_DIR/out/$ENGINE_PLATFORM-debug"}
+ENGINE_RELEASE_STAGE="$ENGINE_DIR/out/$ENGINE_PLATFORM-release"
 # GN's SRC_ROOT is engine/src, so build outputs land in engine/src/out/... even
 # though tools/gn lives under engine/src/flutter/tools.
 ENGINE_BUILD_DIR="$ENGINE_CHECKOUT/engine/src/out/host_debug_unopt"

@@ -69,8 +69,15 @@ set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
 # N-API module links it and hosts windows in-process; otherwise it falls back
 # to StubWindowBackend so contract tests still build on a source-only machine.
 # ---------------------------------------------------------------------------
+if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|AMD64|amd64)$")
+  set(SKYLINE_ENGINE_ARCH "x64")
+elseif(CMAKE_SYSTEM_PROCESSOR MATCHES "^(aarch64|arm64|ARM64)$")
+  set(SKYLINE_ENGINE_ARCH "arm64")
+else()
+  set(SKYLINE_ENGINE_ARCH "${CMAKE_SYSTEM_PROCESSOR}")
+endif()
 set(SKYLINE_ENGINE_ROOT
-  "${CMAKE_CURRENT_SOURCE_DIR}/engine/out/linux-x64-debug"
+  "${CMAKE_CURRENT_SOURCE_DIR}/engine/out/linux-${SKYLINE_ENGINE_ARCH}-debug"
   CACHE PATH "Staged libflutter_engine.so + flutter_embedder.h")
 set(SKYLINE_ENGINE_LIB "${SKYLINE_ENGINE_ROOT}/libflutter_engine.so")
 set(SKYLINE_ENGINE_HEADER "${SKYLINE_ENGINE_ROOT}/flutter_embedder.h")
@@ -310,7 +317,7 @@ set_target_properties(skyline_layout_cli skyline_core_tests PROPERTIES
 # Headless Flutter engine host (phase 2).
 #
 # The engine is produced by native/engine/build-engine.sh into
-# native/engine/out/linux-x64-debug/.  When it is absent we still define the
+# native/engine/out/linux-<arch>-debug/.  When it is absent we still define the
 # target (as a stub returning exit 77) so CMake's generated build is stable and
 # `npm run native:build` keeps working without the multi-GiB checkout.
 # ---------------------------------------------------------------------------

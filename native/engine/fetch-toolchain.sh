@@ -42,15 +42,18 @@ sha256_file() {
 manifest_tsv() {
   node -e '
     const fs = require("fs");
+    const arch = process.argv[2];
     const m = JSON.parse(fs.readFileSync(process.argv[1], "utf8"));
     for (const a of m.artifacts) {
+      const artifactArch = a.arch || "any";
+      if (artifactArch !== "any" && artifactArch !== arch) continue;
       const url = a.url.replace("{{base}}", m.baseUrl);
       process.stdout.write([
         a.name, url, a.sha256, String(a.size), a.file, a.extractTo,
         a.required ? "1" : "0", (a.provides || []).join(","),
       ].join("\t") + "\n");
     }
-  ' "$ENGINE_DIR/ARTIFACTS.json"
+  ' "$ENGINE_DIR/ARTIFACTS.json" "$ENGINE_ARCH"
 }
 
 missing=0

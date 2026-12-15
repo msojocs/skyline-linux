@@ -5,6 +5,7 @@
   "artifacts": [
     {
       "name": "dart-sdk",
+      "arch": "x64",
       "url": "{{base}}/dart-sdk-linux-x64.zip",
       "sha256": "e3d939f19fc9ea1df30c3a4f56f51a2ede165cf29a92eb74512d97119274c5e8",
       "size": 217651689,
@@ -14,7 +15,19 @@
       "provides": ["dart-sdk/bin/dartaotruntime", "dart-sdk/bin/dart"]
     },
     {
+      "name": "dart-sdk",
+      "arch": "arm64",
+      "url": "{{base}}/dart-sdk-linux-arm64.zip",
+      "sha256": "385efe2b9fc9e5603c366e4789c7072672fdd8f950b4168306f4ea00fc1ae81f",
+      "size": 216395903,
+      "file": "dart-sdk-linux-arm64.zip",
+      "extractTo": ".",
+      "required": true,
+      "provides": ["dart-sdk/bin/dartaotruntime", "dart-sdk/bin/dart"]
+    },
+    {
       "name": "flutter-patched-sdk",
+      "arch": "any",
       "url": "{{base}}/flutter_patched_sdk.zip",
       "sha256": "5399be8ac526690839ae5bbbcd8244e54138e9b497048776c71647520c1b910a",
       "size": 3879929,
@@ -25,6 +38,7 @@
     },
     {
       "name": "linux-x64-artifacts",
+      "arch": "x64",
       "url": "{{base}}/linux-x64/artifacts.zip",
       "sha256": "f68619d100b6e8386f7acb7b1ee3bd1d8d72b10b8ef2fa0b0530ab0d552c4889",
       "size": 27841644,
@@ -38,11 +52,39 @@
       ]
     },
     {
+      "name": "linux-arm64-artifacts",
+      "arch": "arm64",
+      "url": "{{base}}/linux-arm64/artifacts.zip",
+      "sha256": "f8b17f40100d6392444f50ca975549aa7fda8bb0a3f17bcbf80d2e348e66008f",
+      "size": 32619582,
+      "file": "linux-arm64-artifacts.zip",
+      "extractTo": "engine-artifacts",
+      "required": true,
+      "provides": [
+        "engine-artifacts/icudtl.dat",
+        "engine-artifacts/gen_snapshot",
+        "engine-artifacts/frontend_server_aot.dart.snapshot"
+      ]
+    },
+    {
       "name": "linux-x64-gtk-debug",
+      "arch": "x64",
       "url": "{{base}}/linux-x64-debug/linux-x64-flutter-gtk.zip",
       "sha256": "ea091b456670c5af1abd525a1c8428fa48d542e1b543d5116b33695aa11a102d",
       "size": 35823716,
       "file": "linux-x64-flutter-gtk-debug.zip",
+      "extractTo": "gtk-debug",
+      "required": false,
+      "note": "Reference only: libflutter_linux_gtk.so hides the embedder API, so it cannot be used as the headless host.",
+      "provides": ["gtk-debug/gen_snapshot"]
+    },
+    {
+      "name": "linux-arm64-gtk-debug",
+      "arch": "arm64",
+      "url": "{{base}}/linux-arm64-debug/linux-arm64-flutter-gtk.zip",
+      "sha256": "f90a273e9455863180d4b6662c5c56d902540214ac3493eb1ba6e032dec99f3d",
+      "size": 36121294,
+      "file": "linux-arm64-flutter-gtk-debug.zip",
       "extractTo": "gtk-debug",
       "required": false,
       "note": "Reference only: libflutter_linux_gtk.so hides the embedder API, so it cannot be used as the headless host.",

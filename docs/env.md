@@ -82,7 +82,7 @@ Dart 侧：package:sample（native/engine/app_compat 补丁）
 | `SKYLINE_ENGINE_CHECKOUT` | path | `native/engine/checkout` | scripts | Flutter 引擎 checkout 目录。 |
 | `SKYLINE_DEPOT_TOOLS` | path | `native/engine/depot_tools` | scripts | depot_tools 目录。 |
 | `SKYLINE_ENGINE_TOOLCHAIN` | path | `native/engine/toolchain` | scripts | 下载的 Flutter/Dart 工具链目录。 |
-| `SKYLINE_ENGINE_STAGE` | path | `native/engine/out/linux-x64-debug` | scripts, tools | 引擎产物目录（libflutter_engine.so、flutter_embedder.h、patched_sdk）。 |
+| `SKYLINE_ENGINE_STAGE` | path | `native/engine/out/linux-<arch>-debug` | scripts, tools | 引擎产物目录（libflutter_engine.so、flutter_embedder.h、patched_sdk）；<arch> 为主机架构 x64 或 arm64。 |
 | `SKYLINE_ENGINE_WORK` | path | `native/engine/work` | scripts, tools | 从官方 kernel 恢复出的源码与 Skyline 应用的工作目录。 |
 | `SKYLINE_PATCHED_SDK` | path | `$SKYLINE_ENGINE_STAGE/patched_sdk` | scripts, tools | 打过 dart:ui 兼容补丁的 Flutter SDK。 |
 | `SKYLINE_APP_DIR` | path | `apps/empty-page` | scripts | build-empty-page.sh / build-aot.sh 构建的 Flutter 应用目录（相对仓库根或绝对路径）。 |

@@ -83,8 +83,8 @@ while [ $# -gt 0 ]; do
   shift
 done
 case "$runtime_mode" in
-  debug) ENGINE_STAGE="$ENGINE_DIR/out/linux-x64-debug" ;;
-  release) ENGINE_STAGE="$ENGINE_DIR/out/linux-x64-release" ;;
+  debug) ENGINE_STAGE="$ENGINE_DIR/out/$ENGINE_PLATFORM-debug" ;;
+  release) ENGINE_STAGE="$ENGINE_RELEASE_STAGE" ;;
   *) die "unsupported runtime mode: $runtime_mode" ;;
 esac
 export SKYLINE_ENGINE_STAGE="$ENGINE_STAGE"

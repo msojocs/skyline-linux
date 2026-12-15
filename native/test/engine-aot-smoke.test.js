@@ -4,7 +4,7 @@
 // (`FlutterEngineCreateAOTData`) instead of a JIT kernel blob.
 //
 // Prerequisites (documented in native/engine/README.md):
-//   npm run engine:build -- --runtime-mode release   # native/engine/out/linux-x64-release
+//   npm run engine:build -- --runtime-mode release   # native/engine/out/linux-<arch>-release
 //   npm run app:aot                                  # apps/empty-page/build/libapp.so
 //   npm run native:build:release
 //

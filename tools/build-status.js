@@ -28,6 +28,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 const { entryFile, readManifest } = require('./lib/runtime-manifest');
+const { engineStageDir } = require('./lib/arch');
 
 const repoRoot = path.resolve(__dirname, '..');
 const engineDir = path.join(repoRoot, 'native', 'engine');
@@ -40,7 +41,7 @@ const STAMP = 'skyline-build.json';
 const ADDON_STAMP = 'skyline-build.addon.json';
 
 function engineStage(mode) {
-  return path.join(engineDir, 'out', `linux-x64-${mode}`);
+  return engineStageDir(engineDir, mode);
 }
 
 // CMake trees whose skyline.node devtools:stage deploys, per engine mode.

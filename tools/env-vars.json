@@ -190,9 +190,9 @@
     {
       "name": "SKYLINE_ENGINE_STAGE",
       "type": "path",
-      "default": "native/engine/out/linux-x64-debug",
+      "default": "native/engine/out/linux-<arch>-debug",
       "components": ["scripts", "tools"],
-      "description": "引擎产物目录（libflutter_engine.so、flutter_embedder.h、patched_sdk）。"
+      "description": "引擎产物目录（libflutter_engine.so、flutter_embedder.h、patched_sdk）；<arch> 为主机架构 x64 或 arm64。"
     },
     {
       "name": "SKYLINE_ENGINE_WORK",
