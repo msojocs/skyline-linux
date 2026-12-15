@@ -231,8 +231,8 @@ u32 frame_id | u32 frame_size | RGBA 像素
 
 | 产物 | 说明 |
 | --- | --- |
-| debug 引擎 `out/linux-x64-debug` | `--unoptimized --runtime-mode=debug`，JIT kernel，含 `[demo]` 演示页；软件光栅化约 25fps |
-| release 引擎 `out/linux-x64-release` | `--runtime-mode=release`，配 AOT `libapp.so`；约 60fps，DevTools 默认部署它 |
+| debug 引擎 `out/linux-<arch>-debug` | `--unoptimized --runtime-mode=debug`，JIT kernel，含 `[demo]` 演示页；软件光栅化约 25fps |
+| release 引擎 `out/linux-<arch>-release` | `--runtime-mode=release`，配 AOT `libapp.so`；约 60fps，DevTools 默认部署它 |
 | `native/build/` | `npm run native:build`，链接 `SKYLINE_ENGINE_ROOT`（默认 debug 引擎） |
 | `native/build-release/` | `npm run native:build:release`，链接 release 引擎 |
 | `native/build-asan/` | `npm run native:build:asan`，ASan + UBSan 插桩 CMake 目标（引擎不插桩），供 `npm run test:asan` |

@@ -55,7 +55,8 @@ Historical record of the first engine build; later progress is in
 - checkout `ddf47dd3ff96dbde6d9c614db0d7f019d7c7a2b7`, clang 18 / gn 2221 from the
   synced buildtools;
 - `out/host_debug_unopt/libflutter_engine.so` (357 MB, unstripped) staged to
-  `out/linux-x64-debug/` together with `flutter_embedder.h` and `icudtl.dat`;
+  `out/linux-x64-debug/` together with `flutter_embedder.h` and `icudtl.dat`
+  (host binaries are staged under `out/linux-<arch>-debug/`, `x64` or `arm64`);
 - `npm run test:engine` passes: one 128×96 physical frame, `frameSize=49152`,
   first pixel `[255,0,0,255]`, `vsyncCount=1`, `presentCount=1`,
   shared-memory `dataSize=196616` (8 + 4 × frame).
@@ -75,12 +76,12 @@ The debug engine only executes JIT `kernel_blob.bin`.  For release, compile an
 AOT ELF snapshot and build the release engine:
 
 ```bash
-npm run engine:build -- --runtime-mode release   # out/linux-x64-release
+npm run engine:build -- --runtime-mode release   # out/linux-<arch>-release
 npm run app:aot                                  # apps/empty-page/build/libapp.so
 
 # Build a host against the release stage (separate build dir).
 cmake -S native -B native/build-release \
-  -DSKYLINE_ENGINE_ROOT="$PWD/native/engine/out/linux-x64-release"
+  -DSKYLINE_ENGINE_ROOT="$PWD/native/engine/out/linux-<arch>-release"
 cmake --build native/build-release --target skyline_host skyline_node
 
 npm run test:engine:aot
@@ -227,16 +228,18 @@ refuse stale artifacts.  `SKYLINE_ALLOW_STALE_BUILD=1` (tests),
 | `checkout/` | flutter/flutter monorepo checkout | **no** |
 | `depot_tools/` | depot_tools checkout | **no** |
 | `toolchain/` | downloaded SDKs, header, `icudtl.dat`, `gen_snapshot` | **no** |
-| `out/linux-x64-debug/` | debug engine, header, `icudtl.dat`, `patched_sdk/`, build stamp | **no** |
-| `out/linux-x64-release/` | release engine, header, `icudtl.dat`, build stamp | **no** |
+| `out/linux-<arch>-debug/` | debug engine, header, `icudtl.dat`, `patched_sdk/`, build stamp | **no** |
+| `out/linux-<arch>-release/` | release engine, header, `icudtl.dat`, build stamp | **no** |
 | `work/skyline-app/` | reconstructed official sources + recompiled kernel | **no** |
 
 `build-engine.sh` builds two variants.  The default debug build
-(`out/host_debug_unopt`, staged to `out/linux-x64-debug/`) executes the JIT
+(`out/host_debug_unopt`, staged to `out/linux-<arch>-debug/`) executes the JIT
 `kernel_blob.bin` and includes the `[demo]` runtime pages; the tests use it.
-`--runtime-mode release` (`out/host_release`, staged to `out/linux-x64-release/`)
+`--runtime-mode release` (`out/host_release`, staged to `out/linux-<arch>-release/`)
 runs an AOT `libapp.so` built by the matching `out/host_release/gen_snapshot`;
-DevTools staging and CI use it.
+DevTools staging and CI use it.  `<arch>` is the host architecture (`x64` or
+`arm64`), shared by `native/engine/env.sh` and `tools/lib/arch.js`; the toolchain
+artifacts in `ARTIFACTS.json` are selected per architecture.
 
 ## Why not the prebuilt Linux engine?
 
@@ -278,7 +281,7 @@ without either step.
 ## Host contract
 
 `native/host` builds `native/build/skyline_host` when `libflutter_engine.so` exists
-under `SKYLINE_ENGINE_ROOT` (default `out/linux-x64-debug`); otherwise a stable stub
+under `SKYLINE_ENGINE_ROOT` (default `out/linux-<arch>-debug`); otherwise a stable stub
 returning exit 77 is built so `npm run native:build` keeps working.
 
 The host uses the software renderer (`FlutterSoftwareRendererConfig`) so no EGL,
