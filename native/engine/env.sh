@@ -17,16 +17,47 @@ ENGINE_DOWNLOADS="$ENGINE_TOOLCHAIN/downloads"
 # Host architecture tag shared with tools/lib/arch.js: x64 (x86_64) or arm64
 # (aarch64).  Stage directories and release archives are named linux-<arch>.
 case "$(uname -s):$(uname -m)" in
-  Linux:x86_64|Linux:amd64) ENGINE_ARCH=x64 ;;
-  Linux:aarch64|Linux:arm64) ENGINE_ARCH=arm64 ;;
-  *) ENGINE_ARCH=$(uname -m) ;;
+  Linux:x86_64|Linux:amd64) ENGINE_HOST_ARCH=x64 ;;
+  Linux:aarch64|Linux:arm64) ENGINE_HOST_ARCH=arm64 ;;
+  *) ENGINE_HOST_ARCH=$(uname -m) ;;
 esac
+# SKYLINE_TARGET_ARCH=arm64 on an x64 host cross-compiles the engine and the
+# AOT snapshot into the linux-arm64 stage (runtime:embed, devtools:aot,
+# pack-build-deps.sh), like Flutter's own linux-arm64 builds.  The Dart
+# toolchain and the patched SDK stay those of the host.
+ENGINE_ARCH=${SKYLINE_TARGET_ARCH:-$ENGINE_HOST_ARCH}
+if [ "$ENGINE_ARCH" != "$ENGINE_HOST_ARCH" ] && [ "$ENGINE_HOST_ARCH:$ENGINE_ARCH" != x64:arm64 ]; then
+  printf '[engine] error: cannot build linux-%s on a linux-%s host (SKYLINE_TARGET_ARCH)\n' \
+    "$ENGINE_ARCH" "$ENGINE_HOST_ARCH" >&2
+  exit 1
+fi
 ENGINE_PLATFORM="linux-$ENGINE_ARCH"
+ENGINE_HOST_PLATFORM="linux-$ENGINE_HOST_ARCH"
 ENGINE_STAGE=${SKYLINE_ENGINE_STAGE:-"$ENGINE_DIR/out/$ENGINE_PLATFORM-debug"}
 ENGINE_RELEASE_STAGE="$ENGINE_DIR/out/$ENGINE_PLATFORM-release"
 # GN's SRC_ROOT is engine/src, so build outputs land in engine/src/out/... even
 # though tools/gn lives under engine/src/flutter/tools.
 ENGINE_BUILD_DIR="$ENGINE_CHECKOUT/engine/src/out/host_debug_unopt"
+# tools/gn names cross builds linux_<mode>_<arch> (get_out_dir) and only builds
+# their embedder library with --embedder-for-target; the gen_snapshot that
+# runs on the host and emits target code is built by the clang_<host arch>
+# toolchain.
+if [ "$ENGINE_ARCH" = "$ENGINE_HOST_ARCH" ]; then
+  ENGINE_GN_TARGET_ARGS=()
+  ENGINE_GEN_SNAPSHOT_TARGET=gen_snapshot
+else
+  ENGINE_GN_TARGET_ARGS=(--target-os=linux "--linux-cpu=$ENGINE_ARCH" --embedder-for-target)
+  ENGINE_GEN_SNAPSHOT_TARGET="clang_$ENGINE_HOST_ARCH/gen_snapshot"
+fi
+
+# Prints the GN output directory name of a build (`release`, `debug_unopt`).
+engine_gn_out() {
+  if [ "$ENGINE_ARCH" = "$ENGINE_HOST_ARCH" ]; then
+    printf 'host_%s' "$1"
+  else
+    printf 'linux_%s_%s' "$1" "$ENGINE_ARCH"
+  fi
+}
 if [ -n "${SKYLINE_APP_DIR:-}" ]; then
   case "$SKYLINE_APP_DIR" in
     /*) ENGINE_APP_DIR="$SKYLINE_APP_DIR" ;;
@@ -118,4 +149,6 @@ check_disk() {
 # Phase 3: reconstructed official sources and the compat-patched SDK.
 ENGINE_WORK_DIR=${SKYLINE_ENGINE_WORK:-"$ENGINE_DIR/work"}
 ENGINE_SKYLINE_APP="$ENGINE_WORK_DIR/skyline-app"
-ENGINE_PATCHED_SDK=${SKYLINE_PATCHED_SDK:-"$ENGINE_STAGE/patched_sdk"}
+# The patched SDK is platform-independent kernel built with the host's debug
+# engine, so cross builds use the host's copy.
+ENGINE_PATCHED_SDK=${SKYLINE_PATCHED_SDK:-"${SKYLINE_ENGINE_STAGE:-$ENGINE_DIR/out/$ENGINE_HOST_PLATFORM-debug}/patched_sdk"}

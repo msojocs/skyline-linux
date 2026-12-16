@@ -101,7 +101,8 @@ Flutter:
 The snapshot must be produced by a gen_snapshot built with the same product
 configuration as the engine.  The generic toolchain download is a JIT-release
 build, so `engine:build --runtime-mode release` also builds
-`out/host_release/gen_snapshot`, and `build-aot.sh` requires it (override with
+`out/host_release/gen_snapshot` (`out/linux_release_arm64/clang_x64/gen_snapshot`
+when cross-compiling, see below), and `build-aot.sh` requires it (override with
 `SKYLINE_GEN_SNAPSHOT`).
 
 The host and the N-API backend load the snapshot through
@@ -240,6 +241,17 @@ runs an AOT `libapp.so` built by the matching `out/host_release/gen_snapshot`;
 DevTools staging and CI use it.  `<arch>` is the host architecture (`x64` or
 `arm64`), shared by `native/engine/env.sh` and `tools/lib/arch.js`; the toolchain
 artifacts in `ARTIFACTS.json` are selected per architecture.
+
+`SKYLINE_TARGET_ARCH=arm64` on an x64 host cross-compiles for `linux-arm64`
+instead, the way Flutter builds its own arm64 engines: `tools/gn --linux-cpu=arm64
+--embedder-for-target` with the checkout's `debian_sid_arm64-sysroot`, staged to
+`out/linux-arm64-<mode>/`.  The host-side `gen_snapshot` that emits arm64 code
+is `out/linux_release_arm64/clang_x64/gen_snapshot`.  The Dart toolchain and
+the patched SDK (platform-independent kernel) stay the host's, so `ui:patch`
+and the debug engine are built natively first.  `build:status` compares the
+ELF machine of `libflutter_engine.so` and `libapp.so` with the target, and the
+arm64 `devtools:aot` overwrites the host's `work/skyline-app/build/libapp.so`.
+See docs/dev-workflow.md §9 for packing the arm64 `build-deps` this way.
 
 ## Why not the prebuilt Linux engine?
 

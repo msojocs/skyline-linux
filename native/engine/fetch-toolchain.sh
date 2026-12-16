@@ -53,7 +53,7 @@ manifest_tsv() {
         a.required ? "1" : "0", (a.provides || []).join(","),
       ].join("\t") + "\n");
     }
-  ' "$ENGINE_DIR/ARTIFACTS.json" "$ENGINE_ARCH"
+  ' "$ENGINE_DIR/ARTIFACTS.json" "$ENGINE_HOST_ARCH"
 }
 
 missing=0

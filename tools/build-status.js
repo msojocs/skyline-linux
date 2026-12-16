@@ -28,7 +28,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 const { entryFile, readManifest } = require('./lib/runtime-manifest');
-const { engineStageDir } = require('./lib/arch');
+const { archTag, engineStageDir } = require('./lib/arch');
 
 const repoRoot = path.resolve(__dirname, '..');
 const engineDir = path.join(repoRoot, 'native', 'engine');
@@ -50,9 +50,11 @@ const ADDON_BUILDS = {
   release: { dir: path.join(repoRoot, 'native', 'build-release'), fix: 'npm run native:build:release' },
 };
 
+// The patched SDK is platform-independent kernel built with the host's debug
+// engine, also when SKYLINE_TARGET_ARCH cross-compiles (native/engine/env.sh).
 function patchedSdkDir() {
   if (process.env.SKYLINE_PATCHED_SDK) return process.env.SKYLINE_PATCHED_SDK;
-  const stage = process.env.SKYLINE_ENGINE_STAGE || engineStage('debug');
+  const stage = process.env.SKYLINE_ENGINE_STAGE || engineStageDir(engineDir, 'debug', process.arch);
   return path.join(stage, 'patched_sdk');
 }
 
@@ -172,6 +174,29 @@ function readRuntimeBuildId(libPath) {
   } finally {
     fs.closeSync(fd);
   }
+}
+
+const ELF_MACHINES = { 0x3e: 'x64', 0xb7: 'arm64' };
+
+// Architecture tag of an ELF file's e_machine, so a library built for another
+// architecture (a cross-compiled libapp.so left in place) is not taken as
+// current.
+function elfArch(file) {
+  const header = Buffer.alloc(20);
+  const fd = fs.openSync(file, 'r');
+  try {
+    if (fs.readSync(fd, header, 0, header.length, 0) < header.length) return 'not ELF';
+  } finally {
+    fs.closeSync(fd);
+  }
+  if (header.readUInt32BE(0) !== 0x7f454c46) return 'not ELF';
+  const machine = header[5] === 2 ? header.readUInt16BE(18) : header.readUInt16LE(18);
+  return ELF_MACHINES[machine] || `e_machine 0x${machine.toString(16)}`;
+}
+
+function archProblem(file) {
+  const arch = elfArch(file);
+  return arch === archTag() ? null : `${path.basename(file)} is built for ${arch}, not ${archTag()}`;
 }
 
 // -- app_compat patches on the reconstructed sources ---------------------------
@@ -341,6 +366,8 @@ function statusEngine(mode, current) {
   }
   const problems = [];
   const fixes = [];
+  const wrongArch = archProblem(lib);
+  if (wrongArch) problems.push(wrongArch);
   const runtimeId = readRuntimeBuildId(lib);
   if (runtimeId === null) {
     problems.push('engine has no runtime build ID (built before IDs existed, or no embedded runtime)');
@@ -394,10 +421,14 @@ function statusAppSources() {
   return stepResult('app-sources', problems, fixes);
 }
 
-function statusDartArtifact(name, artifact, stampFile, current, fix) {
+// `elf`: the artifact is a host binary (libapp.so) whose architecture must
+// match the stage's.
+function statusDartArtifact(name, artifact, stampFile, current, fix, elf = false) {
   if (!fs.existsSync(artifact)) return stepResult(name, [`${path.basename(artifact)} not built`], [fix], true);
   const stamp = readJson(stampFile);
   const problems = [];
+  const wrongArch = elf && archProblem(artifact);
+  if (wrongArch) problems.push(wrongArch);
   if (!stamp) {
     problems.push('no build stamp (built before stamps existed)');
   } else {
@@ -425,7 +456,8 @@ const STEPS = {
     path.join(skylineApp, 'build', 'libapp.so'),
     stampFiles().aot(skylineApp),
     current,
-    'npm run devtools:aot'),
+    'npm run devtools:aot',
+    true),
 };
 
 function buildStatus(names = Object.keys(STEPS)) {

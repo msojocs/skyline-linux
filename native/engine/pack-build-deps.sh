@@ -12,8 +12,10 @@
 #   DIR/skyline-linux-deps-linux-<arch>.tar.gz   engine/ + bundle/ + BUILD-DEPS.json
 #   DIR/skyline-linux-deps-linux-<arch>.tar.gz.sha256
 #
-# <arch> is the host architecture tag (x64 or arm64); the engine and AOT
-# snapshot are host binaries, so each architecture is packed on its own host.
+# <arch> is the target architecture tag (x64 or arm64); the engine and AOT
+# snapshot are binaries of that architecture, so each one is packed on its own
+# host, or cross-compiled for arm64 on an x64 host with SKYLINE_TARGET_ARCH=arm64
+# (env.sh) set for every step below.
 #
 # Prerequisites (release):
 #   npm run runtime:embed -- --runtime-mode release
@@ -37,7 +39,7 @@ while [ $# -gt 0 ]; do
       shift 2
       ;;
     -h|--help)
-      sed -n '2,24p' "$0" | sed 's/^# \{0,1\}//'
+      sed -n '2,26p' "$0" | sed 's/^# \{0,1\}//'
       exit 0
       ;;
     *) die "unknown argument: $1" ;;

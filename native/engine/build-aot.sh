@@ -13,6 +13,10 @@
 # `gen_snapshot` requires a kernel compiled with TFA, so this script recompiles
 # the entrypoint with `frontend_server --aot --tfa` instead of reusing the JIT
 # kernel_blob.bin.
+#
+# With SKYLINE_TARGET_ARCH=arm64 on an x64 host the snapshot targets
+# linux-arm64 and replaces the host's libapp.so (build:status then reports it
+# stale until it is rebuilt without the variable).
 set -euo pipefail
 
 SCRIPT_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
@@ -46,7 +50,7 @@ while [ $# -gt 0 ]; do
     --target-os=*) target_os=${arg#*=} ;;
     --patched-sdk) patched_sdk=1 ;;
     -h|--help)
-      sed -n '2,18p' "$0" | sed 's/^# \{0,1\}//'
+      sed -n '2,19p' "$0" | sed 's/^# \{0,1\}//'
       exit 0
       ;;
     *) die "unknown argument: $arg" ;;
@@ -74,9 +78,10 @@ gen_snapshot="${SKYLINE_GEN_SNAPSHOT:-}"
 if [ -z "$gen_snapshot" ]; then
   # Use the gen_snapshot built with the pinned release engine: the downloaded
   # toolchain binary is a JIT-release build and produces snapshots whose VM
-  # configuration does not match a product engine.  Set SKYLINE_GEN_SNAPSHOT
-  # to use another binary explicitly.
-  gen_snapshot="$ENGINE_CHECKOUT/engine/src/out/host_release/gen_snapshot"
+  # configuration does not match a product engine.  Cross builds use the
+  # host-side gen_snapshot of the target's release build (env.sh).  Set
+  # SKYLINE_GEN_SNAPSHOT to use another binary explicitly.
+  gen_snapshot="$ENGINE_CHECKOUT/engine/src/out/$(engine_gn_out release)/$ENGINE_GEN_SNAPSHOT_TARGET"
   [ -x "$gen_snapshot" ] \
     || die "release gen_snapshot missing at $gen_snapshot; run: npm run engine:build -- --runtime-mode release (or set SKYLINE_GEN_SNAPSHOT)"
 fi
