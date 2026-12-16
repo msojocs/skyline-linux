@@ -10,13 +10,12 @@ name: Build and Publish
 # engine (with the embedded native/runtime) and the AOT bundle are downloaded
 # from the `build-deps` release — one archive per architecture
 # (`skyline-linux-deps-linux-<arch>.tar.gz`) — and used to link skyline.node and
-# to package the archive.  Both contain host binaries, so each archive must be
-# packed and uploaded on a host of that architecture
-# (native/engine/pack-build-deps.sh).  CI fails when they do not match the
-# sources of the commit (tools/build-status.js); republish them with
-# native/engine/pack-build-deps.sh.  While the arm64 archive is not published
-# yet, the arm64 job emits a warning and is skipped instead of failing x64
-# releases.
+# to package the archive.  Both contain binaries of that architecture, packed
+# natively or cross-compiled for arm64 on an x64 host
+# (native/engine/pack-build-deps.sh, SKYLINE_TARGET_ARCH).  CI fails when they
+# do not match the sources of the commit (tools/build-status.js); republish them
+# with native/engine/pack-build-deps.sh.  While an arm64 archive is missing, the
+# arm64 job emits a warning and is skipped instead of failing x64 releases.
 
 on:
   push:
