@@ -5,7 +5,7 @@
 #
 #   SKYLINE_APP_DIR=apps/my-app   pick a different app (default apps/empty-page)
 #   --patched-sdk                 compile against the Skyline compat SDK
-#                                 (native/engine/out/linux-x64-debug/patched_sdk)
+#                                 (native/engine/out/linux-<arch>-debug/patched_sdk)
 #
 # Requires native/engine/fetch-toolchain.sh to have completed.
 set -euo pipefail

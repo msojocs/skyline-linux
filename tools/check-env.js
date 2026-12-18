@@ -13,12 +13,13 @@ const {
   windowsElectron,
   wineBinary,
 } = require('../test/lib/env');
+const { engineStageDir } = require('./lib/arch');
 
 const engineDir = path.resolve(__dirname, '..', 'native', 'engine');
 const appKernel = path.resolve(__dirname, '..', 'apps', 'empty-page', 'build', 'flutter_assets', 'kernel_blob.bin');
 const engine = {
   checkout: fs.existsSync(path.join(engineDir, 'checkout', 'engine', 'src', 'flutter')),
-  stage: fs.existsSync(path.join(engineDir, 'out', 'linux-x64-debug', 'libflutter_engine.so')),
+  stage: fs.existsSync(path.join(engineStageDir(engineDir, 'debug'), 'libflutter_engine.so')),
   toolchain: fs.existsSync(path.join(engineDir, 'toolchain', 'engine-artifacts', 'icudtl.dat')),
   kernel: fs.existsSync(appKernel),
 };

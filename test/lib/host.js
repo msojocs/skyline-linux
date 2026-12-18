@@ -10,6 +10,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { spawn, spawnSync } = require('node:child_process');
 const { buildProblems } = require('../../tools/build-status');
+const { engineStageDir } = require('../../tools/lib/arch');
 
 const repoRoot = path.resolve(__dirname, '..', '..');
 const engineRoot = path.join(repoRoot, 'native', 'engine');
@@ -24,7 +25,7 @@ const buildDir = mode => (mode === 'release' ? path.join(repoRoot, 'native', 'bu
 const paths = {
   repoRoot,
   host: mode => path.join(buildDir(mode), 'skyline_host'),
-  engineDir: mode => path.join(engineRoot, 'out', `linux-x64-${mode}`),
+  engineDir: mode => engineStageDir(engineRoot, mode),
   engineLib: mode => path.join(paths.engineDir(mode), 'libflutter_engine.so'),
   icu(mode) {
     const staged = path.join(paths.engineDir(mode), 'icudtl.dat');

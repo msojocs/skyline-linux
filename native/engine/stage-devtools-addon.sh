@@ -42,14 +42,14 @@
 #   bash native/engine/patch-skyline-runtime.sh --runtime-mode release
 #   npm run devtools:aot        # AOT snapshot for package:sample/devtools.dart
 #   cmake -S native -B native/build-release \
-#     -DSKYLINE_ENGINE_ROOT="$PWD/native/engine/out/linux-x64-release" \
+#     -DSKYLINE_ENGINE_ROOT="$PWD/native/engine/out/linux-<arch>-release" \
 #     -DCMAKE_BUILD_TYPE=Release
 #   cmake --build native/build-release
 #   npm run kernel:skyline      # assets under native/engine/work/skyline-app/build
 #
 # Prerequisites (debug):
 #   npm run native:build        # native/build/skyline.node
-#   npm run engine:build        # native/engine/out/linux-x64-debug/*
+#   npm run engine:build        # native/engine/out/linux-<arch>-debug/*
 #   npm run kernel:skyline      # native/engine/work/skyline-app/build/flutter_assets
 #
 # Both modes also need:
@@ -100,12 +100,12 @@ done
 
 case "$engine_mode" in
   debug)
-    engine_stage="$ENGINE_DIR/out/linux-x64-debug"
+    engine_stage="$ENGINE_DIR/out/$ENGINE_PLATFORM-debug"
     node_addon="$ENGINE_REPO_ROOT/native/build/skyline.node"
     default_shared_memory="$ENGINE_REPO_ROOT/native/build/sharedMemory.node"
     ;;
   release)
-    engine_stage="$ENGINE_DIR/out/linux-x64-release"
+    engine_stage="$ENGINE_RELEASE_STAGE"
     node_addon="$ENGINE_REPO_ROOT/native/build-release/skyline.node"
     default_shared_memory="$ENGINE_REPO_ROOT/native/build-release/sharedMemory.node"
     ;;

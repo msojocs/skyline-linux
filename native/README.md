@@ -45,8 +45,9 @@
   另把 info 及以上写入 `SKYLINE_ADDON_LOG`（默认 `/tmp/skyline-addon.log`，
   超过 1 MiB 轮转）。
 - CMake 把 `rpath` 设为 `SKYLINE_ENGINE_ROOT`（`npm run native:build` 默认用
-  `native/engine/out/linux-x64-debug`，`npm run native:build:release` 用
-  `out/linux-x64-release`）；引擎缺失时仍生成 StubWindowBackend 版本。
+  `native/engine/out/linux-<arch>-debug`，`npm run native:build:release` 用
+  `out/linux-<arch>-release`，`<arch>` 为主机架构 x64 或 arm64）；引擎缺失时仍生成
+  StubWindowBackend 版本。
 - `createWindow` 运行 bundle 的默认 `main`（官方契约没有 entrypoint 参数）；需要
   `--entrypoint-arg` 的 appservice 调试路径仍使用独立 `skyline_host`。
 

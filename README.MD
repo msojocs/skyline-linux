@@ -47,7 +47,7 @@ Flutter 3.35.3 引擎为底座，补上私有 `dart:ui` 兼容层，从官方 ke
 
 限制：
 
-- 只支持 Linux x64；从源码构建引擎需要 20–30 GB 的 checkout。
+- 支持 Linux x64 与 arm64；从源码构建引擎需要 20–30 GB 的 checkout。
 - 运行时是复刻实现，CSS 与布局仍有缺口。逐夹具的像素结果（一致 / 容差内 /
   已知差异 / 不可比）与候选缺口见 [docs/conformance-gaps.md](docs/conformance-gaps.md)，
   待办见 [docs/roadmap.md](docs/roadmap.md)。
@@ -60,7 +60,8 @@ Flutter 3.35.3 引擎为底座，补上私有 `dart:ui` 兼容层，从官方 ke
 ### 使用发布包
 
 [Releases](https://github.com/msojocs/skyline-linux/releases) 中的
-`skyline-linux-<版本>-linux-x64.tar.gz`（`preview` 跟随 master）包含
+`skyline-linux-<版本>-linux-<arch>.tar.gz`（`<arch>` 为 `x64` 或 `arm64`，
+`preview` 跟随 master）包含
 `skyline.node`、`libflutter_engine.so`、`icudtl.dat`、`bundle/` 与
 `sharedMemory.node`，布局与 `npm run devtools:stage` 写入开发者工具的文件相同。
 

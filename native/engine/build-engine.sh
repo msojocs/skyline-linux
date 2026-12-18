@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Builds libflutter_engine.so + flutter_embedder.h for the Linux host and stages them
-# under native/engine/out/<platform>-<mode>/.
+# under native/engine/out/<platform>-<mode>/.  SKYLINE_TARGET_ARCH=arm64 on an x64
+# host cross-compiles them for linux-arm64 instead (env.sh).
 #
 #   bash native/engine/build-engine.sh [--check] [--runtime-mode debug|release]
 #
@@ -24,7 +25,7 @@ while [ $# -gt 0 ]; do
       ;;
     --runtime-mode=*) runtime_mode=${1#*=} ;;
     -h|--help)
-      sed -n '2,10p' "$0" | sed 's/^# \{0,1\}//'
+      sed -n '2,11p' "$0" | sed 's/^# \{0,1\}//'
       exit 0
       ;;
     *) die "unknown argument: $1" ;;
@@ -35,16 +36,17 @@ done
 case "$runtime_mode" in
   debug)
     gn_mode_args=(--unoptimized --runtime-mode=debug --enable-fontconfig)
-    gn_out="host_debug_unopt"
-    stage="$ENGINE_DIR/out/linux-x64-debug"
+    gn_out=$(engine_gn_out debug_unopt)
+    stage="$ENGINE_DIR/out/$ENGINE_PLATFORM-debug"
     ;;
   release)
     gn_mode_args=(--runtime-mode=release --enable-fontconfig)
-    gn_out="host_release"
-    stage="$ENGINE_DIR/out/linux-x64-release"
+    gn_out=$(engine_gn_out release)
+    stage="$ENGINE_RELEASE_STAGE"
     ;;
   *) die "unsupported runtime mode: $runtime_mode" ;;
 esac
+gn_mode_args+=("${ENGINE_GN_TARGET_ARGS[@]}")
 
 engine_root="$ENGINE_CHECKOUT/engine/src"
 engine_src="$engine_root/flutter"
@@ -96,8 +98,8 @@ ninja -C "$out_dir" flutter_engine
 if [ "$runtime_mode" = "release" ]; then
   # AOT snapshots must match the engine's product VM configuration; the
   # downloaded toolchain gen_snapshot is a JIT-release build.
-  log "ninja -C $out_dir gen_snapshot"
-  ninja -C "$out_dir" gen_snapshot
+  log "ninja -C $out_dir $ENGINE_GEN_SNAPSHOT_TARGET"
+  ninja -C "$out_dir" "$ENGINE_GEN_SNAPSHOT_TARGET"
 fi
 
 lib="$out_dir/libflutter_engine.so"

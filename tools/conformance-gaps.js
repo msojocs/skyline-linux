@@ -34,6 +34,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 const { entryFile, readManifest } = require('./lib/runtime-manifest');
+const { engineStageDir } = require('./lib/arch');
 const { snakeCase } = require('./gen-ffi');
 
 const repoRoot = path.resolve(__dirname, '..');
@@ -285,8 +286,9 @@ function symbolInventory(options) {
     platformChannels: spec.platformChannels || [],
     engine: null,
   };
-  const releaseEngine = path.join(repoRoot, 'native', 'engine', 'out', 'linux-x64-release', 'libflutter_engine.so');
-  const debugEngine = path.join(repoRoot, 'native', 'engine', 'out', 'linux-x64-debug', 'libflutter_engine.so');
+  const engineDir = path.join(repoRoot, 'native', 'engine');
+  const releaseEngine = path.join(engineStageDir(engineDir, 'release'), 'libflutter_engine.so');
+  const debugEngine = path.join(engineStageDir(engineDir, 'debug'), 'libflutter_engine.so');
   const engine = options.engine || (fs.existsSync(releaseEngine) ? releaseEngine : debugEngine);
   if (fs.existsSync(engine)) {
     const nm = spawnSync('nm', ['-D', '--defined-only', engine], { encoding: 'utf8' });

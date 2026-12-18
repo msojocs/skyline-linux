@@ -201,15 +201,38 @@ setsid env APPDATA=$HOME/.config/wechat-devtools/app \
 
 `.github/workflows/release.yml` 不构建引擎，而是下载 `build-deps` release 中预编译的
 release 引擎与 AOT bundle，用 `node tools/build-status.js --check engine-release,aot`
-确认它们对应当前提交的源码。修改运行时、`dart:ui` 补丁或 `app_compat` 补丁后，
-在本机重建并重新发布：
+确认它们对应当前提交的源码。CI 为每个架构（Linux x64 与 arm64）运行同一构建流程，
+各自归档为 `skyline-linux-<label>-linux-<arch>.tar.gz`。引擎与 AOT snapshot 都是目标
+架构的二进制，每个架构各有一份 `skyline-linux-deps-linux-<arch>.tar.gz`：修改运行时、
+`dart:ui` 补丁或 `app_compat` 补丁后，重建并重新发布每个架构的 deps（`<arch>` 默认
+取本机架构 `x64` 或 `arm64`）：
 
 ```bash
 npm run build:status
 bash native/engine/pack-build-deps.sh      # 拒绝过期产物；写入 dist/
-gh release upload build-deps dist/skyline-linux-deps-linux-x64.tar.gz \
-  dist/skyline-linux-deps-linux-x64.tar.gz.sha256 --clobber
+gh release upload build-deps dist/skyline-linux-deps-linux-<arch>.tar.gz \
+  dist/skyline-linux-deps-linux-<arch>.tar.gz.sha256 --clobber
 ```
+
+arm64 的 deps 可以在 x64 主机上交叉编译（`SKYLINE_TARGET_ARCH=arm64`，见
+[env.md](env.md)）：引擎用 checkout 自带的 arm64 sysroot 构建到
+`out/linux-arm64-release/`，AOT 由宿主上运行的 arm64 `gen_snapshot` 生成；Dart 工具链
+与 patched SDK 仍用本机的。arm64 的 `devtools:aot` 会覆盖本机共用的
+`work/skyline-app/build/libapp.so`，打包后重新生成本机的 AOT：
+
+```bash
+export SKYLINE_TARGET_ARCH=arm64
+npm run runtime:embed -- --runtime-mode release   # out/linux-arm64-release
+npm run devtools:aot                               # arm64 libapp.so
+bash native/engine/pack-build-deps.sh              # dist/skyline-linux-deps-linux-arm64.tar.gz
+unset SKYLINE_TARGET_ARCH
+npm run devtools:aot                               # 恢复本机架构的 libapp.so
+```
+
+`build:status` 会比对 `libflutter_engine.so` 与 `libapp.so` 的 ELF 架构，架构不符时
+报告 stale。
+
+`arm64` 的 deps 缺失时，arm64 任务只输出 warning 并跳过，x64 归档仍正常发布。
 
 `--clobber` 之后，按文件名的下载地址（`releases/download/build-deps/...`）可能在一段
 时间内仍返回旧文件；触发 CI 之前先从该地址下载并用 `sha256sum -c` 核对。

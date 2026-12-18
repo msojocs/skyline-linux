@@ -15,6 +15,7 @@ const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 
 const { parseKernel } = require('../tools/extract-kernel-symbols.js');
+const { engineStageDir } = require('../tools/lib/arch');
 const {
   packageSourcePath,
   renderPackageConfig,
@@ -24,7 +25,7 @@ const repoRoot = path.resolve(__dirname, '..');
 const compatDir = path.join(repoRoot, 'native', 'engine', 'dart_ui_compat');
 const workApp = path.join(repoRoot, 'native', 'engine', 'work', 'skyline-app');
 const toolchain = path.join(repoRoot, 'native', 'engine', 'toolchain');
-const patchedSdk = path.join(repoRoot, 'native', 'engine', 'out', 'linux-x64-debug', 'patched_sdk');
+const patchedSdk = path.join(engineStageDir(path.join(repoRoot, 'native', 'engine'), 'debug'), 'patched_sdk');
 
 function readPin(name) {
   const revision = fs.readFileSync(path.join(repoRoot, 'native', 'engine', 'REVISION'), 'utf8');

@@ -188,11 +188,19 @@
       "description": "下载的 Flutter/Dart 工具链目录。"
     },
     {
+      "name": "SKYLINE_TARGET_ARCH",
+      "type": "enum",
+      "values": ["x64", "arm64"],
+      "default": "",
+      "components": ["scripts", "tools"],
+      "description": "目标架构，默认为主机架构。x64 主机上设为 arm64 时，runtime:embed、devtools:aot 与 pack-build-deps.sh 交叉编译 linux-arm64 的引擎与 AOT snapshot（用于 arm64 build-deps），build:status 检查 linux-arm64 产物；AOT 产物会替换主机的 libapp.so。"
+    },
+    {
       "name": "SKYLINE_ENGINE_STAGE",
       "type": "path",
-      "default": "native/engine/out/linux-x64-debug",
+      "default": "native/engine/out/linux-<arch>-debug",
       "components": ["scripts", "tools"],
-      "description": "引擎产物目录（libflutter_engine.so、flutter_embedder.h、patched_sdk）。"
+      "description": "引擎产物目录（libflutter_engine.so、flutter_embedder.h、patched_sdk）；<arch> 为目标架构 x64 或 arm64（SKYLINE_TARGET_ARCH，默认主机架构）。"
     },
     {
       "name": "SKYLINE_ENGINE_WORK",

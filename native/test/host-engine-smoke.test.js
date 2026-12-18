@@ -3,7 +3,7 @@
 // Phase-2 in-process Flutter Engine backend for `skyline.node`.
 //
 // The addon links the pinned Linux engine when `npm run native:build` sees
-// `native/engine/out/linux-x64-debug/libflutter_engine.so`.  `createWindow`
+// `native/engine/out/linux-<arch>-debug/libflutter_engine.so`.  `createWindow`
 // starts a platform thread per window, copies presented frames (BGRA -> RGBA)
 // into the shared-memory data area supplied as the 6th createWindow argument,
 // and invokes the `onWindowRasterized` callback.
@@ -12,10 +12,11 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
+const { engineStageDir } = require('../../tools/lib/arch');
 
 const repoRoot = path.resolve(__dirname, '..', '..');
 const addonPath = path.join(repoRoot, 'native', 'build', 'skyline.node');
-const engineDir = path.join(repoRoot, 'native', 'engine', 'out', 'linux-x64-debug');
+const engineDir = engineStageDir(path.join(repoRoot, 'native', 'engine'), 'debug');
 const engineLib = path.join(engineDir, 'libflutter_engine.so');
 const bundle = path.join(repoRoot, 'apps', 'empty-page', 'build');
 const kernel = path.join(bundle, 'flutter_assets', 'kernel_blob.bin');

@@ -12,11 +12,12 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
+const { engineStageDir } = require('../../tools/lib/arch');
 
 const repoRoot = path.resolve(__dirname, '..', '..');
 const addonPath = path.join(repoRoot, 'native', 'build', 'skyline.node');
 const engineLib = path.join(
-  repoRoot, 'native', 'engine', 'out', 'linux-x64-debug', 'libflutter_engine.so',
+  engineStageDir(path.join(repoRoot, 'native', 'engine'), 'debug'), 'libflutter_engine.so',
 );
 const bundle = path.join(repoRoot, 'apps', 'empty-page', 'build');
 const kernel = path.join(bundle, 'flutter_assets', 'kernel_blob.bin');

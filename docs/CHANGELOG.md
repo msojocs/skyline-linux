@@ -5,6 +5,25 @@
 [refactoring-plan.md](refactoring-plan.md)，阶段 3 的逐项记录见
 [phase-3-tasks.md](phase-3-tasks.md)（已冻结），待办见 [roadmap.md](roadmap.md)。
 
+## 2026-12-15
+
+- 新增 Linux arm64 支持：引擎目录、工具链产物、CMake 默认引擎路径、Release 归档
+  与构建脚本统一按主机架构命名为 `linux-<arch>`（`x64` / `arm64`），JS 工具与测试
+  通过 `tools/lib/arch.js` 取得同一架构标签。
+- `ARTIFACTS.json` 补充 arm64 Dart SDK、`artifacts.zip` 与 gtk debug 参考包，
+  `fetch-toolchain.sh` 按主机架构筛选下载项。
+- CI 改为 x64（`ubuntu-latest`）与 arm64（`ubuntu-24.04-arm`）矩阵构建，各架构分别
+  下载 `skyline-linux-deps-linux-<arch>.tar.gz` 并产出
+  `skyline-linux-<label>-linux-<arch>.tar.gz`，由单独的 publish 任务统一发布；
+  arm64 的 build-deps 尚未发布时该架构任务告警跳过，不影响 x64 发布。
+- 构建脚本支持在 x64 主机上交叉编译 arm64（`SKYLINE_TARGET_ARCH=arm64`）：release
+  引擎用 checkout 自带的 arm64 sysroot 构建，AOT 由宿主上运行的 arm64 `gen_snapshot`
+  生成，Dart 工具链与 patched SDK 沿用本机；`build:status` 增加引擎与 `libapp.so`
+  的 ELF 架构检查。
+- 以此发布 `skyline-linux-deps-linux-arm64.tar.gz`（sha256 `bbc93fd2…`，与 x64 的
+  deps 指纹相同）；qemu-aarch64 下 arm64 引擎 + AOT 的 stripes 页面像素与 x64 一致，
+  CI 的 arm64 任务（`ubuntu-24.04-arm`）不再跳过，测试与打包均通过。
+
 ## 2026-12-01
 
 - 实时页面的 `<list-builder>` / `<grid-builder>` 不再为空：`BridgeElement` 补上

@@ -8,10 +8,11 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
+const { engineStageDir } = require('../../tools/lib/arch');
 
 const repoRoot = path.resolve(__dirname, '..', '..');
 const addonPath = path.join(repoRoot, 'native', 'build-release', 'skyline.node');
-const stage = path.join(repoRoot, 'native', 'engine', 'out', 'linux-x64-release');
+const stage = engineStageDir(path.join(repoRoot, 'native', 'engine'), 'release');
 const engineLib = path.join(stage, 'libflutter_engine.so');
 const aot = path.join(repoRoot, 'apps', 'empty-page', 'build', 'libapp.so');
 

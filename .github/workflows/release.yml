@@ -2,13 +2,20 @@ name: Build and Publish
 
 # Builds the Linux Skyline addons on every push to master and publishes a
 # complete archive as a rolling `preview` prerelease; a `v*` tag publishes a
-# normal release.
+# normal release.  Linux x64 runs on ubuntu-latest and Linux arm64 on the
+# GitHub-hosted ubuntu-24.04-arm runner; each architecture produces its own
+# `skyline-linux-<label>-linux-<arch>.tar.gz`.
 #
 # The 20-30 GB Flutter engine checkout is not built on CI.  The prebuilt release
 # engine (with the embedded native/runtime) and the AOT bundle are downloaded
-# from the `build-deps` release and used to link skyline.node and to package the
-# archive.  CI fails when they do not match the sources of the commit
-# (tools/build-status.js); republish them with native/engine/pack-build-deps.sh.
+# from the `build-deps` release — one archive per architecture
+# (`skyline-linux-deps-linux-<arch>.tar.gz`) — and used to link skyline.node and
+# to package the archive.  Both contain binaries of that architecture, packed
+# natively or cross-compiled for arm64 on an x64 host
+# (native/engine/pack-build-deps.sh, SKYLINE_TARGET_ARCH).  CI fails when they
+# do not match the sources of the commit (tools/build-status.js); republish them
+# with native/engine/pack-build-deps.sh.  While an arm64 archive is missing, the
+# arm64 job emits a warning and is skipped instead of failing x64 releases.
 
 on:
   push:
@@ -25,8 +32,18 @@ concurrency:
 
 jobs:
   build:
-    name: Linux x64
-    runs-on: ubuntu-latest
+    name: Linux ${{ matrix.arch }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x64
+            platform: linux-x64
+            runner: ubuntu-latest
+          - arch: arm64
+            platform: linux-arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
@@ -34,14 +51,32 @@ jobs:
         with:
           node-version: '22'
 
-      - name: Install patchelf
-        run: sudo apt-get update && sudo apt-get install -y patchelf
-
-      - name: Restore prebuilt engine and bundle
+      - name: Check prebuilt deps availability
+        id: deps
         run: |
           set -euo pipefail
           base=https://github.com/msojocs/skyline-linux/releases/download/build-deps
-          name=skyline-linux-deps-linux-x64.tar.gz
+          name=skyline-linux-deps-${{ matrix.platform }}.tar.gz
+          if curl -fsIL --retry 3 -o /dev/null "$base/$name"; then
+            echo "available=true" >> "$GITHUB_OUTPUT"
+          elif [ "${{ matrix.arch }}" = x64 ]; then
+            echo "::error::$name is missing from the build-deps release"
+            exit 1
+          else
+            echo "::warning::$name is not published yet; skipping the ${{ matrix.arch }} build and publishing only the available architectures"
+            echo "available=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Install patchelf
+        if: steps.deps.outputs.available == 'true'
+        run: sudo apt-get update && sudo apt-get install -y patchelf
+
+      - name: Restore prebuilt engine and bundle
+        if: steps.deps.outputs.available == 'true'
+        run: |
+          set -euo pipefail
+          base=https://github.com/msojocs/skyline-linux/releases/download/build-deps
+          name=skyline-linux-deps-${{ matrix.platform }}.tar.gz
           mkdir -p /tmp/skyline-deps-download
           curl -fL --retry 3 -o "/tmp/skyline-deps-download/$name" "$base/$name"
           curl -fL --retry 3 -o "/tmp/skyline-deps-download/$name.sha256" "$base/$name.sha256"
@@ -49,17 +84,19 @@ jobs:
           rm -rf /tmp/skyline-deps
           mkdir -p /tmp/skyline-deps
           tar -xzf "/tmp/skyline-deps-download/$name" -C /tmp/skyline-deps
-          mkdir -p native/engine/out/linux-x64-release \
-                   native/engine/work/skyline-app/build
-          cp -a /tmp/skyline-deps/engine/. native/engine/out/linux-x64-release/
+          stage="native/engine/out/${{ matrix.platform }}-release"
+          mkdir -p "$stage" native/engine/work/skyline-app/build
+          cp -a /tmp/skyline-deps/engine/. "$stage/"
           cp -a /tmp/skyline-deps/bundle/. native/engine/work/skyline-app/build/
 
       - name: Check prebuilt deps match the sources
         # The engine embeds native/runtime and the bundle is the AOT snapshot of
         # the patched package:skyline; neither is rebuilt here.
+        if: steps.deps.outputs.available == 'true'
         run: node tools/build-status.js --check engine-release,aot
 
       - name: Build native modules
+        if: steps.deps.outputs.available == 'true'
         run: |
           npm run native:build
           npm run native:build:release
@@ -67,9 +104,11 @@ jobs:
       - name: Core unit tests
         # runtime/core without the engine: doctest unit tests and the layout
         # CLI against the goldens.
+        if: steps.deps.outputs.available == 'true'
         run: npm run test:core
 
       - name: Run tests
+        if: steps.deps.outputs.available == 'true'
         run: |
           set -o pipefail
           npm test 2>&1 | tee /tmp/npm-test.log
@@ -81,7 +120,7 @@ jobs:
           # replay for real; fail instead of skipping when they are missing.
           SKYLINE_REQUIRE_ENGINE=1 npm run test:skyline:aot
           {
-            echo '### npm test'
+            echo "### npm test (${{ matrix.arch }})"
             echo '```'
             grep -E '^# (tests|pass|fail|skipped|todo)' /tmp/npm-test.log
             echo '```'
@@ -93,16 +132,19 @@ jobs:
         # symbol (with the release engine's exports) and runtime-wiring
         # sections are compared here; L5 pixels need the debug engine and the
         # real-example scan needs ../awesome-skyline, so --check skips them.
+        if: steps.deps.outputs.available == 'true'
         run: |
           node tools/conformance-gaps.js --no-l5 --check
           node tools/conformance-gaps.js --no-l5 --json --out "$RUNNER_TEMP/conformance-gaps.json"
 
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: steps.deps.outputs.available == 'true'
         with:
-          name: conformance-gaps
+          name: conformance-gaps-${{ matrix.arch }}
           path: ${{ runner.temp }}/conformance-gaps.json
 
       - name: Package artifacts
+        if: steps.deps.outputs.available == 'true'
         run: |
           set -euo pipefail
           if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
@@ -112,19 +154,40 @@ jobs:
           fi
           stage=dist/package
           bash native/engine/stage-devtools-addon.sh --engine-mode release --output "$stage"
-          deps_commit=$(node -p "require('./native/engine/out/linux-x64-release/skyline-build.json').commit")
+          deps_commit=$(node -p "require('./native/engine/out/${{ matrix.platform }}-release/skyline-build.json').commit")
           {
             echo "skyline-linux full artifacts"
             echo "ref=${GITHUB_REF}"
             echo "commit=${GITHUB_SHA}"
+            echo "platform=${{ matrix.platform }}"
+            echo "arch=${{ matrix.arch }}"
             echo "node=$(node --version)"
             echo "engine=deps:build-deps"
             echo "deps_commit=${deps_commit}"
           } > "$stage/BUILD-INFO.txt"
-          archive="dist/skyline-linux-${label}-linux-x64.tar.gz"
+          archive="dist/skyline-linux-${label}-${{ matrix.platform }}.tar.gz"
           tar -czf "$archive" -C "$stage" .
           (cd dist && sha256sum "$(basename "$archive")" > "$(basename "$archive").sha256")
-          echo "archive=$archive" >> "$GITHUB_ENV"
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: steps.deps.outputs.available == 'true'
+        with:
+          name: dist-${{ matrix.arch }}
+          path: |
+            dist/*.tar.gz
+            dist/*.sha256
+          if-no-files-found: error
+
+  publish:
+    name: Publish release
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          pattern: dist-*
+          merge-multiple: true
+          path: dist
 
       - name: Remove previous preview release
         if: github.ref == 'refs/heads/master'
